@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.4
+// @version      1.7.5
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -17,6 +17,7 @@
 // @grant        GM_addStyle
 // @connect      openrouter.ai
 // @connect      generativelanguage.googleapis.com
+// @connect      aiplatform.googleapis.com
 // @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-archive.user.js
 // @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-archive.user.js
 // ==/UserScript==
@@ -152,6 +153,8 @@
   };
   const DEFAULT_SETTINGS = {
     enabled: true,
+    apiProvider:"none",
+    apiModels:{openrouter:"google/gemini-3.5-flash-lite",gemini:"gemini-3.5-flash-lite",vertex:"gemini-3.5-flash-lite"},
     summaryInterval:25,
     autoCards:true,
     reviewCards:true,
@@ -292,9 +295,11 @@
 
   async function getSettings() {
     const saved = await get(STORE.settings, {});
-    const safe={...saved};for(const k of ["githubOwner","githubRepo","githubBranch","githubPath","autoSync","githubToken","encryptionPassword"])delete safe[k];return { ...DEFAULT_SETTINGS, ...safe, ongoingModel: safe.ongoingModel || safe.model || DEFAULT_SETTINGS.ongoingModel };
+    const safe={...saved};for(const k of ["githubOwner","githubRepo","githubBranch","githubPath","autoSync","githubToken","encryptionPassword"])delete safe[k];const apiProvider=["none","openrouter","gemini","vertex"].includes(safe.apiProvider)?safe.apiProvider:(safe.ongoingProvider==="gemini"?"gemini":safe.ongoingProvider==="openrouter"?"openrouter":"none");
+    const apiModels={...DEFAULT_SETTINGS.apiModels,...(safe.ongoingModel?{openrouter:safe.ongoingModel}:{}),...(safe.geminiOngoingModel?{gemini:safe.geminiOngoingModel}:{}),...safe.apiModels};
+    return {...DEFAULT_SETTINGS,...safe,apiProvider,apiModels};
   }
-  async function getSecrets() { const saved=await get(STORE.secrets,{});return {openRouterKey:String(saved.openRouterKey||""),geminiKey:String(saved.geminiKey||"")}; }
+  async function getSecrets() { const saved=await get(STORE.secrets,{});return {openRouterKey:String(saved.openRouterKey||""),geminiKey:String(saved.geminiKey||""),vertexKey:String(saved.vertexKey||"")}; }
   async function getState() {
     const raw = await get(STORE.state, null);
     if (!raw || typeof raw !== "object") return emptyState();
@@ -361,13 +366,16 @@
     }));
   }
 
-  async function askGemini(prompt,jsonMode,model,options,secrets) {
-    if(!secrets.geminiKey)throw Error("Gemini API 키를 먼저 저장하세요.");
+  const apiLabels={none:"연결 안 함",openrouter:"OpenRouter",gemini:"Gemini API",vertex:"Vertex AI"};
+  function selectedApiKey(settings,secrets){return settings.apiProvider==="openrouter"?secrets.openRouterKey:settings.apiProvider==="gemini"?secrets.geminiKey:settings.apiProvider==="vertex"?secrets.vertexKey:"";}
+  async function askGemini(prompt,jsonMode,model,options,secrets,vertex=false) {
+    const key=vertex?secrets.vertexKey:secrets.geminiKey;
+    if(!key)throw Error((vertex?"Vertex AI":"Gemini")+" API 키를 먼저 저장하세요.");
     if(!/^gemini-[A-Za-z0-9._-]+$/.test(model))throw Error("Gemini 모델 ID를 확인하세요.");
     const config={temperature:0.1};
     if(jsonMode)config.responseMimeType="application/json";
     if(Number(options.maxTokens)>0)config.maxOutputTokens=Math.floor(Number(options.maxTokens));
-    const res=await request({method:"POST",url:"https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",headers:{"x-goog-api-key":secrets.geminiKey,"Content-Type":"application/json"},data:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:config}),timeout:180000});
+    const res=await request({method:"POST",url:(vertex?"https://aiplatform.googleapis.com/v1/publishers/google/models/":"https://generativelanguage.googleapis.com/v1beta/models/")+encodeURIComponent(model)+":generateContent",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},data:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:config}),timeout:180000});
     if(res.status===429)throw Error("Gemini 할당량 또는 요청 제한에 도달했습니다. 대기열은 유지됩니다. 자동 유료 전환 없음.");
     if(res.status<200||res.status>=300)throw Error("Gemini API HTTP "+res.status+" (키·모델·할당량 확인)");
     const candidate=JSON.parse(res.responseText).candidates?.[0];
@@ -378,9 +386,10 @@
   }
   async function askAI(prompt, jsonMode = false, model = "", options = {}) {
     const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
-    const initial=options.stage==="initial";
-    const provider=initial?settings.initialProvider:settings.ongoingProvider;
-    if(provider==="gemini")return askGemini(prompt,jsonMode,initial?settings.geminiInitialModel:settings.geminiOngoingModel,options,secrets);
+    const provider=settings.apiProvider;
+    if(provider==="none")throw Error("API 연결을 선택하거나 수동 요약을 사용하세요.");
+    model=settings.apiModels[provider];
+    if(provider==="gemini"||provider==="vertex")return askGemini(prompt,jsonMode,model,options,secrets,provider==="vertex");
     if (!secrets.openRouterKey) throw new Error("OpenRouter API 키를 먼저 저장하세요.");
     const body = { model: model || settings.ongoingModel, temperature: 0.1, messages: [{ role: "user", content: prompt }] };
     if (Number(options.maxTokens) > 0) body.max_tokens = Math.floor(Number(options.maxTokens));
@@ -440,7 +449,7 @@
   function runLegacySummaryQueue(roomId, force = false) {
     summaryChain = summaryChain.then(async () => {
       const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);
-      if(!(cfg.ongoingProvider==="gemini"?keys.geminiKey:keys.openRouterKey)){if(force)showToast("자동 요약 API 키가 없습니다.",true);return;}
+      if(!selectedApiKey(cfg,keys)){if(force)showToast("자동 요약 API 키가 없습니다.",true);return;}
       while (true) {
         const state = await getState();
         const room = state.rooms[roomId];
@@ -656,7 +665,8 @@
     const collected=archiveTurns(verified.archiveLedger.rows).filter(t=>!isOoc(t.user));
     if(!collected.length)throw Error("화면에서 대화를 찾지 못했습니다.");
     const settings = await getSettings();
-    const initialLabel=settings.initialProvider==="gemini"?"Gemini":"OpenRouter";
+    const initialLabel=apiLabels[settings.apiProvider];
+    if(!selectedApiKey(settings,await getSecrets()))throw Error("API 연결을 먼저 설정하세요.");
     if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const chunks = buildInitialHistoryChunks(collected.filter(t=>!isOoc(t.user)));
     if (!chunks.length) throw new Error("전체 대화 청크를 만들지 못했습니다.");
@@ -686,7 +696,7 @@
     const currentLedger=await fetchArchiveLedger(roomId,true),currentRefs=new Set(archiveTurns(currentLedger.rows).map(t=>t.ref));
     if(collected.some(t=>!currentRefs.has(t.ref)))throw Error("구축 중 원문이 변경되었습니다. 기존 기억은 유지됩니다.");
     invalidateArchive(room,currentLedger);room.archiveCoverage=collected.map(t=>t.ref);room.archiveLegacyStale=false;
-    room.fullImport = { completedAt: now(), found: collected.length, added: collected.length, model: settings.initialProvider==="gemini"?settings.geminiInitialModel:settings.initialModel };
+    room.fullImport = { completedAt: now(), found: collected.length, added: collected.length, model: settings.apiModels[settings.apiProvider] };
     room.updatedAt = now();
     await saveState(state, "최초 전체 대화 구축 완료");
     liveSummaryStatus(`${initialLabel} ${chunks.length}/${chunks.length} 처리 완료 · 전체 ${collected.length}턴`, "success");
@@ -1483,25 +1493,46 @@
       <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 대화</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0</strong><span>저장된 기억</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">API 최초 구축</button><button class="zlm-btn" data-action="text-packet">요약 자료 내보내기</button><button class="zlm-btn" data-action="text-paste">요약 불러오기</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><details id="zlm-text-build" class="zlm-panel" style="padding:14px;margin:12px 0"><summary>요약문 붙여넣기</summary><p style="margin-top:10px">ChatGPT에서 받은 요약을 복사해 붙여넣으세요.</p><textarea id="zlm-text-summary" placeholder="현재 상태, 사건 로그, 인물 정보, 설정집 또는 일반 요약문" style="min-height:200px;resize:vertical"></textarea><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-text-build">요약 저장</button></div><div id="zlm-text-build-state" class="zlm-meta"></div></details><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button><button class="zlm-btn" data-action="manual-packet">ChatGPT용 요약 자료 TXT</button><button class="zlm-btn" data-action="manual-import">요약 붙여넣기</button><input id="zlm-manual-file" type="file" accept=".json,.txt,application/json,text/plain" hidden><div class="zlm-note">TXT는 현재 로컬 기억·최근 대화·요약 대기 대화 기준입니다. 전체 과거 원문은 기존 대화 내보내기를 사용하세요. 요약문은 개요에서 붙여넣어 저장합니다.</div></label></details></section>
       <section class="zlm-panel"><h2>기억 자료실 · OOC 보관함</h2><p>개별 기억 관리 · OOC는 직접 등록</p><div class="zlm-grid"><label class="zlm-field"><span>분류</span><select id="zlm-card-filter"><option value="all">전체</option>${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>검색</span><input id="zlm-card-search" placeholder="제목, 내용, 키워드"></label></div><div class="zlm-actions"><button class="zlm-btn" data-action="new-card">새 자료</button><button class="zlm-btn" data-action="organize-cards">AI 자료 분류</button><button class="zlm-btn" data-action="compress-cards">AI 중복 정리 초안</button></div><details id="zlm-card-editor"><summary id="zlm-card-editor-label">새 자료</summary><div class="zlm-grid"><label class="zlm-field"><span>종류</span><select id="zlm-card-type">${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>주입</span><select id="zlm-card-mode">${Object.entries(CARD_MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>제목</span><input id="zlm-card-title"></label><label class="zlm-field"><span>작중 날짜</span><input id="zlm-card-date"></label><label class="zlm-field zlm-wide"><span>키워드 (쉼표 구분)</span><input id="zlm-card-keywords"></label><label class="zlm-field zlm-wide"><span>내용</span><textarea id="zlm-card-body"></textarea></label></div><button class="zlm-btn primary" data-action="save-card">자료 저장</button></details><details id="zlm-card-draft-box"><summary>자료 초안 가져오기 / 미리보기</summary><label class="zlm-field"><span>JSON 배열 (기존 자료 보존)</span><textarea id="zlm-card-draft"></textarea></label><button class="zlm-btn" data-action="import-cards">확인 후 자료 추가</button></details><div id="zlm-card-count" class="zlm-meta"></div><div id="zlm-card-list" class="zlm-memory-blocks"></div><details><summary>최근 주입 내역</summary><pre id="zlm-injection-report" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details></section><div id="zlm-settings" class="zlm-settings" hidden><div class="zlm-settings-dialog"><header class="zlm-settings-head"><h2>환경설정</h2><button class="zlm-close" data-action="toggle-settings">×</button></header><div class="zlm-settings-content"><section class="zlm-panel zlm-setting-group">
         <h2>API 연결</h2>
-        <div class="zlm-grid zlm-stage-grid">
-          <div class="zlm-stage"><h3>최초 구축</h3><label class="zlm-field"><span>서비스</span><select id="zlm-initial-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="zlm-field" data-stage="initial" data-provider="openrouter"><span>모델</span><input id="zlm-initial-model"></label><label class="zlm-field" data-stage="initial" data-provider="gemini" hidden><span>모델</span><input id="zlm-gemini-initial"></label></div>
-          <div class="zlm-stage"><h3>자동 요약</h3><label class="zlm-field"><span>서비스</span><select id="zlm-ongoing-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini</option></select></label><label class="zlm-field" data-stage="ongoing" data-provider="openrouter"><span>모델</span><input id="zlm-ongoing-model"></label><label class="zlm-field" data-stage="ongoing" data-provider="gemini" hidden><span>모델</span><input id="zlm-gemini-ongoing"></label></div>
+        <label class="zlm-field"><span>서비스</span><select id="zlm-api-provider"><option value="none">연결 안 함 (수동 요약)</option><option value="openrouter">OpenRouter (유료)</option><option value="vertex">Vertex AI (유료)</option><option value="gemini">Gemini 무료 API</option></select></label>
+        <div id="zlm-api-fields" hidden>
+          <label class="zlm-field" style="margin-top:12px"><span>모델</span><select id="zlm-api-model"></select></label>
+          <label class="zlm-field" id="zlm-custom-model-row" hidden><span>모델 ID</span><input id="zlm-custom-model" placeholder="모델 ID 직접 입력"></label>
+          <label class="zlm-field" style="margin-top:12px"><span id="zlm-api-key-label">API 키</span><span class="zlm-secret-row"><input id="zlm-api-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-api-key" aria-label="API 키 보기">👁</button></span></label>
+          <p id="zlm-api-hint" class="zlm-setting-hint"></p>
         </div>
-        <div class="zlm-api-keys"><label class="zlm-field" data-api-key="openrouter"><span>OpenRouter API 키</span><span class="zlm-secret-row"><input id="zlm-or-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-or-key" aria-label="API 키 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field" data-api-key="gemini" hidden><span>Gemini API 키</span><span class="zlm-secret-row"><input id="zlm-gemini-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-gemini-key" aria-label="API 키 보기" title="보기/숨기기">👁</button></span></label></div>
-        <p class="zlm-setting-hint">수동 요약만 사용한다면 API 키를 입력하지 않아도 됩니다. API 사용 시 요금이 발생할 수 있습니다.</p>
-        <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai">자동 요약 연결 시험</button></div>
+        <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai" id="zlm-api-test">연결 시험</button></div>
       </section>
       <section class="zlm-panel zlm-setting-group"><h2>기억 주입</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong><p>관련 기억을 다음 대화에 사용</p></div><label class="zlm-check"><input id="zlm-enabled" type="checkbox" aria-label="자동 주입"></label></div><div class="zlm-setting-row"><div><strong>주입 최대 글자 수</strong><p>500~4,000자 · 입력 길이에 따라 조절</p></div><input id="zlm-context" type="number" min="500" max="4000" aria-label="주입 최대 글자 수"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button></div></section>
       <section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><p class="zlm-setting-hint">현재 기기에 저장된 기억을 백업하거나 복원합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept="application/json" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
       <details class="zlm-panel zlm-setting-group zlm-advanced"><summary>실험 기능</summary><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox"> AI 답변 저장 방식 사용</label><label class="zlm-field"><span>답변 전체 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자</option><option value="20000">20,000자</option><option value="30000">30,000자</option><option value="40000">40,000자</option><option value="50000">50,000자</option></select></label><p class="zlm-setting-hint">서버 답변을 수정하는 실험 기능입니다. 새 단일 나레이션만 지원하며 복원 전 다른 기기·탭에서 사용하지 마세요.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></div></details></div></div></div>
     </main></div>`;
-    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";updateOocEditorMode();}); for(const id of ["zlm-initial-provider","zlm-ongoing-provider"])overlay.querySelector("#"+id).addEventListener("change",()=>updateProviderFields(overlay));updateProviderFields(overlay);document.body.append(overlay);
+    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";});updateProviderFields(overlay);document.body.append(overlay);
   }
 
-  function updateProviderFields(root=document){
-    const initial=root.querySelector("#zlm-initial-provider")?.value,ongoing=root.querySelector("#zlm-ongoing-provider")?.value;
-    for(const el of root.querySelectorAll("[data-stage][data-provider]"))el.hidden=el.dataset.provider!==(el.dataset.stage==="initial"?initial:ongoing);
-    for(const el of root.querySelectorAll("[data-api-key]"))el.hidden=![initial,ongoing].includes(el.dataset.apiKey);
+  const apiPresets={
+    openrouter:[["google/gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["google/gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["google/gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"],["anthropic/claude-sonnet-5.5","Claude Sonnet 5.5 · 고품질"],["anthropic/claude-sonnet-4.6","Claude Sonnet 4.6"]],
+    gemini:[["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini-3.8-flash","Gemini 3.8 Flash"]],
+    vertex:[["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"]]
+  };
+  let apiFormCache={models:{},keys:{},current:"none"};
+  function cacheApiForm(root=document){
+    const p=apiFormCache.current;if(!apiPresets[p])return;
+    const model=root.querySelector("#zlm-api-model"),custom=root.querySelector("#zlm-custom-model"),key=root.querySelector("#zlm-api-key");
+    apiFormCache.models[p]=(model.value==="__custom"?custom.value:model.value).trim();
+    apiFormCache.keys[p]=key.value.trim();
+  }
+  function updateProviderFields(root=document,loaded=false){
+    const provider=root.querySelector("#zlm-api-provider").value;
+    if(!loaded)cacheApiForm(root);
+    apiFormCache.current=provider;
+    const fields=root.querySelector("#zlm-api-fields"),test=root.querySelector("#zlm-api-test");fields.hidden=provider==="none";test.hidden=fields.hidden;
+    if(fields.hidden){root.querySelector("#zlm-api-key").value="";return;}
+    const model=root.querySelector("#zlm-api-model"),custom=root.querySelector("#zlm-custom-model"),value=apiFormCache.models[provider]||DEFAULT_SETTINGS.apiModels[provider],presets=apiPresets[provider];
+    model.replaceChildren(...presets.map(([id,label])=>new Option(label,id)),new Option("직접 입력","__custom"));
+    model.value=presets.some(([id])=>id===value)?value:"__custom";custom.value=model.value==="__custom"?value:"";root.querySelector("#zlm-custom-model-row").hidden=model.value!=="__custom";
+    const key=root.querySelector("#zlm-api-key");key.type="password";key.value=apiFormCache.keys[provider]||"";
+    root.querySelector("#zlm-api-key-label").textContent=provider==="vertex"?"Vertex Express API 키":"API 키";
+    root.querySelector("#zlm-api-hint").textContent=provider==="vertex"?"유료 · Express 모드 API 키 사용":provider==="gemini"?"AI Studio 키 · 무료 한도는 모델 및 프로젝트에 따라 다릅니다. 결제 활성화 시 과금될 수 있습니다.":"유료 · 선택한 모델의 사용량에 따라 과금";
   }
   async function openPanel() { if(inChatFrame||!hostRoomId())return; if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; await refreshPanel(); }
   async function refreshPanel() {
@@ -1544,13 +1575,9 @@
       item.textContent = `${new Date(turn.timestamp).toLocaleString()}\n나: ${turn.user || "(없음)"}\nAI: ${turn.ai || "(없음)"}`; turnRoot.append(item);
     }
     if (!room?.turns.length) { const empty = document.createElement("div"); empty.className = "zlm-turn zlm-empty"; empty.textContent = "아직 수집된 대화가 없습니다."; turnRoot.append(empty); }
-    document.getElementById("zlm-or-key").value = secrets.openRouterKey;
-    document.getElementById("zlm-gemini-key").value=secrets.geminiKey;
-    document.getElementById("zlm-initial-provider").value=settings.initialProvider;
-    document.getElementById("zlm-ongoing-provider").value=settings.ongoingProvider;updateProviderFields();
-    document.getElementById("zlm-gemini-initial").value=settings.geminiInitialModel;
-    document.getElementById("zlm-gemini-ongoing").value=settings.geminiOngoingModel;
-    document.getElementById("zlm-initial-model").value = settings.initialModel; document.getElementById("zlm-ongoing-model").value = settings.ongoingModel; document.getElementById("zlm-context").value = settings.maxContextChars; document.getElementById("zlm-enabled").checked = settings.enabled;
+    apiFormCache={models:{...settings.apiModels},keys:{openrouter:secrets.openRouterKey,gemini:secrets.geminiKey,vertex:secrets.vertexKey},current:settings.apiProvider};
+    document.getElementById("zlm-api-provider").value=settings.apiProvider;updateProviderFields(document,true);
+    document.getElementById("zlm-context").value=settings.maxContextChars;document.getElementById("zlm-enabled").checked=settings.enabled;
     const carrierSettings=carrierOptions(settings,roomId),journal=roomId?await get(carrierKey(roomId),null):null;
     document.getElementById("zlm-carrier-enabled").checked=settings.carrierRooms?.[roomId]?.enabled===true;
     document.getElementById("zlm-carrier-limit").value=String(carrierSettings.limit);
@@ -1563,8 +1590,10 @@
     const selected=document.getElementById("zlm-carrier-enabled").checked;
     if(id&&selected&&!carrierRooms[id]?.enabled&&!confirm("실험 기능입니다. 이 방의 새 AI 답변에 기억을 저장하며, 서버에 수정 상태가 남습니다. 복원 확인 전 다른 기기에서 사용하거나 스크립트를 제거하지 마세요. 활성화할까요?"))throw Error("답변 저장 방식 활성화 취소");
     if(id)carrierRooms[id]={enabled:selected,limit:Number(document.getElementById("zlm-carrier-limit").value)};
-    await set(STORE.settings, { ...settings, carrierRooms, initialProvider:document.getElementById("zlm-initial-provider").value==="gemini"?"gemini":"openrouter",ongoingProvider:document.getElementById("zlm-ongoing-provider").value==="gemini"?"gemini":"openrouter",geminiInitialModel:document.getElementById("zlm-gemini-initial").value.trim()||DEFAULT_SETTINGS.geminiInitialModel,geminiOngoingModel:document.getElementById("zlm-gemini-ongoing").value.trim()||DEFAULT_SETTINGS.geminiOngoingModel, enabled: document.getElementById("zlm-enabled").checked, initialModel: document.getElementById("zlm-initial-model").value.trim() || DEFAULT_SETTINGS.initialModel, ongoingModel: document.getElementById("zlm-ongoing-model").value.trim() || DEFAULT_SETTINGS.ongoingModel, maxContextChars: Math.max(500, Math.min(4000, Number(document.getElementById("zlm-context").value) || DEFAULT_CONTEXT)) });
-    await set(STORE.secrets, { ...secrets, geminiKey:document.getElementById("zlm-gemini-key").value.trim(), openRouterKey: document.getElementById("zlm-or-key").value.trim() });
+    cacheApiForm();const apiProvider=document.getElementById("zlm-api-provider").value,apiModels={...settings.apiModels,...apiFormCache.models};
+    if(apiProvider!=="none"&&!apiModels[apiProvider])throw Error("모델을 선택하거나 직접 입력하세요.");
+    await set(STORE.settings,{...settings,carrierRooms,apiProvider,apiModels,enabled:document.getElementById("zlm-enabled").checked,maxContextChars:Math.max(500,Math.min(4000,Number(document.getElementById("zlm-context").value)||DEFAULT_CONTEXT))});
+    await set(STORE.secrets,{...secrets,openRouterKey:apiFormCache.keys.openrouter||"",geminiKey:apiFormCache.keys.gemini||"",vertexKey:apiFormCache.keys.vertex||""});
   }
   async function saveMemoryDocument() {
     const roomId = roomIdFromUrl(); if (!roomId) throw new Error("현재 대화방을 확인할 수 없습니다.");
@@ -1885,7 +1914,7 @@
   }
   async function maybeGenerateArchiveDraft(id,room,force=false){
     const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);
-    if(!room.fullImport.completedAt||(!cfg.autoCards&&!force)||room.archiveDraft||!(cfg.ongoingProvider==="gemini"?keys.geminiKey:keys.openRouterKey))return;
+    if(!room.fullImport.completedAt||(!cfg.autoCards&&!force)||room.archiveDraft||!selectedApiKey(cfg,keys))return;
     const interval=archiveInterval(cfg.summaryInterval),turns=eligibleArchiveTurns(room,force,interval);
     if(!turns.length||(!force&&turns.length<interval))return;
     const refs=turns.map(t=>t.ref);
@@ -2107,12 +2136,12 @@
         const id = roomIdFromUrl();
         const room = (await getState()).rooms[id];
         if (!room) throw new Error("현재 대화방을 확인하세요.");
-        const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);if(!(cfg.ongoingProvider==="gemini"?keys.geminiKey:keys.openRouterKey))throw Error("자동 요약 API 키가 없습니다.");
+        const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);if(!selectedApiKey(cfg,keys))throw Error("자동 요약 API 키가 없습니다.");
         status("요약 대기열을 처리하는 중…"); await runSummaryQueue(id, true); status("요약 대기열 처리가 끝났습니다.");
       }
       else if (action === "delete-room") { if(await get(carrierKey(roomIdFromUrl()),null))throw Error("먼저 답변 기억 원문을 복원하세요."); if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
       else if (action === "save-main") { await saveMainForm(); status("요약 모델과 문맥 설정을 저장했습니다."); }
-      else if (action === "test-ai") { await saveMainForm(); status("선택한 증분 요약 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다."); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
+      else if (action === "test-ai") { await saveMainForm(); status("선택한 API 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다."); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
       else if (action === "new-card") {resetCardEditor();if(archiveTab==="ooc"){document.getElementById("zlm-card-type").value="ooc";document.getElementById("zlm-card-mode").value="off";document.getElementById("zlm-card-editor-label").textContent="OOC 추가";updateOocEditorMode();}document.getElementById("zlm-card-editor").open=true;return;}
       else if(action==="edit-card"){const room=(await getState()).rooms[roomIdFromUrl()];const c=room&&visibleCards(room).find(x=>x.id===button.dataset.cardId);if(!c)throw Error("자료 없음");fillCardEditor(c);return;}
       else if(action==="save-card")await saveCard();
