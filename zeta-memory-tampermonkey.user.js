@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Zeta 외장 장기기억
 // @namespace    https://zeta-ai.io/
-// @version      1.5.6-beta.1
+// @version      1.5.6-beta.2
 // @description  최초 전체 대화 Claude 분할 누적 구축, 최근 50턴 로컬 보관, Gemini 증분 요약, 전송 시 장기기억만 삽입합니다.
 // @author       local
 // @match        https://zeta-ai.io/*
+// @match        https://frame.pingpong.ai/v1/index.html
 // @run-at       document-start
 // @sandbox      JavaScript
 // @grant        unsafeWindow
@@ -27,6 +28,71 @@
   globalThis.__zetaLongMemoryV2Installed = true;
 
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  const HOST_ORIGIN = "https://zeta-ai.io";
+  const FRAME_ORIGIN = "https://frame.pingpong.ai";
+  const BRIDGE = "zeta-memory-frame-v2";
+  const inChatFrame = location.origin === FRAME_ORIGIN;
+  if (inChatFrame && (window.parent === window || new URLSearchParams(location.hash.slice(1)).get("host") !== HOST_ORIGIN)) return;
+  if (!inChatFrame && window.top !== window.self) return;
+  let frameRoomId = null;
+  let frameReady = false;
+  const readyFrames = new WeakMap();
+  const hostRoomId = () => location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1] || null;
+  const chatFrames = () => [...document.querySelectorAll('iframe[src^="https://frame.pingpong.ai/v1/index.html"]')];
+  const hasChatFrame = () => !inChatFrame && chatFrames().length > 0;
+  const roomUrl = roomId => HOST_ORIGIN + "/rooms/" + encodeURIComponent(roomId);
+  function installRoomBridge() {
+    if (inChatFrame) {
+      window.addEventListener("message", event => {
+        if (event.origin !== HOST_ORIGIN || event.source !== window.parent || event.data?.bridge !== BRIDGE) return;
+        const data = event.data;
+        if (data.type === "room") {
+          const next = /^[A-Za-z0-9_-]{1,100}$/.test(data.roomId || "") ? data.roomId : null;
+          if (next !== frameRoomId) {
+            frameRoomId = next;
+            document.getElementById("zlm-overlay")?.setAttribute("hidden", "");
+            if (frameReady) onRoomChange().catch(console.warn);
+          }
+        } else if (data.type === "complete" && data.roomId === frameRoomId && frameReady) {
+          const port = event.ports[0];
+          addTurn(data.roomId, data.user, data.ai, data.event).then(() => port?.postMessage({ok:true}), () => port?.postMessage({ok:false})).finally(() => port?.close());
+        }
+      });
+      const request = () => window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady},HOST_ORIGIN);
+      setInterval(request, 1000);
+      request();
+    } else {
+      window.addEventListener("message", event => {
+        if (event.origin !== FRAME_ORIGIN || event.data?.bridge !== BRIDGE || event.data.type !== "room-request") return;
+        const frame = chatFrames().find(el => el.contentWindow === event.source);
+        if (!frame) return;
+        const roomId = hostRoomId();
+        if (event.data.ready && roomId) readyFrames.set(frame,{roomId,at:Date.now()});
+        event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);
+      });
+    }
+  }
+
+  async function storeCompletedTurn(roomId, user, ai, event) {
+    if (!inChatFrame && hostRoomId() === roomId) {
+      const frame = chatFrames().find(el => {
+        const ready = readyFrames.get(el);
+        return ready?.roomId === roomId && Date.now()-ready.at < 5000;
+      });
+      if (frame) {
+        const accepted = await new Promise(resolve => {
+          const channel = new MessageChannel();
+          const finish = ok => { clearTimeout(timer); channel.port1.close(); resolve(ok); };
+          const timer = setTimeout(() => finish(false), 6000);
+          channel.port1.onmessage = e => finish(e.data?.ok === true);
+          try { frame.contentWindow.postMessage({bridge:BRIDGE,type:"complete",roomId,user,ai,event},FRAME_ORIGIN,[channel.port2]); }
+          catch (_) { finish(false); }
+        });
+        if (accepted) return;
+      }
+    }
+    return addTurn(roomId,user,ai,event);
+  }
   const PREFIX = "[ZETA_MEMORY_CONTEXT_V2]";
   const SUFFIX = "[/ZETA_MEMORY_CONTEXT_V2]";
   const SCHEMA = 2;
@@ -65,7 +131,7 @@
   const get = (key, fallback) => Promise.resolve(GM_getValue(key, fallback));
   const set = (key, value) => Promise.resolve(GM_setValue(key, value));
   const clone = (value) => JSON.parse(JSON.stringify(value));
-  const roomIdFromUrl = () => location.pathname.match(/\/rooms\/([^/?]+)/)?.[1] || null;
+  const roomIdFromUrl = () => inChatFrame ? frameRoomId : hostRoomId();
   const clean = (text = "") => {
     let value = String(text), start = value.indexOf(PREFIX);
     while (start !== -1) {
@@ -347,13 +413,14 @@
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     room.roomName = event?.replyMessage?.contents?.find((c) => c.speakerName)?.speakerName || room.roomName;
-    room.url = location.href;
+    room.url = roomUrl(roomId);
     const responseId = event?.replyMessage?.id;
     const requestId = event?.requestMessage?.id;
     const timestamp = Number(event?.replyMessage?.createdAt || event?.requestMessage?.createdAt || now());
     const turnId = String(responseId || requestId || `${roomId}-${timestamp}-${hashText(`${user}\n${aiText}`)}`);
-    const prior = room.turns.find((t) => t.turnId === turnId);
-    if (prior) Object.assign(prior, { user: user || prior.user, ai: aiText || prior.ai, updatedAt: now() });
+    const prior = room.turns.find((t) => t.turnId === turnId || (t.turnId.startsWith("dom-") && t.user === user && t.ai === aiText));
+    if (prior) Object.assign(prior, { turnId, user: user || prior.user, ai: aiText || prior.ai, updatedAt: now() });
+    else if (room.seenTurnIds.includes(turnId)) return;
     else room.turns.push({ turnId, user, ai: aiText, timestamp, updatedAt: now() });
     room.seenTurnIds = [...new Set([...(room.seenTurnIds || []), turnId])].slice(-5000);
     room.turns = uniqueBy(room.turns, "turnId").sort((a, b) => a.timestamp - b.timestamp);
@@ -373,14 +440,36 @@
   }
 
   function collectDomTurns(limit = MAX_TURNS) {
+    const scene = document.querySelector('[role="log"]');
+    if (scene) {
+      const bodies = [...scene.querySelectorAll('[data-sentry-component="BodyView"], [data-index][data-key]')];
+      const rows = bodies.filter(n => !bodies.some(other => other !== n && other.contains(n) && other.matches('[data-index][data-key]')));
+      const turns = [];
+      let pending = null;
+      for (const row of rows) {
+        const body = row.matches('[data-sentry-component="BodyView"]') ? row : row.querySelector('[data-sentry-component="BodyView"]') || row;
+        const userBubble = body.querySelector('[data-sentry-component="RightTextContent"], .message-context-menu-trigger.bg-bubble-user');
+        const isUser = !body.querySelector('.swiper-slide') && Boolean(userBubble);
+        const contentRoot = isUser ? userBubble : body;
+        const chats = [...contentRoot.querySelectorAll('.chat')].filter(n => !n.closest('.swiper-slide') || n.closest('.swiper-slide-active'));
+        const value = clean(chats.length ? chats.map(n => n.innerText || n.textContent || "").join("\n") : (contentRoot.innerText || ""));
+        if (!value) continue;
+        if (isUser) {
+          if (pending?.ai) turns.push(pending);
+          pending = {user:value,ai:""};
+        } else if (pending) pending.ai = [pending.ai,value].filter(Boolean).join("\n");
+      }
+      if (pending?.ai) turns.push(pending);
+      if (turns.length || inChatFrame) return turns.slice(-limit);
+    }
     const nodes = [...document.querySelectorAll('[id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]')];
     const texts = [];
     for (const node of nodes) {
       const text = clean(node.innerText || "");
-      if (text && text.length <= 10000 && texts[texts.length - 1] !== text) texts.push(text);
+      if (text && texts[texts.length - 1] !== text) texts.push(text);
     }
     const turns = [];
-    for (let i = Math.max(0, texts.length - limit * 2); i < texts.length; i += 2) turns.push({ user: texts[i], ai: texts[i + 1] || "" });
+    for (let i = Math.max(0, texts.length - limit * 2); i + 1 < texts.length; i += 2) turns.push({user:texts[i],ai:texts[i+1]});
     return turns;
   }
 
@@ -397,13 +486,13 @@
   }
 
   function findMessageScroller() {
-    const message = document.querySelector('[id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]');
+    const message = document.querySelector('[role="log"] [data-index][data-key], [data-sentry-component="BodyView"], [id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]');
     for (let node = message?.parentElement; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 80) return node;
     }
     const candidates = [...document.querySelectorAll("main div, main section")].filter((node) => node.scrollHeight > node.clientHeight * 1.5 && node.clientHeight > 250);
-    return candidates.sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || document.scrollingElement;
+    return candidates.sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || (!inChatFrame ? document.scrollingElement : null);
   }
 
   function scrollToOlderMessages(scroller) {
@@ -420,7 +509,7 @@
   }
 
   async function importDomItems(roomId, items, reason = "화면 대화 수집", prepend = false) {
-    if (!roomId || !items.length) return 0;
+    if (!roomId || roomId !== roomIdFromUrl() || !items.length || hasChatFrame()) return 0;
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     const candidates = [];
@@ -448,6 +537,7 @@
   }
 
   async function importDomTurns(roomId) {
+    if (!roomId || roomId !== roomIdFromUrl() || hasChatFrame()) return 0;
     const items = collectDomTurns();
     return importDomItems(roomId, items);
   }
@@ -464,6 +554,7 @@
       const beforeHeight = scroller.scrollHeight;
       scrollToOlderMessages(scroller);
       await new Promise((resolve) => setTimeout(resolve, 700));
+      if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 수집을 중단했습니다.");
       const current = collectDomTurns(MAX_TURNS);
       collected = mergeDomBatches(current, collected).slice(-MAX_TURNS);
       const unchanged = scroller.scrollTop === priorTop && scroller.scrollHeight === beforeHeight && collected.length === priorCount;
@@ -488,6 +579,7 @@
       status(`최초 전체 대화를 불러오는 중… ${collected.length}턴 발견`);
       scrollToOlderMessages(scroller);
       await new Promise((resolve) => setTimeout(resolve, 750));
+      if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 수집을 중단했습니다.");
       collected = mergeDomBatches(collectDomTurns(2000), collected);
       const unchanged = scroller.scrollHeight === priorHeight && collected.length === priorCount;
       stable = unchanged ? stable + 1 : 0;
@@ -496,11 +588,13 @@
     scrollToNewestMessages(scroller);
     if (!collected.length) throw new Error("화면에서 대화를 찾지 못했습니다.");
     const settings = await getSettings();
+    if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const chunks = buildInitialHistoryChunks(collected);
     if (!chunks.length) throw new Error("Claude에 보낼 전체 대화 청크를 만들지 못했습니다.");
     let blocks = emptyBlocks();
     try {
       for (let i = 0; i < chunks.length; i++) {
+        if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
         liveSummaryStatus(`Claude ${i + 1}/${chunks.length} 처리 중 · 전체 ${collected.length}턴`, "running");
         const raw = stripFence(await askAI(initialBuildPrompt(blocks, chunks[i], i, chunks.length), true, settings.initialModel, { maxTokens: INITIAL_MAX_OUTPUT_TOKENS }));
         blocks = applyReturnedBlocks(blocks, JSON.parse(raw));
@@ -512,6 +606,7 @@
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     if (room.longMemory.content) room.longMemory.history.push({ versionId: room.longMemory.editId || uid("version"), content: room.longMemory.content, timestamp: room.longMemory.updatedAt || now(), source: "pre-full-rebuild" });
+    if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const baseTime = now() - collected.length;
     const allTurns = collected.map((item, i) => normalizeTurn({ ...item, turnId: `dom-${roomId}-${domTurnKey(item)}`, timestamp: baseTime + i }, roomId, i));
     room.turns = allTurns.slice(-MAX_TURNS);
@@ -628,30 +723,36 @@
           if (event.event !== "CHAT_COMPLETE") continue;
           const user = event.requestMessage?.contents?.map((c) => c.text).filter(Boolean).join("") || "";
           const aiText = event.replyMessage?.contents?.map((c) => c.text).filter(Boolean).join("") || "";
-          addTurn(roomId, user, aiText, event).catch((e) => showToast(e.message, true));
+          storeCompletedTurn(roomId, user, aiText, {requestMessage:{id:event.requestMessage?.id,createdAt:event.requestMessage?.createdAt},replyMessage:{id:event.replyMessage?.id,createdAt:event.replyMessage?.createdAt,contents:(event.replyMessage?.contents||[]).map(c=>({speakerName:c.speakerName}))}}).catch((e) => showToast(e.message, true));
         } catch (_) { /* ignore non-JSON stream lines */ }
       }
     }).catch(() => {});
   }
 
   function installFetchHook() {
-    if (W.__zetaLongMemoryFetchHook) return;
+    if (W.__zetaLongMemoryFetchHook || typeof W.fetch !== "function") return;
     W.__zetaLongMemoryFetchHook = true;
     const original = W.fetch.bind(W);
-    const send = async (input, init, roomId) => { const response = await original(input, init); observeComplete(response, roomId); return response; };
     W.fetch = async function zetaMemoryFetch(input, init) {
-      const url = typeof input === "string" ? input : input?.url || "";
-      const match = url.match(/\/v1\/rooms\/([^/]+)\/messages\/stream(?:\?|$)/);
-      if (!match || !init?.body) return original(input, init);
+      let url;
+      try { url = new URL(typeof input === "string" ? input : input?.url || String(input), location.href); }
+      catch (_) { return original(input, init); }
+      const match = url.pathname.match(/^\/v1\/rooms\/([^/]+)\/messages\/stream\/?$/);
+      if (!match || !/(^|\.)zeta-ai\.io$|^frame\.pingpong\.ai$/i.test(url.hostname)) return original(input, init);
+      const method = String(init?.method || input?.method || "GET").toUpperCase();
+      if (method !== "POST") return original(input, init);
+      let nextInit = init;
       try {
-        const payload = typeof init.body === "string" ? JSON.parse(init.body) : null;
-        if (!payload || payload.type !== "TEXT" || typeof payload.text !== "string" || payload.text.includes(PREFIX)) return send(input, init, match[1]);
-        const wireText = await buildContext(match[1], payload.text);
-        return send(input, wireText ? { ...init, body: JSON.stringify({ ...payload, text: wireText }) } : init, match[1]);
-      } catch (error) {
-        console.warn("[Zeta Memory] 문맥 삽입 생략", error);
-        return send(input, init, match[1]);
-      }
+        const body = typeof init?.body === "string" ? init.body : init?.body == null && typeof input?.clone === "function" ? await input.clone().text() : null;
+        const payload = body ? JSON.parse(body) : null;
+        if (payload?.type === "TEXT" && typeof payload.text === "string" && !payload.text.includes(PREFIX)) {
+          const wireText = await buildContext(match[1],payload.text);
+          if (wireText) nextInit = {...init,body:JSON.stringify({...payload,text:wireText})};
+        }
+      } catch (error) { console.warn("[Zeta Memory] 문맥 삽입 생략", error); }
+      const response = await original(input,nextInit);
+      if (response.ok) observeComplete(response,match[1]);
+      return response;
     };
   }
 
@@ -806,11 +907,12 @@
   async function onRoomChange() {
     const roomId = roomIdFromUrl();
     ensureButton();
+    if (hasChatFrame()) { lastRoom = null; return; }
     if (!roomId || roomId === lastRoom) return;
     lastRoom = roomId;
     const settings = await getSettings();
     if (settings.autoSync) await syncNow("pull", true);
-    setTimeout(() => importDomTurns(roomId).catch(() => {}), 1200);
+    setTimeout(() => { if (roomId === roomIdFromUrl() && !hasChatFrame()) importDomTurns(roomId).catch(() => {}); }, 1200);
     const room = (await getState()).rooms[roomId];
     if (room?.fullImport?.completedAt && room?.pendingSummary?.length) runSummaryQueue(roomId);
   }
@@ -846,7 +948,8 @@
   `);
 
   function ensureButton() {
-    if (!document.body || document.getElementById("zlm-button") || !roomIdFromUrl()) return;
+    if (hasChatFrame() || !roomIdFromUrl()) { document.getElementById("zlm-button")?.remove(); if(hasChatFrame()) document.getElementById("zlm-overlay")?.setAttribute("hidden",""); return; }
+    if (!document.body || document.getElementById("zlm-button")) return;
     const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "기억"; button.onclick = openPanel; document.body.append(button);
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
@@ -1014,7 +1117,14 @@
     return;
   }
 
-  GM_registerMenuCommand("Zeta 장기기억 열기", openPanel);
-  GM_registerMenuCommand("Zeta 기억 지금 동기화", () => syncNow("both"));
-  migrateLegacy().then(() => { installFetchHook(); startDom(); }).catch((error) => { console.error("[Zeta Memory] 초기화 실패", error); installFetchHook(); startDom(); });
+  installRoomBridge();
+  installFetchHook();
+  if (!inChatFrame) {
+    GM_registerMenuCommand("Zeta 장기기억 열기", () => { if (!hasChatFrame()) openPanel(); else showToast("채팅 영역의 기억 버튼을 이용해주세요."); });
+    GM_registerMenuCommand("Zeta 기억 지금 동기화", () => syncNow("both"));
+  }
+  migrateLegacy().catch(error => console.error("[Zeta Memory] 초기화 실패", error)).finally(() => {
+    frameReady = true;
+    startDom();
+  });
 })();
