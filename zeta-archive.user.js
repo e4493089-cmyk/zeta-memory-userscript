@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.10
+// @version      1.7.11
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1519,83 +1519,83 @@
   "openrouter": [
     [
       "openai/gpt-6.2-astra",
-      "GPT-6.2 Astra · 고비용"
+      "GPT-6.2 Astra · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "openai/gpt-6.2-sol",
-      "GPT-6.2 Sol · 중간 비용"
+      "GPT-6.2 Sol · 중간 비용 · 균형형 · 구축 및 요약 추천"
     ],
     [
       "openai/gpt-5.4-mini",
-      "GPT-5.4 Mini · 저비용"
+      "GPT-5.4 Mini · 저비용 · 자동 요약 추천"
     ],
     [
       "openai/gpt-5.4-nano",
-      "GPT-5.4 Nano · 저비용"
+      "GPT-5.4 Nano · 저비용 · 자동 요약 추천"
     ],
     [
       "anthropic/claude-opus-5.5",
-      "Claude Opus 5.5 · 고비용"
+      "Claude Opus 5.5 · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "anthropic/claude-opus-5",
-      "Claude Opus 5 · 고비용"
+      "Claude Opus 5 · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "anthropic/claude-sonnet-5.5",
-      "Claude Sonnet 5.5 · 중·고비용"
+      "Claude Sonnet 5.5 · 중·고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "anthropic/claude-sonnet-4.6",
-      "Claude Sonnet 4.6 · 중·고비용"
+      "Claude Sonnet 4.6 · 중·고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "google/gemini-4-argon",
-      "Gemini 4 Argon · 고비용"
+      "Gemini 4 Argon · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "google/gemini-3.1-pro-preview",
-      "Gemini 3.1 Pro · 고비용"
+      "Gemini 3.1 Pro · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "google/gemini-3.8-flash",
-      "Gemini 3.8 Flash · 저비용"
+      "Gemini 3.8 Flash · 저비용 · 자동 요약 추천"
     ],
     [
       "google/gemini-3.5-flash-lite",
-      "Gemini 3.5 Flash-Lite · 저비용"
+      "Gemini 3.5 Flash-Lite · 저비용 · 자동 요약 추천"
     ]
   ],
   "gemini": [
     [
       "gemini-3.8-flash",
-      "Gemini 3.8 Flash"
+      "Gemini 3.8 Flash · 무료 한도 · 자동 요약 추천"
     ],
     [
       "gemini-3.5-flash-lite",
-      "Gemini 3.5 Flash-Lite"
+      "Gemini 3.5 Flash-Lite · 무료 한도 · 자동 요약 추천"
     ],
     [
       "gemini-3.1-flash-lite",
-      "Gemini 3.1 Flash-Lite"
+      "Gemini 3.1 Flash-Lite · 무료 한도 · 자동 요약 추천"
     ]
   ],
   "vertex": [
     [
       "gemini-4-argon",
-      "Gemini 4 Argon · 고비용"
+      "Gemini 4 Argon · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "gemini-3.1-pro-preview",
-      "Gemini 3.1 Pro · 고비용"
+      "Gemini 3.1 Pro · 고비용 · 고성능 · 최초 구축 시 추천"
     ],
     [
       "gemini-3.8-flash",
-      "Gemini 3.8 Flash · 저비용"
+      "Gemini 3.8 Flash · 저비용 · 자동 요약 추천"
     ],
     [
       "gemini-3.5-flash-lite",
-      "Gemini 3.5 Flash-Lite · 저비용"
+      "Gemini 3.5 Flash-Lite · 저비용 · 자동 요약 추천"
     ]
   ]
 };
