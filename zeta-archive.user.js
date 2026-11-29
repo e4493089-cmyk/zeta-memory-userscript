@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.5
+// @version      1.7.6
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1510,9 +1510,9 @@
   }
 
   const apiPresets={
-    openrouter:[["google/gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["google/gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["google/gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"],["anthropic/claude-sonnet-5.5","Claude Sonnet 5.5 · 고품질"],["anthropic/claude-sonnet-4.6","Claude Sonnet 4.6"]],
+    openrouter:[["google/gemini-4-argon","Gemini 4 Argon · 고성능"],["anthropic/claude-opus-5.5","Claude Opus 5.5 · 고성능"],["anthropic/claude-opus-5","Claude Opus 5 · 고성능"],["google/gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["google/gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["google/gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"],["anthropic/claude-sonnet-5.5","Claude Sonnet 5.5 · 고품질"],["anthropic/claude-sonnet-4.6","Claude Sonnet 4.6"]],
     gemini:[["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini-3.8-flash","Gemini 3.8 Flash"]],
-    vertex:[["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"]]
+    vertex:[["gemini-4-argon","Gemini 4 Argon · 고성능"],["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"]]
   };
   let apiFormCache={models:{},keys:{},current:"none"};
   function cacheApiForm(root=document){
