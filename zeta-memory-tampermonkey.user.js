@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zeta 외장 장기기억
 // @namespace    https://zeta-ai.io/
-// @version      1.5.5
+// @version      1.5.6-beta.1
 // @description  최초 전체 대화 Claude 분할 누적 구축, 최근 50턴 로컬 보관, Gemini 증분 요약, 전송 시 장기기억만 삽입합니다.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -16,8 +16,8 @@
 // @grant        GM_addStyle
 // @connect      openrouter.ai
 // @connect      api.github.com
-// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-memory-tampermonkey.user.js
-// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-memory-tampermonkey.user.js
+// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/memory-retrieval-v2/zeta-memory-tampermonkey.user.js
+// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/memory-retrieval-v2/zeta-memory-tampermonkey.user.js
 // ==/UserScript==
 
 (() => {
@@ -66,7 +66,16 @@
   const set = (key, value) => Promise.resolve(GM_setValue(key, value));
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const roomIdFromUrl = () => location.pathname.match(/\/rooms\/([^/?]+)/)?.[1] || null;
-  const clean = (text = "") => String(text).replace(new RegExp(`${PREFIX}[\\s\\S]*?${SUFFIX}\\s*`, "g"), "").trim();
+  const clean = (text = "") => {
+    let value = String(text), start = value.indexOf(PREFIX);
+    while (start !== -1) {
+      const end = value.indexOf(SUFFIX, start + PREFIX.length);
+      if (end === -1) break;
+      value = value.slice(0, start) + value.slice(end + SUFFIX.length);
+      start = value.indexOf(PREFIX, start);
+    }
+    return value.trim();
+  };
   const esc = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const toB64 = (bytes) => {
     let binary = "";
@@ -517,25 +526,97 @@
     return { found: collected.length, added: collected.length, rebuilt: true, chunks: chunks.length };
   }
 
-  async function buildContext(roomId, userText) {
-  const settings = await getSettings();
-  if (!settings.enabled) return null;
-  const state = await getState();
-  const room = state.rooms[roomId];
-  if (!room) return null;
-  const blocks = normalizeBlocks(room.longMemory.blocks, room.longMemory.content);
-  const overhead = PREFIX.length + SUFFIX.length + 4;
-  const allowed = Math.max(0, Math.min(4000, Number(settings.maxContextChars) || DEFAULT_CONTEXT, MAX_WIRE - userText.length - overhead));
-  if (allowed < 80) return null;
-  const memory = [["주요 사건 타임라인", blocks.eventTimeline], ["약속 · 비밀 · 갈등", blocks.promisesSecrets], ["인물 관계도 · 관계 변화", blocks.relationships], ["현재 상황", blocks.currentSituation], ["등장인물", blocks.characters], ["미해결 떡밥", blocks.unresolvedThreads], ["단기기억 · 지금 진행 중", blocks.shortTermMemory], ["장소 · 물건 · 세계관 설정", blocks.worldState], ["중요한 원문 대사", blocks.keyDialogue]]
-    .filter(([, value]) => value)
-    .map(([title, value]) => `### ${title}\n${value}`)
-    .join("\n\n")
-    .slice(0, allowed)
-    .trim();
-  if (!memory) return null;
-  return `${PREFIX}\n${memory}\n${SUFFIX}\n${userText}`;
+  function selectZetaMemory(blocks, turns, userText, allowed) {
+  const sections = [
+    ["currentSituation","현재 상황",.16],["shortTermMemory","직전 상태",.10],["relationships","인물 관계",.12],["unresolvedThreads","미해결 사건",.10],["characters","등장인물",.10],["eventTimeline","관련 과거 사건",.20],["promisesSecrets","약속 · 비밀 · 갈등",.10],["worldState","장소 · 물건 · 세계관",.08],["keyDialogue","관련 원문 대사",.04]
+  ];
+  const stop = new Set(["그리고","하지만","그것","그녀","그는","그가","있다","했다","한다","하는","있는","대한","사용자","the","and","you","that","with","this"]);
+  function tokens(value) {
+    const words = String(value || "").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
+    const result = new Set();
+    for (const w of words) {
+      if (stop.has(w) || /^\d+$/.test(w)) continue;
+      result.add(w);
+      if (/^[가-힣]+$/.test(w) && w.length >= 3) for (let i = 0; i <= w.length-2; i++) { const g=w.slice(i,i+2); if(!stop.has(g)) result.add(g); }
+    }
+    return result;
+  }
+  function split(value) {
+    const lines=String(value||"").trim().split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const parts=[];
+    let cur="",heading="";
+    for(const line of lines){
+      const header=/^(?:🔸|#{1,5}\s|\[?\d{4}[./년-]\s*\d{1,2})/.test(line);
+      if(header){if(cur)parts.push(cur);cur=line;heading=line;continue;}
+      if(!cur){cur=line;continue;}
+      if(cur.length+line.length>650){parts.push(cur);cur=heading&&heading!==cur?`${heading}\n${line}`:line;}
+      else if(!heading && /^[-•*]\s/.test(line)){parts.push(cur);cur=line;}
+      else cur+="\n"+line;
+    }
+    if(cur)parts.push(cur);
+    return parts;
+  }
+  const latest = tokens(userText);
+  const recent = tokens((turns||[]).slice(-4).map(t=>`${t.user||""}\n${t.ai||""}`).join("\n").slice(-10000));
+  const groups=sections.map(([key,title,share])=>({key,title,share,entries:split(blocks[key]).map((value,index)=>({value,index,terms:tokens(value)})),selected:[]}));
+  const all=groups.flatMap(g=>g.entries);
+  const df=new Map();
+  for(const e of all) for(const t of e.terms) df.set(t,(df.get(t)||0)+1);
+  for(const g of groups){
+    for(const e of g.entries){
+      e.score=0;
+      for(const t of e.terms){
+        const weight=Math.log(1+(all.length+1)/(df.get(t)||1));
+        const factor=t.length===2?.55:1;
+        if(latest.has(t))e.score+=3*weight*factor;
+        else if(recent.has(t))e.score+=weight*factor;
+      }
+      e.score/=Math.sqrt(Math.max(1,e.terms.size));
+    }
+    if(!["currentSituation","shortTermMemory","relationships","unresolvedThreads"].includes(g.key))g.entries.sort((a,b)=>b.score-a.score||b.index-a.index);
+  }
+  const render=()=>groups.filter(g=>g.selected.length).map(g=>`### ${g.title}\n${g.selected.slice().sort((a,b)=>a.index-b.index).map(e=>e.value).join("\n")}`).join("\n\n");
+  function tryAdd(g,e,limit,allowPartial=false){
+    const before=render().length;
+    g.selected.push(e);
+    if(render().length<=limit)return true;
+    g.selected.pop();
+    if(!allowPartial)return false;
+    const overhead=(before?2:0)+(g.selected.length?1:4+g.title.length+1);
+    const room=limit-before-overhead;
+    if(room<70)return false;
+    const raw=e.value.slice(0,room-1);
+    const cut=Math.max(raw.lastIndexOf("\n"),raw.lastIndexOf(" "),raw.lastIndexOf("."));
+    const value=(cut>room*.6?raw.slice(0,cut):raw).trimEnd()+"…";
+    g.selected.push({...e,value});
+    if(render().length<=limit)return true;
+    g.selected.pop();return false;
+  }
+  // Allocate independent room for core state and related history before filling spare space.
+  for(const g of groups){
+    const limit=Math.min(allowed,render().length+Math.floor(allowed*g.share));
+    for(const e of g.entries){if(!tryAdd(g,e,limit,g.selected.length===0))continue;}
+  }
+  const remaining=groups.flatMap((g,priority)=>g.entries.filter(e=>!g.selected.some(s=>s.index===e.index)).map(e=>({g,e,priority})));
+  remaining.sort((a,b)=>b.e.score-a.e.score||a.priority-b.priority||b.e.index-a.e.index);
+  for(const {g,e} of remaining)tryAdd(g,e,allowed);
+  return render();
 }
+
+  async function buildContext(roomId, userText) {
+    const settings = await getSettings();
+    if (!settings.enabled) return null;
+    const state = await getState();
+    const room = state.rooms[roomId];
+    if (!room) return null;
+    const blocks = normalizeBlocks(room.longMemory.blocks, room.longMemory.content);
+    const overhead = PREFIX.length + SUFFIX.length + 4;
+    const allowed = Math.max(0, Math.min(4000, Number(settings.maxContextChars) || DEFAULT_CONTEXT, MAX_WIRE - userText.length - overhead));
+    if (allowed < 80) return null;
+    const memory = selectZetaMemory(blocks, room.turns, userText, allowed);
+    if (!memory) return null;
+    return `${PREFIX}\n${memory}\n${SUFFIX}\n${userText}`;
+  }
 
   function observeComplete(response, roomId) {
     response.clone().text().then((body) => {
