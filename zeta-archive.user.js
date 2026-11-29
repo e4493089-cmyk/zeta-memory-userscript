@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         제타 아카이브
+// @name         AZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.6.4
+// @version      1.6.5
 // @description  구조화 기억·암호화 동기화 및 선택형 AI 답변 기억 저장 베타. 기존 입력 삽입 방식 유지.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1030,7 +1030,7 @@
       return fn();
     });
   }
-  function carrierWarning(message){console.warn("[제타 아카이브]",message);showToast(message,true);}
+  function carrierWarning(message){console.warn("[AZETA Archive]",message);showToast(message,true);}
   async function prepareCarrier(roomId,transport,options){
     return withCarrierLock(roomId,async()=>{
       const j=await get(carrierKey(roomId),null);
@@ -1134,7 +1134,7 @@
             if(wireText)nextInit={...init,body:JSON.stringify({...payload,text:wireText})};
           }
         }
-      }catch(e){console.warn("[제타 아카이브] 기억 처리 생략",e);}
+      }catch(e){console.warn("[AZETA Archive] 기억 처리 생략",e);}
       const response=await original(input,nextInit);
       if(response.ok){
         const task=observeComplete(response,roomId,query,transport).catch(e=>carrierWarning("기억 처리 중단: "+e.message));
@@ -1279,7 +1279,7 @@
       }
       if (!silent) showToast(mode === "pull" ? "Pull 및 병합 완료" : mode === "push" ? "Push 완료" : "동기화 및 병합 완료");
       if (panelOpen()) await refreshPanel();
-    }).catch((error) => { if (!silent) showToast(`${error.message} 로컬 데이터는 안전하게 유지됩니다.`, true); else console.warn("[제타 아카이브] 자동 동기화 실패", error); });
+    }).catch((error) => { if (!silent) showToast(`${error.message} 로컬 데이터는 안전하게 유지됩니다.`, true); else console.warn("[AZETA Archive] 자동 동기화 실패", error); });
     return syncChain;
   }
 
@@ -1424,7 +1424,7 @@
   function ensureButton() {
     if (inChatFrame || !roomIdFromUrl()) { document.getElementById("zlm-button")?.remove(); document.getElementById("zlm-overlay")?.setAttribute("hidden",""); return; }
     if (!document.body || document.getElementById("zlm-button")) return;
-    const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "제타 아카이브"; button.onclick = openPanel; document.body.append(button);
+    const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "AZETA Archive"; button.onclick = openPanel; document.body.append(button);
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
   function showToast(message, error = false) {
@@ -1515,7 +1515,7 @@
   function ensurePanel() {
     if (document.getElementById("zlm-overlay")) return;
     const overlay = document.createElement("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
-    overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>제타 아카이브</h1><div class="zlm-head-actions"><button class="zlm-head-btn" data-action="refresh">새로고침</button><button class="zlm-head-btn" data-action="toggle-settings">환경설정</button><button class="zlm-close" data-action="close">×</button></div></header><main class="zlm-body">
+    overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>AZETA Archive</h1><div class="zlm-head-actions"><button class="zlm-head-btn" data-action="refresh">새로고침</button><button class="zlm-head-btn" data-action="toggle-settings">환경설정</button><button class="zlm-close" data-action="close">×</button></div></header><main class="zlm-body">
       <div id="zlm-status" class="zlm-status"></div>
       <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 최근 턴</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0/9</strong><span>채워진 기억 블록</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">최초 전체 대화 구축</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button><button class="zlm-btn" data-action="manual-packet">ChatGPT용 요약 자료 TXT</button><button class="zlm-btn" data-action="manual-import">AI 요약 JSON 가져오기</button><input id="zlm-manual-file" type="file" accept=".json,.txt,application/json,text/plain" hidden><div class="zlm-note">TXT는 현재 로컬 기억·최근 대화·요약 대기 대화 기준입니다. 전체 과거 원문은 기존 대화 내보내기를 사용하세요. JSON은 미리보기 후 저장됩니다.</div></label></details></section>
       <section class="zlm-panel"><h2>기억 자료실 · OOC 보관함</h2><p>기존 기억 자동 분류 + 개별 자료 추가 · OOC 자동 저장, 기본 주입 제외</p><div class="zlm-grid"><label class="zlm-field"><span>분류</span><select id="zlm-card-filter"><option value="all">전체</option>${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>검색</span><input id="zlm-card-search" placeholder="제목, 내용, 키워드"></label></div><div class="zlm-actions"><button class="zlm-btn" data-action="new-card">새 자료</button><button class="zlm-btn" data-action="archive-ooc">기존 OOC 수집</button><button class="zlm-btn" data-action="organize-cards">AI 자료 분류</button><button class="zlm-btn" data-action="compress-cards">AI 중복 정리 초안</button></div><details id="zlm-card-editor"><summary id="zlm-card-editor-label">새 자료</summary><div class="zlm-grid"><label class="zlm-field"><span>종류</span><select id="zlm-card-type">${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>주입</span><select id="zlm-card-mode">${Object.entries(CARD_MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>제목</span><input id="zlm-card-title"></label><label class="zlm-field"><span>작중 날짜</span><input id="zlm-card-date"></label><label class="zlm-field zlm-wide"><span>키워드 (쉼표 구분)</span><input id="zlm-card-keywords"></label><label class="zlm-field zlm-wide"><span>내용</span><textarea id="zlm-card-body"></textarea></label></div><button class="zlm-btn primary" data-action="save-card">자료 저장</button></details><details id="zlm-card-draft-box"><summary>자료 초안 가져오기 / 미리보기</summary><label class="zlm-field"><span>JSON 배열 (기존 자료 보존)</span><textarea id="zlm-card-draft"></textarea></label><button class="zlm-btn" data-action="import-cards">확인 후 자료 추가</button></details><div id="zlm-card-count" class="zlm-meta"></div><div id="zlm-card-list" class="zlm-memory-blocks"></div><details><summary>최근 주입 내역</summary><pre id="zlm-injection-report" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details></section><div id="zlm-settings" class="zlm-settings" hidden><div class="zlm-settings-dialog"><header class="zlm-settings-head"><h2>환경설정</h2><button class="zlm-close" data-action="toggle-settings">×</button></header><div class="zlm-settings-content"><section class="zlm-panel"><h2>동기화</h2><p>비공개 GitHub 저장소의 암호화 JSON 하나로 동기화합니다.</p><div class="zlm-note">토큰에는 해당 비공개 저장소의 Contents 읽기/쓰기 권한만 부여하세요. 토큰·암호화 비밀번호·OpenRouter 키는 동기화와 백업에서 제외되어 각 기기에만 남습니다.</div><div class="zlm-grid" style="margin-top:10px">
@@ -1717,11 +1717,11 @@
   installRoomBridge();
   installFetchHook();
   if (!inChatFrame) {
-    GM_registerMenuCommand("제타 아카이브 열기", openPanel);
-    GM_registerMenuCommand("제타 아카이브 동기화", () => syncNow("both"));
+    GM_registerMenuCommand("AZETA Archive 열기", openPanel);
+    GM_registerMenuCommand("AZETA Archive 동기화", () => syncNow("both"));
   }
   if(inChatFrame){frameReady=true;return;}
-  migrateLegacy().catch(error => console.error("[제타 아카이브] 초기화 실패", error)).finally(() => {
+  migrateLegacy().catch(error => console.error("[AZETA Archive] 초기화 실패", error)).finally(() => {
     frameReady = true;
     startDom();
   });
