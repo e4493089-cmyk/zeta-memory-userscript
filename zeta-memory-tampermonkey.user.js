@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Zeta 외장 장기기억
+// @name         제타 아카이브
 // @namespace    https://zeta-ai.io/
-// @version      1.6.1
+// @version      1.6.2
 // @description  구조화 기억·암호화 동기화 및 선택형 AI 답변 기억 저장 베타. 기존 입력 삽입 방식 유지.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -42,6 +42,22 @@
   const chatFrames = () => [...document.querySelectorAll('iframe[src^="https://frame.pingpong.ai/v1/index.html"]')];
   const hasChatFrame = () => !inChatFrame && chatFrames().length > 0;
   const roomUrl = roomId => HOST_ORIGIN + "/rooms/" + encodeURIComponent(roomId);
+  // Desktop presentation only. No frame reparenting or navigation.
+  const archiveFrameLeases = new WeakMap();
+  function updateArchiveFrame(frame, open, roomId) {
+    const expanded = open === true && !!roomId && window.matchMedia("(min-width: 900px)").matches;
+    if (expanded) {
+      archiveFrameLeases.set(frame, {roomId, at:Date.now()});
+      if (!frame.hasAttribute("data-zlm-desktop")) frame.setAttribute("data-zlm-desktop","");
+    } else {
+      archiveFrameLeases.delete(frame);
+      frame.removeAttribute("data-zlm-desktop");
+    }
+  }
+  function notifyArchivePanel() {
+    if (!inChatFrame) return;
+    window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady,archiveOpen:panelOpen()},HOST_ORIGIN);
+  }
   function installRoomBridge() {
     if (inChatFrame) {
       window.addEventListener("message", event => {
@@ -52,6 +68,7 @@
           if (next !== frameRoomId) {
             frameRoomId = next;
             document.getElementById("zlm-overlay")?.setAttribute("hidden", "");
+            notifyArchivePanel();
             if (frameReady) onRoomChange().catch(console.warn);
           }
         } else if (data.type === "complete" && data.roomId === frameRoomId && frameReady) {
@@ -59,7 +76,7 @@
           addTurn(data.roomId, data.user, data.ai, data.event).then(() => port?.postMessage({ok:true}), () => port?.postMessage({ok:false})).finally(() => port?.close());
         }
       });
-      const request = () => window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady},HOST_ORIGIN);
+      const request = notifyArchivePanel;
       setInterval(request, 1000);
       request();
     } else {
@@ -70,8 +87,10 @@
         const roomId = hostRoomId();
         if (event.data.type==="carrier-restore") { if(roomId&&event.data.roomId===roomId) requestCarrierRestore(roomId).catch(e=>carrierWarning(e.message)); return; }
         if (event.data.ready && roomId) readyFrames.set(frame,{roomId,at:Date.now()});
+        updateArchiveFrame(frame,event.data.ready===true&&event.data.archiveOpen===true,roomId);
         event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);
       });
+      setInterval(()=>{for(const frame of chatFrames()){if(!frame.hasAttribute("data-zlm-desktop"))continue;const lease=archiveFrameLeases.get(frame);if(!lease||lease.roomId!==hostRoomId()||Date.now()-lease.at>4000||!window.matchMedia("(min-width: 900px)").matches)updateArchiveFrame(frame,false,null);}},1000);
     }
   }
 
@@ -1011,7 +1030,7 @@
       return fn();
     });
   }
-  function carrierWarning(message){console.warn("[Zeta Memory]",message);showToast(message,true);}
+  function carrierWarning(message){console.warn("[제타 아카이브]",message);showToast(message,true);}
   async function prepareCarrier(roomId,transport,options){
     return withCarrierLock(roomId,async()=>{
       const j=await get(carrierKey(roomId),null);
@@ -1118,7 +1137,7 @@
             if(wireText)nextInit={...init,body:JSON.stringify({...payload,text:wireText})};
           }
         }
-      }catch(e){console.warn("[Zeta Memory] 기억 처리 생략",e);}
+      }catch(e){console.warn("[제타 아카이브] 기억 처리 생략",e);}
       const response=await original(input,nextInit);
       if(response.ok){
         const task=observeComplete(response,roomId,query,transport).catch(e=>carrierWarning("기억 처리 중단: "+e.message));
@@ -1263,7 +1282,7 @@
       }
       if (!silent) showToast(mode === "pull" ? "Pull 및 병합 완료" : mode === "push" ? "Push 완료" : "동기화 및 병합 완료");
       if (panelOpen()) await refreshPanel();
-    }).catch((error) => { if (!silent) showToast(`${error.message} 로컬 데이터는 안전하게 유지됩니다.`, true); else console.warn("[Zeta Memory] 자동 동기화 실패", error); });
+    }).catch((error) => { if (!silent) showToast(`${error.message} 로컬 데이터는 안전하게 유지됩니다.`, true); else console.warn("[제타 아카이브] 자동 동기화 실패", error); });
     return syncChain;
   }
 
@@ -1312,18 +1331,102 @@
     onRoomChange();
   }
 
-  GM_addStyle(`
-    #zlm-button{position:fixed;right:14px;bottom:82px;z-index:2147483000;border:0;border-radius:999px;padding:11px 15px;color:#fff;background:linear-gradient(135deg,#6558d8,#9674e7);box-shadow:0 8px 25px #3d347455;font:700 13px system-ui;cursor:pointer}
-    #zlm-overlay{position:fixed;inset:0;z-index:2147483600;padding:14px;background:#32304466;backdrop-filter:blur(5px);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;color:#29283a;overflow:auto}#zlm-overlay[hidden]{display:none}#zlm-overlay,#zlm-overlay *{box-sizing:border-box}
-    .zlm-shell{width:min(920px,100%);margin:auto;border:1px solid #dddfea;border-radius:20px;background:#f7f7fb;box-shadow:0 25px 80px #25223855;overflow:hidden}.zlm-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:15px 18px;background:#fffffff2;border-bottom:1px solid #e5e5ed}.zlm-head h1{margin:0;font-size:18px}.zlm-head-actions{display:flex;align-items:center;gap:6px}.zlm-head-btn{border:1px solid #dddfea;border-radius:8px;padding:7px 9px;background:#fff;color:#555668;font:700 11px system-ui;cursor:pointer}.zlm-close{border:0;background:none;font-size:27px;cursor:pointer}.zlm-settings[hidden]{display:none}.zlm-settings{display:grid;gap:12px}.zlm-body{display:grid;gap:12px;padding:13px}.zlm-panel{padding:15px;border:1px solid #e3e4ec;border-radius:14px;background:#fff}.zlm-panel h2{margin:0 0 5px;font-size:16px}.zlm-panel p{margin:0 0 11px;color:#77798b;font-size:12px;line-height:1.5}.zlm-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.zlm-wide{grid-column:1/-1}.zlm-field{display:grid;gap:5px;color:#555668;font-size:12px;font-weight:700}.zlm-field input,.zlm-field textarea{width:100%;border:1px solid #d7d9e4;border-radius:9px;padding:9px 10px;font:inherit}.zlm-field textarea{min-height:280px;resize:vertical;line-height:1.55}.zlm-secret-row{display:flex;align-items:center;gap:6px}.zlm-secret-row input{width:auto;flex:1;min-width:0}.zlm-eye{flex:0 0 40px;align-self:stretch;border:1px solid #d7d9e4;border-radius:9px;background:#fff;color:#555668;font:700 16px system-ui;cursor:pointer}.zlm-check{display:flex;align-items:center;gap:7px;font-size:12px}.zlm-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.zlm-btn{border:1px solid #d7d9e4;border-radius:9px;padding:8px 11px;color:#505164;background:#fff;font:700 12px system-ui;cursor:pointer}.zlm-btn.primary{border-color:transparent;color:#fff;background:#6d61d7}.zlm-btn.danger{color:#b43847;background:#fff2f3;border-color:#f0c9ce}.zlm-status{padding:9px 11px;border-radius:9px;color:#5b52a4;background:#efedff;font-size:12px}.zlm-status:empty{display:none}.zlm-meta{display:flex;flex-wrap:wrap;gap:8px;color:#6e7082;font-size:12px}.zlm-note{padding:8px;border-radius:8px;background:#fff8df;color:#765f1b;font-size:11px;line-height:1.5}.zlm-health{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.zlm-health-card{padding:10px;border:1px solid #e5e5ed;border-radius:10px;background:#fafaff}.zlm-health-card strong{display:block;margin-bottom:4px;font-size:18px;color:#51499e}.zlm-health-card span{font-size:11px;color:#747587}.zlm-summary-state{margin:8px 0;padding:9px 11px;border-radius:9px;background:#f2f3f8;font-size:12px;white-space:pre-wrap}.zlm-summary-state[data-state="success"]{color:#26734a;background:#eaf8f0}.zlm-summary-state[data-state="error"]{color:#a42d3c;background:#fff0f1}.zlm-summary-state[data-state="running"]{color:#655200;background:#fff8d9}.zlm-memory-blocks{display:grid;gap:8px;margin:10px 0}.zlm-memory-block{padding:10px;border:1px solid #e3e4ec;border-radius:10px;background:#fbfbfe}.zlm-memory-block h3{margin:0 0 5px;font-size:12px;color:#51499e}.zlm-memory-block div{font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.zlm-empty{color:#9293a2}.zlm-turns{margin-top:10px}.zlm-turns summary{cursor:pointer;font-size:12px;font-weight:700;color:#555668}.zlm-turn{margin-top:7px;padding:9px;border-left:3px solid #c8c3f4;background:#fafaff;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}#zlm-toast{position:fixed;left:50%;bottom:24px;z-index:2147483647;max-width:calc(100vw - 28px);padding:10px 14px;border-radius:10px;color:#fff;background:#4f4a76;box-shadow:0 8px 25px #0004;font:700 12px system-ui;transform:translateX(-50%)}#zlm-toast.error{background:#b43e4a}
-    .zlm-settings{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:18px;background:#29263b88;backdrop-filter:blur(4px)}.zlm-settings-dialog{width:min(760px,100%);max-height:min(88vh,900px);overflow:auto;border:1px solid #dddfea;border-radius:18px;background:#f7f7fb;box-shadow:0 25px 80px #17142188}.zlm-settings-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #e3e4ec;background:#fffffff2}.zlm-settings-head h2{margin:0;font-size:17px}.zlm-settings-content{display:grid;gap:12px;padding:12px}
-    @media(max-width:620px){#zlm-overlay{padding:0}.zlm-shell{width:100vw;min-height:100vh;border:0;border-radius:0}.zlm-body{padding:9px}.zlm-grid{grid-template-columns:minmax(0,1fr)}.zlm-wide{grid-column:auto}.zlm-panel{min-width:0;padding:13px}.zlm-field textarea{min-height:220px}.zlm-actions .zlm-btn{flex:1 1 125px}.zlm-head{padding:12px 14px}.zlm-health{grid-template-columns:1fr}}
+  const archiveFontFaces = ["Thin","ExtraLight","Light","Regular","Medium","SemiBold","Bold","ExtraBold","Black"].map((name,index)=>
+    "@font-face{font-family:'ZLM Pretendard';src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-"+name+".woff2') format('woff2');font-weight:"+((index+1)*100)+";font-display:swap;}"
+  ).join("\n");
+  GM_addStyle(archiveFontFaces + `
+    @font-face{font-family:"ZLM Pretendard Variable";src:url("https://cdn.jsdelivr.net/gh/Project-Noonnu/2611030106@font-variable-694/variable-694/PretendardVariable.woff2") format("woff2");font-weight:45 930;font-display:swap}
+    @media(min-width:900px){
+      iframe[data-zlm-desktop]{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;z-index:2147483646!important;visibility:visible!important}
+      :where(html,body,body *) :has(iframe[data-zlm-desktop]){overflow:visible!important;transform:none!important;filter:none!important;backdrop-filter:none!important;perspective:none!important;contain:none!important;will-change:auto!important;clip-path:none!important}
+    }
+    #zlm-button,#zlm-overlay,#zlm-toast{font-family:"ZLM Pretendard Variable","ZLM Pretendard",PretendardVariable,Pretendard,-apple-system,BlinkMacSystemFont,sans-serif!important;font-synthesis:none}
+    #zlm-button{position:fixed;right:16px;bottom:82px;z-index:2147483000;border:1px solid #292929;border-radius:10px;padding:10px 14px;color:#fff;background:#292929;box-shadow:0 3px 12px #0002;font-size:13px;font-weight:600;cursor:pointer}
+    #zlm-overlay{--za-bg:#f5f5f5;--za-paper:#fff;--za-text:#242424;--za-sub:#686868;--za-border:#e5e5e5;--za-accent:#a95e64;position:fixed;inset:0;z-index:2147483600;padding:24px;background:rgba(25,25,25,.46);color:var(--za-text);overflow:auto;line-height:1.55;font-size:14px;color-scheme:light}
+    #zlm-overlay[hidden],#zlm-overlay [hidden]{display:none!important}
+    #zlm-overlay,#zlm-overlay *{box-sizing:border-box}
+    #zlm-overlay :is(button,input,textarea,select,summary,pre,h1,h2,h3,p,span,small,label,div){font-family:inherit!important}
+    #zlm-overlay :is(button,input,textarea,select){letter-spacing:normal}
+    #zlm-overlay :is(button,input,textarea,select,summary):focus-visible{outline:2px solid #a95e64;outline-offset:2px}
+    .zlm-shell{width:min(1520px,100%);height:calc(100dvh - 48px);min-height:420px;max-height:none;margin:auto;display:flex;flex-direction:column;background:var(--za-bg);border:1px solid var(--za-border);border-radius:14px;box-shadow:0 16px 64px #0003;overflow:hidden}
+    .zlm-head{position:relative;z-index:2;display:flex;flex:none;justify-content:space-between;align-items:center;padding:16px 26px;background:#fff;border-bottom:1px solid var(--za-border);min-height:66px}
+    .zlm-head h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.6px}
+    .zlm-head-actions{display:flex;align-items:center;gap:8px}
+    .zlm-head-btn,.zlm-close,.zlm-btn,.zlm-eye{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid #dedede;border-radius:8px;background:#fff;color:var(--za-text);font-size:13px;font-weight:500;cursor:pointer;padding:8px 13px;line-height:1.25}
+    .zlm-close{border:0;background:transparent;font-size:23px;line-height:1;padding:4px;min-width:36px}
+    .zlm-head-btn:hover,.zlm-close:hover,.zlm-btn:hover,.zlm-eye:hover{background:#f2f2f2}
+    .zlm-btn.primary{border-color:#303030;color:#fff;background:#303030;font-weight:600}
+    .zlm-btn.primary:hover{background:#484848}
+    .zlm-btn.danger{color:#a95e64;border-color:#ead4d5;background:#fff9f9}
+    .zlm-btn:disabled,.zlm-head-btn:disabled{opacity:.45;cursor:not-allowed}
+    .zlm-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto minmax(0,1fr);gap:16px;padding:20px;overflow:hidden}
+    .zlm-body>#zlm-status{grid-column:1/-1;grid-row:1}
+    .zlm-body>.zlm-panel{grid-row:2;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#ccc transparent}
+    .zlm-panel{min-width:0;padding:22px;border:1px solid var(--za-border);border-radius:10px;background:#fff}
+    .zlm-panel h2{margin:0 0 7px;font-size:18px;font-weight:700;letter-spacing:-.3px}
+    .zlm-panel p{margin:0 0 12px;color:var(--za-sub);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+    .zlm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .zlm-wide{grid-column:1/-1}
+    .zlm-field{min-width:0;display:grid;gap:6px;color:#4a4a4a;font-size:13px;font-weight:600}
+    .zlm-field :is(input,textarea,select),#zlm-overlay textarea{box-sizing:border-box;width:100%;min-width:0;min-height:38px;border:1px solid #dcdcdc;border-radius:7px;padding:10px 12px;background:#fff;color:#242424;font-size:14px;font-weight:400;line-height:1.55}
+    .zlm-field textarea{min-height:200px;resize:vertical}
+    #zlm-memory{min-height:320px}
+    #zlm-overlay input::placeholder,#zlm-overlay textarea::placeholder{color:#999;opacity:1}
+    .zlm-secret-row{display:flex;align-items:center;gap:6px}
+    .zlm-secret-row input{width:auto;flex:1;min-width:0}
+    .zlm-eye{flex:0 0 42px;align-self:stretch;padding:5px}
+    .zlm-check{display:flex;align-items:center;gap:8px;font-size:13px;color:#414141}
+    #zlm-overlay input[type=checkbox]{accent-color:#333;width:16px;height:16px;flex:none}
+    .zlm-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:12px 0}
+    .zlm-status{padding:10px 14px;border:1px solid #e1e1e1;border-radius:8px;background:#fff;color:#454545;font-size:13px;overflow-wrap:anywhere}
+    .zlm-status:empty{display:none}
+    .zlm-meta{display:flex;flex-wrap:wrap;gap:8px;color:var(--za-sub);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+    .zlm-note{padding:11px 12px;border:1px solid #ececec;border-radius:7px;background:#f8f8f8;color:#666;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+    .zlm-health{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+    .zlm-health-card{padding:13px;border:1px solid #e9e9e9;border-radius:8px;background:#fafafa}
+    .zlm-health-card strong{display:block;margin-bottom:4px;font-size:25px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.5px;color:#292929}
+    .zlm-health-card span{font-size:12px;color:#6e6e6e}
+    .zlm-summary-state{margin:10px 0;padding:10px 12px;border-radius:7px;background:#f5f5f5;color:#555;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .zlm-summary-state[data-state="success"]{color:#38674c;background:#edf5ef}
+    .zlm-summary-state[data-state="error"]{color:#a0525a;background:#fcf1f2}
+    .zlm-summary-state[data-state="running"]{color:#756328;background:#faf5e5}
+    .zlm-memory-blocks{display:grid;gap:10px;margin:14px 0}
+    .zlm-memory-block{min-width:0;padding:14px 15px;border:1px solid #e6e6e6;border-radius:8px;background:#fff;overflow-wrap:anywhere}
+    .zlm-memory-block h3{margin:0 0 8px;font-size:14px;font-weight:650;color:#303030}
+    .zlm-memory-block div{font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+    .zlm-memory-block small{display:block;margin:7px 0;color:#777;font-size:12px;overflow-wrap:anywhere}
+    .zlm-memory-block .zlm-actions{margin-bottom:0;white-space:normal}
+    .zlm-empty{color:#929292}
+    #zlm-overlay summary{font-size:13px!important;font-weight:600;cursor:pointer;color:#404040;overflow-wrap:anywhere}
+    #zlm-overlay details>summary{padding:8px 0}
+    #zlm-overlay details.zlm-memory-block>summary{padding:0}
+    #zlm-overlay details[open]>summary{margin-bottom:8px}
+    .zlm-turns{margin-top:14px}
+    .zlm-turn{margin-top:9px;padding:12px;border-left:2px solid #c8c8c8;background:#f7f7f7;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+    #zlm-card-editor,#zlm-card-draft-box{margin:10px 0;padding:11px 13px;border:1px solid #e7e7e7;border-radius:8px;background:#fafafa}
+    #zlm-card-editor>.zlm-btn,#zlm-card-draft-box>.zlm-btn{margin-top:12px}
+    #zlm-card-count{margin-top:16px}
+    #zlm-room-info{font-size:14px;font-weight:500;color:#454545}
+    #zlm-injection-report{max-height:300px;overflow:auto}
+    #zlm-toast{position:fixed;left:50%;bottom:24px;z-index:2147483647;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:9px;color:#fff;background:#303030;box-shadow:0 4px 16px #0003;font-size:13px;font-weight:500;transform:translateX(-50%)}
+    #zlm-toast.error{background:#a95e64}
+    .zlm-settings{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:32px;background:#0006}
+    .zlm-settings-dialog{width:min(1240px,100%);max-height:calc(100dvh - 64px);overflow:auto;border:1px solid #dedede;border-radius:12px;background:var(--za-bg);box-shadow:0 20px 60px #0004}
+    .zlm-settings-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--za-border);background:#fff}
+    .zlm-settings-head h2{margin:0;font-size:19px;font-weight:700}
+    .zlm-settings-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start;gap:16px;padding:20px}
+    .zlm-settings-content>.zlm-panel:last-child{grid-column:1/-1}
+    @media(min-width:1250px){#zlm-memory-blocks{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}#zlm-memory-blocks>.zlm-memory-block:nth-child(6),#zlm-memory-blocks>.zlm-memory-block:last-child{grid-column:1/-1}}
+    @media(max-width:899px){
+      #zlm-overlay{padding:12px}.zlm-shell{height:auto;min-height:calc(100dvh - 24px)}.zlm-body{display:flex;flex-direction:column;overflow:visible;padding:14px;gap:12px}.zlm-body>.zlm-panel{overflow:visible}.zlm-settings-content{grid-template-columns:minmax(0,1fr)}.zlm-settings{padding:12px}.zlm-settings-dialog{max-height:calc(100dvh - 24px)}
+    }
+    @media(max-width:540px){#zlm-overlay{padding:0}.zlm-shell{width:100%;min-height:100dvh;border:0;border-radius:0}.zlm-head{padding:12px 14px;gap:8px}.zlm-head h1{font-size:18px}.zlm-head-btn{padding:6px 8px;font-size:11px}.zlm-head-actions{gap:3px}.zlm-body{padding:10px}.zlm-panel{padding:15px}.zlm-grid{grid-template-columns:minmax(0,1fr)}.zlm-wide{grid-column:auto}.zlm-health{gap:6px}.zlm-health-card{padding:8px}.zlm-health-card strong{font-size:20px}.zlm-health-card span{font-size:11px}.zlm-settings-content{padding:10px}.zlm-field textarea{min-height:180px}}
   `);
 
   function ensureButton() {
     if (hasChatFrame() || !roomIdFromUrl()) { document.getElementById("zlm-button")?.remove(); if(hasChatFrame()) document.getElementById("zlm-overlay")?.setAttribute("hidden",""); return; }
     if (!document.body || document.getElementById("zlm-button")) return;
-    const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "기억"; button.onclick = openPanel; document.body.append(button);
+    const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "제타 아카이브"; button.onclick = openPanel; document.body.append(button);
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
   function showToast(message, error = false) {
@@ -1343,10 +1446,10 @@
   function ensurePanel() {
     if (document.getElementById("zlm-overlay")) return;
     const overlay = document.createElement("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
-    overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>🧠 Zeta 외장 장기기억</h1><div class="zlm-head-actions"><button class="zlm-head-btn" data-action="refresh">↻ 새로고침</button><button class="zlm-head-btn" data-action="toggle-settings">⚙ 환경설정</button><button class="zlm-close" data-action="close">×</button></div></header><main class="zlm-body">
+    overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>제타 아카이브</h1><div class="zlm-head-actions"><button class="zlm-head-btn" data-action="refresh">새로고침</button><button class="zlm-head-btn" data-action="toggle-settings">환경설정</button><button class="zlm-close" data-action="close">×</button></div></header><main class="zlm-body">
       <div id="zlm-status" class="zlm-status"></div>
-      <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 최근 턴</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0/9</strong><span>채워진 기억 블록</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">최초 전체 대화 구축</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button><button class="zlm-btn" data-action="manual-packet">ChatGPT용 요약 자료 TXT</button><button class="zlm-btn" data-action="manual-import">AI 요약 JSON 가져오기</button><input id="zlm-manual-file" type="file" accept=".json,.txt,application/json,text/plain" hidden><div class="zlm-note">TXT는 현재 로컬 기억·최근 대화·요약 대기 대화 기준입니다. 전체 과거 원문은 기존 대화 내보내기를 사용하세요. JSON은 미리보기 후 저장됩니다.</div></label></details></section>
-      <section class="zlm-panel"><h2>기억 자료실 · OOC 보관함</h2><p>기존 기억 자동 분류 + 개별 자료 추가 · OOC 자동 저장, 기본 주입 제외</p><div class="zlm-grid"><label class="zlm-field"><span>분류</span><select id="zlm-card-filter"><option value="all">전체</option>${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>검색</span><input id="zlm-card-search" placeholder="제목, 내용, 키워드"></label></div><div class="zlm-actions"><button class="zlm-btn" data-action="new-card">새 자료</button><button class="zlm-btn" data-action="archive-ooc">기존 OOC 수집</button><button class="zlm-btn" data-action="organize-cards">AI 자료 분류</button><button class="zlm-btn" data-action="compress-cards">AI 중복 정리 초안</button></div><details id="zlm-card-editor"><summary id="zlm-card-editor-label">새 자료</summary><div class="zlm-grid"><label class="zlm-field"><span>종류</span><select id="zlm-card-type">${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>주입</span><select id="zlm-card-mode">${Object.entries(CARD_MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>제목</span><input id="zlm-card-title"></label><label class="zlm-field"><span>작중 날짜</span><input id="zlm-card-date"></label><label class="zlm-field zlm-wide"><span>키워드 (쉼표 구분)</span><input id="zlm-card-keywords"></label><label class="zlm-field zlm-wide"><span>내용</span><textarea id="zlm-card-body"></textarea></label></div><button class="zlm-btn primary" data-action="save-card">자료 저장</button></details><details id="zlm-card-draft-box"><summary>자료 초안 가져오기 / 미리보기</summary><label class="zlm-field"><span>JSON 배열 (기존 자료 보존)</span><textarea id="zlm-card-draft"></textarea></label><button class="zlm-btn" data-action="import-cards">확인 후 자료 추가</button></details><div id="zlm-card-count" class="zlm-meta"></div><div id="zlm-card-list" class="zlm-memory-blocks"></div><details><summary>최근 주입 내역</summary><pre id="zlm-injection-report" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details></section><div id="zlm-settings" class="zlm-settings" hidden><div class="zlm-settings-dialog"><header class="zlm-settings-head"><h2>⚙ 환경설정</h2><button class="zlm-close" data-action="toggle-settings">×</button></header><div class="zlm-settings-content"><section class="zlm-panel"><h2>동기화</h2><p>비공개 GitHub 저장소의 암호화 JSON 하나로 동기화합니다.</p><div class="zlm-note">토큰에는 해당 비공개 저장소의 Contents 읽기/쓰기 권한만 부여하세요. 토큰·암호화 비밀번호·OpenRouter 키는 동기화와 백업에서 제외되어 각 기기에만 남습니다.</div><div class="zlm-grid" style="margin-top:10px">
+      <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 최근 턴</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0/9</strong><span>채워진 기억 블록</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">최초 전체 대화 구축</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button><button class="zlm-btn" data-action="manual-packet">ChatGPT용 요약 자료 TXT</button><button class="zlm-btn" data-action="manual-import">AI 요약 JSON 가져오기</button><input id="zlm-manual-file" type="file" accept=".json,.txt,application/json,text/plain" hidden><div class="zlm-note">TXT는 현재 로컬 기억·최근 대화·요약 대기 대화 기준입니다. 전체 과거 원문은 기존 대화 내보내기를 사용하세요. JSON은 미리보기 후 저장됩니다.</div></label></details></section>
+      <section class="zlm-panel"><h2>기억 자료실 · OOC 보관함</h2><p>기존 기억 자동 분류 + 개별 자료 추가 · OOC 자동 저장, 기본 주입 제외</p><div class="zlm-grid"><label class="zlm-field"><span>분류</span><select id="zlm-card-filter"><option value="all">전체</option>${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>검색</span><input id="zlm-card-search" placeholder="제목, 내용, 키워드"></label></div><div class="zlm-actions"><button class="zlm-btn" data-action="new-card">새 자료</button><button class="zlm-btn" data-action="archive-ooc">기존 OOC 수집</button><button class="zlm-btn" data-action="organize-cards">AI 자료 분류</button><button class="zlm-btn" data-action="compress-cards">AI 중복 정리 초안</button></div><details id="zlm-card-editor"><summary id="zlm-card-editor-label">새 자료</summary><div class="zlm-grid"><label class="zlm-field"><span>종류</span><select id="zlm-card-type">${Object.entries(CARD_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>주입</span><select id="zlm-card-mode">${Object.entries(CARD_MODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label class="zlm-field"><span>제목</span><input id="zlm-card-title"></label><label class="zlm-field"><span>작중 날짜</span><input id="zlm-card-date"></label><label class="zlm-field zlm-wide"><span>키워드 (쉼표 구분)</span><input id="zlm-card-keywords"></label><label class="zlm-field zlm-wide"><span>내용</span><textarea id="zlm-card-body"></textarea></label></div><button class="zlm-btn primary" data-action="save-card">자료 저장</button></details><details id="zlm-card-draft-box"><summary>자료 초안 가져오기 / 미리보기</summary><label class="zlm-field"><span>JSON 배열 (기존 자료 보존)</span><textarea id="zlm-card-draft"></textarea></label><button class="zlm-btn" data-action="import-cards">확인 후 자료 추가</button></details><div id="zlm-card-count" class="zlm-meta"></div><div id="zlm-card-list" class="zlm-memory-blocks"></div><details><summary>최근 주입 내역</summary><pre id="zlm-injection-report" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details></section><div id="zlm-settings" class="zlm-settings" hidden><div class="zlm-settings-dialog"><header class="zlm-settings-head"><h2>환경설정</h2><button class="zlm-close" data-action="toggle-settings">×</button></header><div class="zlm-settings-content"><section class="zlm-panel"><h2>동기화</h2><p>비공개 GitHub 저장소의 암호화 JSON 하나로 동기화합니다.</p><div class="zlm-note">토큰에는 해당 비공개 저장소의 Contents 읽기/쓰기 권한만 부여하세요. 토큰·암호화 비밀번호·OpenRouter 키는 동기화와 백업에서 제외되어 각 기기에만 남습니다.</div><div class="zlm-grid" style="margin-top:10px">
         <label class="zlm-field"><span>GitHub 소유자</span><input id="zlm-gh-owner" autocomplete="off"></label><label class="zlm-field"><span>저장소 이름</span><input id="zlm-gh-repo" autocomplete="off"></label><label class="zlm-field"><span>브랜치</span><input id="zlm-gh-branch" placeholder="main"></label><label class="zlm-field"><span>파일 경로</span><input id="zlm-gh-path" placeholder="zeta-memory.encrypted.json"></label><label class="zlm-field zlm-wide"><span>Fine-grained Token (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-gh-token" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-gh-token" aria-label="토큰 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field zlm-wide"><span>암호화 비밀번호 (기기 로컬 전용)</span><input id="zlm-password" type="password" autocomplete="new-password"></label><label class="zlm-check zlm-wide"><input id="zlm-auto-sync" type="checkbox"> 방 진입 Pull · 응답/기억 변경 Push</label>
       </div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-sync">동기화 설정 저장</button><button class="zlm-btn" data-action="sync">지금 Pull + 병합 + Push</button><button class="zlm-btn" data-action="pull">Pull만</button><button class="zlm-btn" data-action="push">Push만</button></div></section>
       <section class="zlm-panel"><h2>요약 모델과 문맥</h2><div class="zlm-grid"><label class="zlm-field zlm-wide"><span>OpenRouter API 키 (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-or-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-or-key" aria-label="API 키 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field zlm-wide"><span>Gemini API 키 (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-gemini-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-gemini-key" aria-label="API 키 보기">👁</button></span></label><div class="zlm-note zlm-wide">Gemini 직접 연결은 Google AI Studio 키 사용. 무료 프로젝트 할당량 내에서만 무료이며 유료 프로젝트는 과금될 수 있습니다. 무료 서비스의 데이터 처리 정책을 확인하세요. 자동 유료 전환 없음.</div><label class="zlm-field"><span>최초 구축 연결</span><select id="zlm-initial-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini 직접 연결</option></select></label><label class="zlm-field"><span>증분 요약 연결</span><select id="zlm-ongoing-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini 직접 연결</option></select></label><label class="zlm-field"><span>Gemini 최초 구축 모델</span><input id="zlm-gemini-initial"></label><label class="zlm-field"><span>Gemini 증분 요약 모델</span><input id="zlm-gemini-ongoing"></label><label class="zlm-field"><span>최초 전체 구축 모델 (OpenRouter)</span><input id="zlm-initial-model"></label><label class="zlm-field"><span>이후 10턴 요약 모델 (OpenRouter)</span><input id="zlm-ongoing-model"></label><label class="zlm-field"><span>기존 입력 방식 최대 글자 (최대 4000)</span><input id="zlm-context" type="number" min="500" max="4000"></label><label class="zlm-check zlm-wide"><input id="zlm-enabled" type="checkbox"> 장기기억 자동 사용</label><label class="zlm-check zlm-wide"><input id="zlm-carrier-enabled" type="checkbox"> 이 방에서 AI 답변 저장 방식 사용 (베타)</label><label class="zlm-field"><span>답변 전체 용량 (모델 직접 선택)</span><select id="zlm-carrier-limit"><option value="10000">10,000자</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 실험</option><option value="40000">40,000자 · 루카/코지 권장</option><option value="50000">50,000자 · 루카/코지 실험</option></select></label><div class="zlm-note zlm-wide">실험 기능: 새 단일 나레이션 답변만 대상. 원문 백업 및 재조회 확인. 여러 화자/이미지 답변은 건너뜁니다. 여러 기기·탭에서 동시에 사용하지 마세요. 답변 길이에 따라 실제 기억량은 줄어듭니다. 해제 전 원문 복원 권장.</div><div id="zlm-carrier-status" class="zlm-note zlm-wide"></div><button class="zlm-btn" data-action="restore-carrier">저장 방식 해제 및 원문 복원</button><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai">연결 시험</button></div></section>
@@ -1355,7 +1458,7 @@
     overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";}); document.body.append(overlay);
   }
 
-  async function openPanel() { if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; await refreshPanel(); }
+  async function openPanel() { if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; notifyArchivePanel(); await refreshPanel(); }
   async function refreshPanel() {
     const [state, settings, secrets] = await Promise.all([getState(), getSettings(), getSecrets()]);
     const roomId = roomIdFromUrl(), room = state.rooms[roomId];
@@ -1488,7 +1591,7 @@
     if (event.target.id === "zlm-settings") {
       event.target.hidden = true;
       const trigger = document.querySelector(".zlm-head-actions [data-action='toggle-settings']");
-      if (trigger) trigger.textContent = "⚙ 환경설정";
+      if (trigger) trigger.textContent = "환경설정";
       return;
     }
     const reveal = event.target.closest("[data-reveal]");
@@ -1505,10 +1608,10 @@
     const button = event.target.closest("[data-action]"); if (!button) return;
     const action = button.dataset.action;
     try {
-      if (action === "close") return void (document.getElementById("zlm-overlay").hidden = true);
+      if (action === "close") { document.getElementById("zlm-overlay").hidden=true; notifyArchivePanel(); return; }
       button.disabled = true;
       if (action === "refresh") { await importDomTurns(roomIdFromUrl()); await refreshPanel(); status("현재 기억 상태를 새로고침했습니다."); }
-      else if (action === "toggle-settings") { const node = document.getElementById("zlm-settings"); node.hidden = !node.hidden; const trigger = document.querySelector(".zlm-head-actions [data-action='toggle-settings']"); if (trigger) trigger.textContent = node.hidden ? "⚙ 환경설정" : "⚙ 설정 닫기"; }
+      else if (action === "toggle-settings") { const node = document.getElementById("zlm-settings"); node.hidden = !node.hidden; const trigger = document.querySelector(".zlm-head-actions [data-action='toggle-settings']"); if (trigger) trigger.textContent = node.hidden ? "환경설정" : "설정 닫기"; }
       else if (action === "collect-full") { await saveMainForm(); const result = await collectFullHistory(roomIdFromUrl()); status(result.rebuilt === false ? "전체 재구축을 취소했습니다." : `최초 전체 구축 완료 · ${result.found}턴 · ${result.chunks}청크 · 최신 50턴 원문 보관`); }
       else if (action === "collect-past") { const result = await collectPastTurns(roomIdFromUrl()); status(`과거 대화 수집 완료 · 화면에서 ${result.found}턴 확인 · 새로 ${result.added}턴 저장`); }
       else if (action === "restore-carrier") { await requestCarrierRestore(roomIdFromUrl()); status("원문 복원 요청 · 저장 방식 해제"); }
@@ -1549,10 +1652,10 @@
   installRoomBridge();
   installFetchHook();
   if (!inChatFrame) {
-    GM_registerMenuCommand("Zeta 장기기억 열기", () => { if (!hasChatFrame()) openPanel(); else showToast("채팅 영역의 기억 버튼을 이용해주세요."); });
-    GM_registerMenuCommand("Zeta 기억 지금 동기화", () => syncNow("both"));
+    GM_registerMenuCommand("제타 아카이브 열기", () => { if (!hasChatFrame()) openPanel(); else showToast("채팅 영역의 제타 아카이브 버튼을 이용해주세요."); });
+    GM_registerMenuCommand("제타 아카이브 동기화", () => syncNow("both"));
   }
-  migrateLegacy().catch(error => console.error("[Zeta Memory] 초기화 실패", error)).finally(() => {
+  migrateLegacy().catch(error => console.error("[제타 아카이브] 초기화 실패", error)).finally(() => {
     frameReady = true;
     startDom();
   });
