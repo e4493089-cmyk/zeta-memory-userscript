@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.7
+// @version      1.7.8
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1499,6 +1499,7 @@
           <label class="zlm-field" id="zlm-custom-model-row" hidden><span>모델 ID</span><input id="zlm-custom-model" placeholder="모델 ID 직접 입력"></label>
           <label class="zlm-field" style="margin-top:12px"><span id="zlm-api-key-label">API 키</span><span class="zlm-secret-row"><input id="zlm-api-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-api-key" aria-label="API 키 보기">👁</button></span></label>
           <p id="zlm-api-hint" class="zlm-setting-hint"></p>
+          <p id="zlm-gpt-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 0" hidden>※ GPT 모델은 수위 높은 대화에서 안전 필터로 인해 일부 내용이 누락·완화되거나 요약이 거절될 수 있습니다.</p>
         </div>
         <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai" id="zlm-api-test">연결 시험</button></div>
       </section>
@@ -1506,7 +1507,7 @@
       <section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><p class="zlm-setting-hint">현재 기기에 저장된 기억을 백업하거나 복원합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept="application/json" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
       <details class="zlm-panel zlm-setting-group zlm-advanced"><summary>실험 기능</summary><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox"> AI 답변 저장 방식 사용</label><label class="zlm-field"><span>답변 전체 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자</option><option value="20000">20,000자</option><option value="30000">30,000자</option><option value="40000">40,000자</option><option value="50000">50,000자</option></select></label><p class="zlm-setting-hint">서버 답변을 수정하는 실험 기능입니다. 새 단일 나레이션만 지원하며 복원 전 다른 기기·탭에서 사용하지 마세요.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></div></details></div></div></div>
     </main></div>`;
-    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";});updateProviderFields(overlay);document.body.append(overlay);
+    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);document.body.append(overlay);
   }
 
   const apiPresets={
@@ -1521,18 +1522,24 @@
     apiFormCache.models[p]=(model.value==="__custom"?custom.value:model.value).trim();
     apiFormCache.keys[p]=key.value.trim();
   }
+  function updateGptWarning(root=document){
+    const provider=root.querySelector("#zlm-api-provider").value,model=root.querySelector("#zlm-api-model").value;
+    const id=model==="__custom"?root.querySelector("#zlm-custom-model").value:model;
+    root.querySelector("#zlm-gpt-warning").hidden=provider!=="openrouter"||!/^openai\/gpt(?:-|$)/i.test(id.trim());
+  }
   function updateProviderFields(root=document,loaded=false){
     const provider=root.querySelector("#zlm-api-provider").value;
     if(!loaded)cacheApiForm(root);
     apiFormCache.current=provider;
     const fields=root.querySelector("#zlm-api-fields"),test=root.querySelector("#zlm-api-test");fields.hidden=provider==="none";test.hidden=fields.hidden;
-    if(fields.hidden){root.querySelector("#zlm-api-key").value="";return;}
+    if(fields.hidden){root.querySelector("#zlm-api-key").value="";updateGptWarning(root);return;}
     const model=root.querySelector("#zlm-api-model"),custom=root.querySelector("#zlm-custom-model"),value=apiFormCache.models[provider]||DEFAULT_SETTINGS.apiModels[provider],presets=apiPresets[provider];
     model.replaceChildren(...presets.map(([id,label])=>new Option(label,id)),new Option("직접 입력","__custom"));
     model.value=presets.some(([id])=>id===value)?value:"__custom";custom.value=model.value==="__custom"?value:"";root.querySelector("#zlm-custom-model-row").hidden=model.value!=="__custom";
     const key=root.querySelector("#zlm-api-key");key.type="password";key.value=apiFormCache.keys[provider]||"";
     root.querySelector("#zlm-api-key-label").textContent=provider==="vertex"?"Vertex Express API 키":"API 키";
     root.querySelector("#zlm-api-hint").textContent=provider==="vertex"?"유료 · Express 모드 API 키 사용":provider==="gemini"?"AI Studio 키 · 무료 한도는 모델 및 프로젝트에 따라 다릅니다. 결제 활성화 시 과금될 수 있습니다.":"유료 · 선택한 모델의 사용량에 따라 과금";
+    updateGptWarning(root);
   }
   async function openPanel() { if(inChatFrame||!hostRoomId())return; if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; await refreshPanel(); }
   async function refreshPanel() {
