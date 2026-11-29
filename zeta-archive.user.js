@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.8
+// @version      1.7.9
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1322,6 +1322,8 @@
     .zlm-wide{grid-column:1/-1}
     .zlm-field{min-width:0;display:grid;gap:6px;color:#4a4a4a;font-size:13px;font-weight:600}
     .zlm-field :is(input,textarea,select),#zlm-overlay textarea{box-sizing:border-box;width:100%;min-width:0;min-height:38px;border:1px solid #dcdcdc;border-radius:7px;padding:10px 12px;background:#fff;color:#242424;font-size:14px;font-weight:400;line-height:1.55}
+    #zlm-overlay select{-webkit-appearance:none;appearance:none;padding-right:38px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 13px center!important;background-size:16px 16px!important;cursor:pointer}
+    #zlm-overlay select:disabled{cursor:default;opacity:.65}
     .zlm-field textarea{min-height:200px;resize:vertical}
     #zlm-memory{min-height:320px}
     #zlm-overlay input::placeholder,#zlm-overlay textarea::placeholder{color:#999;opacity:1}
