@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Zeta 외장 장기기억
 // @namespace    https://zeta-ai.io/
-// @version      1.5.5
-// @description  최초 전체 대화 Claude 분할 누적 구축, 최근 50턴 로컬 보관, Gemini 증분 요약, 전송 시 장기기억만 삽입합니다.
+// @version      1.6.0
+// @description  구조화 기억·암호화 동기화 및 선택형 AI 답변 기억 저장 베타. 기존 입력 삽입 방식 유지.
 // @author       local
 // @match        https://zeta-ai.io/*
+// @match        https://frame.pingpong.ai/v1/index.html
 // @run-at       document-start
 // @sandbox      JavaScript
 // @grant        unsafeWindow
@@ -15,6 +16,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @connect      openrouter.ai
+// @connect      generativelanguage.googleapis.com
 // @connect      api.github.com
 // @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-memory-tampermonkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-memory-tampermonkey.user.js
@@ -27,6 +29,72 @@
   globalThis.__zetaLongMemoryV2Installed = true;
 
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  const HOST_ORIGIN = "https://zeta-ai.io";
+  const FRAME_ORIGIN = "https://frame.pingpong.ai";
+  const BRIDGE = "zeta-memory-frame-v2";
+  const inChatFrame = location.origin === FRAME_ORIGIN;
+  if (inChatFrame && (window.parent === window || new URLSearchParams(location.hash.slice(1)).get("host") !== HOST_ORIGIN)) return;
+  if (!inChatFrame && window.top !== window.self) return;
+  let frameRoomId = null;
+  let frameReady = false;
+  const readyFrames = new WeakMap();
+  const hostRoomId = () => location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1] || null;
+  const chatFrames = () => [...document.querySelectorAll('iframe[src^="https://frame.pingpong.ai/v1/index.html"]')];
+  const hasChatFrame = () => !inChatFrame && chatFrames().length > 0;
+  const roomUrl = roomId => HOST_ORIGIN + "/rooms/" + encodeURIComponent(roomId);
+  function installRoomBridge() {
+    if (inChatFrame) {
+      window.addEventListener("message", event => {
+        if (event.origin !== HOST_ORIGIN || event.source !== window.parent || event.data?.bridge !== BRIDGE) return;
+        const data = event.data;
+        if (data.type === "room") {
+          const next = /^[A-Za-z0-9_-]{1,100}$/.test(data.roomId || "") ? data.roomId : null;
+          if (next !== frameRoomId) {
+            frameRoomId = next;
+            document.getElementById("zlm-overlay")?.setAttribute("hidden", "");
+            if (frameReady) onRoomChange().catch(console.warn);
+          }
+        } else if (data.type === "complete" && data.roomId === frameRoomId && frameReady) {
+          const port = event.ports[0];
+          addTurn(data.roomId, data.user, data.ai, data.event).then(() => port?.postMessage({ok:true}), () => port?.postMessage({ok:false})).finally(() => port?.close());
+        }
+      });
+      const request = () => window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady},HOST_ORIGIN);
+      setInterval(request, 1000);
+      request();
+    } else {
+      window.addEventListener("message", event => {
+        if (event.origin !== FRAME_ORIGIN || event.data?.bridge !== BRIDGE || !["room-request","carrier-restore"].includes(event.data.type)) return;
+        const frame = chatFrames().find(el => el.contentWindow === event.source);
+        if (!frame) return;
+        const roomId = hostRoomId();
+        if (event.data.type==="carrier-restore") { if(roomId&&event.data.roomId===roomId) requestCarrierRestore(roomId).catch(e=>carrierWarning(e.message)); return; }
+        if (event.data.ready && roomId) readyFrames.set(frame,{roomId,at:Date.now()});
+        event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);
+      });
+    }
+  }
+
+  async function storeCompletedTurn(roomId, user, ai, event) {
+    if (!inChatFrame && hostRoomId() === roomId) {
+      const frame = chatFrames().find(el => {
+        const ready = readyFrames.get(el);
+        return ready?.roomId === roomId && Date.now()-ready.at < 5000;
+      });
+      if (frame) {
+        const accepted = await new Promise(resolve => {
+          const channel = new MessageChannel();
+          const finish = ok => { clearTimeout(timer); channel.port1.close(); resolve(ok); };
+          const timer = setTimeout(() => finish(false), 6000);
+          channel.port1.onmessage = e => finish(e.data?.ok === true);
+          try { frame.contentWindow.postMessage({bridge:BRIDGE,type:"complete",roomId,user,ai,event},FRAME_ORIGIN,[channel.port2]); }
+          catch (_) { finish(false); }
+        });
+        if (accepted) return;
+      }
+    }
+    return addTurn(roomId,user,ai,event);
+  }
   const PREFIX = "[ZETA_MEMORY_CONTEXT_V2]";
   const SUFFIX = "[/ZETA_MEMORY_CONTEXT_V2]";
   const SCHEMA = 2;
@@ -35,6 +103,11 @@
   const INITIAL_CHUNK_MAX_CHARS = 65000;
   const INITIAL_MAX_OUTPUT_TOKENS = 10000;
   const SHOW_INJECTED_CONTEXT = true;
+  const CARRIER_START = '<!-- ZETA_LOCAL_MEMORY_V1\n';
+  const CARRIER_END = '\nZETA_LOCAL_MEMORY_END -->';
+  const CARRIER_LIMITS = [10000,20000,30000,40000,50000];
+  const CARRIER_MAX_BYTES = 114000;
+  const carrierKey = id => 'zetaMemory.v2.carrier.' + id;
   const MAX_WIRE = 5000;
   const DEFAULT_CONTEXT = 4000;
   const STORE = {
@@ -51,7 +124,12 @@
     enabled: true,
     initialModel: "anthropic/claude-sonnet-4",
     ongoingModel: "google/gemini-2.5-flash-lite",
+    initialProvider: "openrouter",
+    ongoingProvider: "openrouter",
+    geminiInitialModel: "gemini-3.8-flash",
+    geminiOngoingModel: "gemini-3.8-flash",
     maxContextChars: DEFAULT_CONTEXT,
+    carrierRooms: {},
     githubOwner: "e4493089-cmyk",
     githubRepo: "zeta-external-memory",
     githubBranch: "main",
@@ -65,8 +143,19 @@
   const get = (key, fallback) => Promise.resolve(GM_getValue(key, fallback));
   const set = (key, value) => Promise.resolve(GM_setValue(key, value));
   const clone = (value) => JSON.parse(JSON.stringify(value));
-  const roomIdFromUrl = () => location.pathname.match(/\/rooms\/([^/?]+)/)?.[1] || null;
-  const clean = (text = "") => String(text).replace(new RegExp(`${PREFIX}[\\s\\S]*?${SUFFIX}\\s*`, "g"), "").trim();
+  const roomIdFromUrl = () => inChatFrame ? frameRoomId : hostRoomId();
+  const clean = (text = "") => {
+    let value = String(text), start = value.indexOf(PREFIX);
+    while (start !== -1) {
+      const end = value.indexOf(SUFFIX, start + PREFIX.length);
+      if (end === -1) break;
+      value = value.slice(0, start) + value.slice(end + SUFFIX.length);
+      start = value.indexOf(PREFIX, start);
+    }
+    const carrierStart = value.indexOf(CARRIER_START);
+    if (carrierStart !== -1) { const carrierEnd = value.indexOf(CARRIER_END, carrierStart + CARRIER_START.length); if (carrierEnd !== -1) value = value.slice(0, carrierStart) + value.slice(carrierEnd + CARRIER_END.length); }
+    return value.trim();
+  };
   const esc = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const toB64 = (bytes) => {
     let binary = "";
@@ -161,7 +250,7 @@
   function markdownToBlocks(content = "", fallback = {}) {
     const blocks = normalizeBlocks(fallback);
     const labels = { "현재 상황": "currentSituation", "단기기억 · 지금 진행 중": "shortTermMemory", "미해결 떡밥": "unresolvedThreads", "등장인물": "characters", "인물 관계도 · 관계 변화": "relationships", "주요 사건 타임라인": "eventTimeline", "약속 · 비밀 · 갈등": "promisesSecrets", "장소 · 물건 · 세계관 설정": "worldState", "중요한 원문 대사": "keyDialogue" };
-    const matches = [...String(content).matchAll(/^##\s+(.+?)\s*\n([\s\S]*?)(?=^##\s+|$)/gm)];
+    const matches = [...String(content).matchAll(/^##\s+(.+?)\s*\n([\s\S]*?)(?=^##\s+|(?![\s\S]))/gm)];
     if (!matches.length) return normalizeBlocks({}, content);
     for (const match of matches) if (labels[match[1].trim()]) blocks[labels[match[1].trim()]] = match[2].trim();
     return blocks;
@@ -171,7 +260,7 @@
     const saved = await get(STORE.settings, {});
     return { ...DEFAULT_SETTINGS, ...saved, ongoingModel: saved.ongoingModel || saved.model || DEFAULT_SETTINGS.ongoingModel };
   }
-  async function getSecrets() { return { openRouterKey: "", githubToken: "", encryptionPassword: "", ...(await get(STORE.secrets, {})) }; }
+  async function getSecrets() { return { openRouterKey: "", geminiKey: "", githubToken: "", encryptionPassword: "", ...(await get(STORE.secrets, {})) }; }
   async function getState() {
     const raw = await get(STORE.state, null);
     if (!raw || typeof raw !== "object") return emptyState();
@@ -239,8 +328,26 @@
     }));
   }
 
+  async function askGemini(prompt,jsonMode,model,options,secrets) {
+    if(!secrets.geminiKey)throw Error("Gemini API 키를 먼저 저장하세요.");
+    if(!/^gemini-[A-Za-z0-9._-]+$/.test(model))throw Error("Gemini 모델 ID를 확인하세요.");
+    const config={temperature:0.1};
+    if(jsonMode)config.responseMimeType="application/json";
+    if(Number(options.maxTokens)>0)config.maxOutputTokens=Math.floor(Number(options.maxTokens));
+    const res=await request({method:"POST",url:"https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",headers:{"x-goog-api-key":secrets.geminiKey,"Content-Type":"application/json"},data:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:config}),timeout:180000});
+    if(res.status===429)throw Error("Gemini 할당량 또는 요청 제한에 도달했습니다. 대기열은 유지됩니다. 자동 유료 전환 없음.");
+    if(res.status<200||res.status>=300)throw Error("Gemini API HTTP "+res.status+" (키·모델·할당량 확인)");
+    const candidate=JSON.parse(res.responseText).candidates?.[0];
+    if(!candidate||candidate.finishReason&&candidate.finishReason!=="STOP")throw Error("Gemini 응답 미완료: "+String(candidate?.finishReason||"응답 없음"));
+    const text=(candidate.content?.parts||[]).filter(p=>!p.thought&&typeof p.text==="string").map(p=>p.text).join("");
+    if(!text.trim())throw Error("Gemini 응답이 비어 있습니다.");
+    return text;
+  }
   async function askAI(prompt, jsonMode = false, model = "", options = {}) {
     const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
+    const initial=options.stage==="initial";
+    const provider=initial?settings.initialProvider:settings.ongoingProvider;
+    if(provider==="gemini")return askGemini(prompt,jsonMode,initial?settings.geminiInitialModel:settings.geminiOngoingModel,options,secrets);
     if (!secrets.openRouterKey) throw new Error("OpenRouter API 키를 먼저 저장하세요.");
     const body = { model: model || settings.ongoingModel, temperature: 0.1, messages: [{ role: "user", content: prompt }] };
     if (Number(options.maxTokens) > 0) body.max_tokens = Math.floor(Number(options.maxTokens));
@@ -338,13 +445,16 @@
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     room.roomName = event?.replyMessage?.contents?.find((c) => c.speakerName)?.speakerName || room.roomName;
-    room.url = location.href;
+    room.url = roomUrl(roomId);
     const responseId = event?.replyMessage?.id;
     const requestId = event?.requestMessage?.id;
-    const timestamp = Number(event?.replyMessage?.createdAt || event?.requestMessage?.createdAt || now());
+    const eventTime = event?.replyMessage?.createdAt || event?.replyMessage?.messageTime || event?.requestMessage?.createdAt || event?.requestMessage?.messageTime;
+    const parsedTime = typeof eventTime === 'string' ? Date.parse(eventTime) : Number(eventTime);
+    const timestamp = Number.isFinite(parsedTime) && parsedTime > 0 ? parsedTime : now();
     const turnId = String(responseId || requestId || `${roomId}-${timestamp}-${hashText(`${user}\n${aiText}`)}`);
-    const prior = room.turns.find((t) => t.turnId === turnId);
-    if (prior) Object.assign(prior, { user: user || prior.user, ai: aiText || prior.ai, updatedAt: now() });
+    const prior = room.turns.find((t) => t.turnId === turnId || (t.turnId.startsWith("dom-") && t.user === user && t.ai === aiText));
+    if (prior) Object.assign(prior, { turnId, user: user || prior.user, ai: aiText || prior.ai, updatedAt: now() });
+    else if (room.seenTurnIds.includes(turnId)) return;
     else room.turns.push({ turnId, user, ai: aiText, timestamp, updatedAt: now() });
     room.seenTurnIds = [...new Set([...(room.seenTurnIds || []), turnId])].slice(-5000);
     room.turns = uniqueBy(room.turns, "turnId").sort((a, b) => a.timestamp - b.timestamp);
@@ -364,14 +474,36 @@
   }
 
   function collectDomTurns(limit = MAX_TURNS) {
+    const scene = document.querySelector('[role="log"]');
+    if (scene) {
+      const bodies = [...scene.querySelectorAll('[data-sentry-component="BodyView"], [data-index][data-key]')];
+      const rows = bodies.filter(n => !bodies.some(other => other !== n && other.contains(n) && other.matches('[data-index][data-key]')));
+      const turns = [];
+      let pending = null;
+      for (const row of rows) {
+        const body = row.matches('[data-sentry-component="BodyView"]') ? row : row.querySelector('[data-sentry-component="BodyView"]') || row;
+        const userBubble = body.querySelector('[data-sentry-component="RightTextContent"], .message-context-menu-trigger.bg-bubble-user');
+        const isUser = !body.querySelector('.swiper-slide') && Boolean(userBubble);
+        const contentRoot = isUser ? userBubble : body;
+        const chats = [...contentRoot.querySelectorAll('.chat')].filter(n => !n.closest('.swiper-slide') || n.closest('.swiper-slide-active'));
+        const value = clean(chats.length ? chats.map(n => n.innerText || n.textContent || "").join("\n") : (contentRoot.innerText || ""));
+        if (!value) continue;
+        if (isUser) {
+          if (pending?.ai) turns.push(pending);
+          pending = {user:value,ai:""};
+        } else if (pending) pending.ai = [pending.ai,value].filter(Boolean).join("\n");
+      }
+      if (pending?.ai) turns.push(pending);
+      if (turns.length || inChatFrame) return turns.slice(-limit);
+    }
     const nodes = [...document.querySelectorAll('[id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]')];
     const texts = [];
     for (const node of nodes) {
       const text = clean(node.innerText || "");
-      if (text && text.length <= 10000 && texts[texts.length - 1] !== text) texts.push(text);
+      if (text && texts[texts.length - 1] !== text) texts.push(text);
     }
     const turns = [];
-    for (let i = Math.max(0, texts.length - limit * 2); i < texts.length; i += 2) turns.push({ user: texts[i], ai: texts[i + 1] || "" });
+    for (let i = Math.max(0, texts.length - limit * 2); i + 1 < texts.length; i += 2) turns.push({user:texts[i],ai:texts[i+1]});
     return turns;
   }
 
@@ -388,13 +520,13 @@
   }
 
   function findMessageScroller() {
-    const message = document.querySelector('[id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]');
+    const message = document.querySelector('[role="log"] [data-index][data-key], [data-sentry-component="BodyView"], [id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]');
     for (let node = message?.parentElement; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 80) return node;
     }
     const candidates = [...document.querySelectorAll("main div, main section")].filter((node) => node.scrollHeight > node.clientHeight * 1.5 && node.clientHeight > 250);
-    return candidates.sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || document.scrollingElement;
+    return candidates.sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || (!inChatFrame ? document.scrollingElement : null);
   }
 
   function scrollToOlderMessages(scroller) {
@@ -411,7 +543,7 @@
   }
 
   async function importDomItems(roomId, items, reason = "화면 대화 수집", prepend = false) {
-    if (!roomId || !items.length) return 0;
+    if (!roomId || roomId !== roomIdFromUrl() || !items.length || hasChatFrame()) return 0;
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     const candidates = [];
@@ -439,6 +571,7 @@
   }
 
   async function importDomTurns(roomId) {
+    if (!roomId || roomId !== roomIdFromUrl() || hasChatFrame()) return 0;
     const items = collectDomTurns();
     return importDomItems(roomId, items);
   }
@@ -455,6 +588,7 @@
       const beforeHeight = scroller.scrollHeight;
       scrollToOlderMessages(scroller);
       await new Promise((resolve) => setTimeout(resolve, 700));
+      if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 수집을 중단했습니다.");
       const current = collectDomTurns(MAX_TURNS);
       collected = mergeDomBatches(current, collected).slice(-MAX_TURNS);
       const unchanged = scroller.scrollTop === priorTop && scroller.scrollHeight === beforeHeight && collected.length === priorCount;
@@ -469,7 +603,7 @@
   async function collectFullHistory(roomId) {
     if (!roomId) throw new Error("현재 대화방을 확인할 수 없습니다.");
     const priorRoom = (await getState()).rooms[roomId];
-    if (priorRoom?.fullImport?.completedAt && !confirm("이미 최초 전체 구축을 완료했습니다. 전체 이력을 다시 Claude로 정리할까요? 기존 기억은 복구 기록에 보존됩니다.")) return { found: priorRoom.fullImport.found, added: 0, rebuilt: false };
+    if (priorRoom?.fullImport?.completedAt && !confirm("이미 최초 전체 구축을 완료했습니다. 전체 이력을 선택한 모델로 다시 정리할까요? 기존 기억은 복구 기록에 보존됩니다.")) return { found: priorRoom.fullImport.found, added: 0, rebuilt: false };
     const scroller = findMessageScroller();
     if (!scroller) throw new Error("대화 스크롤 영역을 찾지 못했습니다.");
     scrollToNewestMessages(scroller);
@@ -479,6 +613,7 @@
       status(`최초 전체 대화를 불러오는 중… ${collected.length}턴 발견`);
       scrollToOlderMessages(scroller);
       await new Promise((resolve) => setTimeout(resolve, 750));
+      if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 수집을 중단했습니다.");
       collected = mergeDomBatches(collectDomTurns(2000), collected);
       const unchanged = scroller.scrollHeight === priorHeight && collected.length === priorCount;
       stable = unchanged ? stable + 1 : 0;
@@ -487,90 +622,348 @@
     scrollToNewestMessages(scroller);
     if (!collected.length) throw new Error("화면에서 대화를 찾지 못했습니다.");
     const settings = await getSettings();
+    const initialLabel=settings.initialProvider==="gemini"?"Gemini":"OpenRouter";
+    if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const chunks = buildInitialHistoryChunks(collected);
-    if (!chunks.length) throw new Error("Claude에 보낼 전체 대화 청크를 만들지 못했습니다.");
+    if (!chunks.length) throw new Error("전체 대화 청크를 만들지 못했습니다.");
     let blocks = emptyBlocks();
     try {
       for (let i = 0; i < chunks.length; i++) {
-        liveSummaryStatus(`Claude ${i + 1}/${chunks.length} 처리 중 · 전체 ${collected.length}턴`, "running");
-        const raw = stripFence(await askAI(initialBuildPrompt(blocks, chunks[i], i, chunks.length), true, settings.initialModel, { maxTokens: INITIAL_MAX_OUTPUT_TOKENS }));
+        if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
+        liveSummaryStatus(`${initialLabel} ${i + 1}/${chunks.length} 처리 중 · 전체 ${collected.length}턴`, "running");
+        const raw = stripFence(await askAI(initialBuildPrompt(blocks, chunks[i], i, chunks.length), true, settings.initialModel, { maxTokens: INITIAL_MAX_OUTPUT_TOKENS, stage:"initial" }));
         blocks = applyReturnedBlocks(blocks, JSON.parse(raw));
       }
     } catch (error) {
-      liveSummaryStatus(`Claude 최초 구축 실패 · ${error.message}`, "error");
+      liveSummaryStatus(`${initialLabel} 최초 구축 실패 · ${error.message}`, "error");
       throw error;
     }
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
     if (room.longMemory.content) room.longMemory.history.push({ versionId: room.longMemory.editId || uid("version"), content: room.longMemory.content, timestamp: room.longMemory.updatedAt || now(), source: "pre-full-rebuild" });
+    if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const baseTime = now() - collected.length;
     const allTurns = collected.map((item, i) => normalizeTurn({ ...item, turnId: `dom-${roomId}-${domTurnKey(item)}`, timestamp: baseTime + i }, roomId, i));
     room.turns = allTurns.slice(-MAX_TURNS);
     room.seenTurnIds = [...new Set([...(room.seenTurnIds || []), ...allTurns.map((t) => t.turnId)])].slice(-5000);
     room.pendingSummary = [];
     room.longMemory = { content: blocksToMarkdown(blocks), blocks, updatedAt: now(), editId: uid("full-build"), history: uniqueBy(room.longMemory.history, "versionId").slice(-20) };
-    room.summaryStatus = { state: "success", message: `Claude 최초 전체 구축 완료 (${collected.length}턴 · ${chunks.length}청크)`, updatedAt: now() };
-    room.fullImport = { completedAt: now(), found: collected.length, added: collected.length, model: settings.initialModel };
+    room.summaryStatus = { state: "success", message: `${initialLabel} 최초 전체 구축 완료 (${collected.length}턴 · ${chunks.length}청크)`, updatedAt: now() };
+    room.fullImport = { completedAt: now(), found: collected.length, added: collected.length, model: settings.initialProvider==="gemini"?settings.geminiInitialModel:settings.initialModel };
     room.updatedAt = now();
     await saveState(state, "최초 전체 대화 구축 완료");
-    liveSummaryStatus(`Claude ${chunks.length}/${chunks.length} 처리 완료 · 전체 ${collected.length}턴`, "success");
+    liveSummaryStatus(`${initialLabel} ${chunks.length}/${chunks.length} 처리 완료 · 전체 ${collected.length}턴`, "success");
     return { found: collected.length, added: collected.length, rebuilt: true, chunks: chunks.length };
   }
 
-  async function buildContext(roomId, userText) {
-  const settings = await getSettings();
-  if (!settings.enabled) return null;
-  const state = await getState();
-  const room = state.rooms[roomId];
-  if (!room) return null;
-  const blocks = normalizeBlocks(room.longMemory.blocks, room.longMemory.content);
-  const overhead = PREFIX.length + SUFFIX.length + 4;
-  const allowed = Math.max(0, Math.min(4000, Number(settings.maxContextChars) || DEFAULT_CONTEXT, MAX_WIRE - userText.length - overhead));
-  if (allowed < 80) return null;
-  const memory = [["주요 사건 타임라인", blocks.eventTimeline], ["약속 · 비밀 · 갈등", blocks.promisesSecrets], ["인물 관계도 · 관계 변화", blocks.relationships], ["현재 상황", blocks.currentSituation], ["등장인물", blocks.characters], ["미해결 떡밥", blocks.unresolvedThreads], ["단기기억 · 지금 진행 중", blocks.shortTermMemory], ["장소 · 물건 · 세계관 설정", blocks.worldState], ["중요한 원문 대사", blocks.keyDialogue]]
-    .filter(([, value]) => value)
-    .map(([title, value]) => `### ${title}\n${value}`)
-    .join("\n\n")
-    .slice(0, allowed)
-    .trim();
-  if (!memory) return null;
-  return `${PREFIX}\n${memory}\n${SUFFIX}\n${userText}`;
+  function selectZetaMemory(blocks, turns, userText, allowed) {
+  const sections = [
+    ["currentSituation","현재 상황",.16],["shortTermMemory","직전 상태",.10],["relationships","인물 관계",.12],["unresolvedThreads","미해결 사건",.10],["characters","등장인물",.10],["eventTimeline","관련 과거 사건",.20],["promisesSecrets","약속 · 비밀 · 갈등",.10],["worldState","장소 · 물건 · 세계관",.08],["keyDialogue","관련 원문 대사",.04]
+  ];
+  const stop = new Set(["그리고","하지만","그것","그녀","그는","그가","있다","했다","한다","하는","있는","대한","사용자","the","and","you","that","with","this"]);
+  function tokens(value) {
+    const words = String(value || "").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [];
+    const result = new Set();
+    for (const w of words) {
+      if (stop.has(w) || /^\d+$/.test(w)) continue;
+      result.add(w);
+      if (/^[가-힣]+$/.test(w) && w.length >= 3) for (let i = 0; i <= w.length-2; i++) { const g=w.slice(i,i+2); if(!stop.has(g)) result.add(g); }
+    }
+    return result;
+  }
+  function split(value) {
+    const lines=String(value||"").trim().split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const parts=[];
+    let cur="",heading="";
+    for(const line of lines){
+      const header=/^(?:🔸|#{1,5}\s|\[?\d{4}[./년-]\s*\d{1,2})/.test(line);
+      if(header){if(cur)parts.push(cur);cur=line;heading=line;continue;}
+      if(!cur){cur=line;continue;}
+      if(cur.length+line.length>650){parts.push(cur);cur=heading&&heading!==cur?`${heading}\n${line}`:line;}
+      else if(!heading && /^[-•*]\s/.test(line)){parts.push(cur);cur=line;}
+      else cur+="\n"+line;
+    }
+    if(cur)parts.push(cur);
+    return parts;
+  }
+  const latest = tokens(userText);
+  const recent = tokens((turns||[]).slice(-4).map(t=>`${t.user||""}\n${t.ai||""}`).join("\n").slice(-10000));
+  const groups=sections.map(([key,title,share])=>({key,title,share,entries:split(blocks[key]).map((value,index)=>({value,index,terms:tokens(value)})),selected:[]}));
+  const all=groups.flatMap(g=>g.entries);
+  const df=new Map();
+  for(const e of all) for(const t of e.terms) df.set(t,(df.get(t)||0)+1);
+  for(const g of groups){
+    for(const e of g.entries){
+      e.score=0;
+      for(const t of e.terms){
+        const weight=Math.log(1+(all.length+1)/(df.get(t)||1));
+        const factor=t.length===2?.55:1;
+        if(latest.has(t))e.score+=3*weight*factor;
+        else if(recent.has(t))e.score+=weight*factor;
+      }
+      e.score/=Math.sqrt(Math.max(1,e.terms.size));
+    }
+    if(!["currentSituation","shortTermMemory","relationships","unresolvedThreads"].includes(g.key))g.entries.sort((a,b)=>b.score-a.score||b.index-a.index);
+  }
+  const render=()=>groups.filter(g=>g.selected.length).map(g=>`### ${g.title}\n${g.selected.slice().sort((a,b)=>a.index-b.index).map(e=>e.value).join("\n")}`).join("\n\n");
+  function tryAdd(g,e,limit,allowPartial=false){
+    const before=render().length;
+    g.selected.push(e);
+    if(render().length<=limit)return true;
+    g.selected.pop();
+    if(!allowPartial)return false;
+    const overhead=(before?2:0)+(g.selected.length?1:4+g.title.length+1);
+    const room=limit-before-overhead;
+    if(room<70)return false;
+    const raw=e.value.slice(0,room-1);
+    const cut=Math.max(raw.lastIndexOf("\n"),raw.lastIndexOf(" "),raw.lastIndexOf("."));
+    const value=(cut>room*.6?raw.slice(0,cut):raw).trimEnd()+"…";
+    g.selected.push({...e,value});
+    if(render().length<=limit)return true;
+    g.selected.pop();return false;
+  }
+  // Allocate independent room for core state and related history before filling spare space.
+  for(const g of groups){
+    const limit=Math.min(allowed,render().length+Math.floor(allowed*g.share));
+    for(const e of g.entries){if(!tryAdd(g,e,limit,g.selected.length===0))continue;}
+  }
+  const remaining=groups.flatMap((g,priority)=>g.entries.filter(e=>!g.selected.some(s=>s.index===e.index)).map(e=>({g,e,priority})));
+  remaining.sort((a,b)=>b.e.score-a.e.score||a.priority-b.priority||b.e.index-a.e.index);
+  for(const {g,e} of remaining)tryAdd(g,e,allowed);
+  return render();
 }
 
-  function observeComplete(response, roomId) {
-    response.clone().text().then((body) => {
-      for (const line of body.split(/\r?\n/)) {
-        const candidate = line.replace(/^data:\s*/, "").trim();
-        if (!candidate.includes('"CHAT_COMPLETE"')) continue;
-        try {
-          const event = JSON.parse(candidate);
-          if (event.event !== "CHAT_COMPLETE") continue;
-          const user = event.requestMessage?.contents?.map((c) => c.text).filter(Boolean).join("") || "";
-          const aiText = event.replyMessage?.contents?.map((c) => c.text).filter(Boolean).join("") || "";
-          addTurn(roomId, user, aiText, event).catch((e) => showToast(e.message, true));
-        } catch (_) { /* ignore non-JSON stream lines */ }
-      }
-    }).catch(() => {});
+  async function buildContext(roomId, userText) {
+    const settings = await getSettings();
+    if (!settings.enabled) return null;
+    const state = await getState();
+    const room = state.rooms[roomId];
+    if (!room) return null;
+    const blocks = normalizeBlocks(room.longMemory.blocks, room.longMemory.content);
+    const overhead = PREFIX.length + SUFFIX.length + 4;
+    const allowed = Math.max(0, Math.min(4000, Number(settings.maxContextChars) || DEFAULT_CONTEXT, MAX_WIRE - userText.length - overhead));
+    if (allowed < 80) return null;
+    const memory = selectZetaMemory(blocks, room.turns, userText, allowed);
+    if (!memory) return null;
+    return `${PREFIX}\n${memory}\n${SUFFIX}\n${userText}`;
   }
 
-  function installFetchHook() {
-    if (W.__zetaLongMemoryFetchHook) return;
-    W.__zetaLongMemoryFetchHook = true;
-    const original = W.fetch.bind(W);
-    const send = async (input, init, roomId) => { const response = await original(input, init); observeComplete(response, roomId); return response; };
-    W.fetch = async function zetaMemoryFetch(input, init) {
-      const url = typeof input === "string" ? input : input?.url || "";
-      const match = url.match(/\/v1\/rooms\/([^/]+)\/messages\/stream(?:\?|$)/);
-      if (!match || !init?.body) return original(input, init);
-      try {
-        const payload = typeof init.body === "string" ? JSON.parse(init.body) : null;
-        if (!payload || payload.type !== "TEXT" || typeof payload.text !== "string" || payload.text.includes(PREFIX)) return send(input, init, match[1]);
-        const wireText = await buildContext(match[1], payload.text);
-        return send(input, wireText ? { ...init, body: JSON.stringify({ ...payload, text: wireText }) } : init, match[1]);
-      } catch (error) {
-        console.warn("[Zeta Memory] 문맥 삽입 생략", error);
-        return send(input, init, match[1]);
+
+  // Independent Zeta implementation, with explicit per-room consent and local recovery.
+  const carrierTasks = new Map();
+  const carrierTransport = new Map();
+  const safeCarrierId = v => typeof v === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(v);
+  const carrierOptions = (settings,roomId) => {
+    const p=settings.carrierRooms?.[roomId];
+    return {enabled:settings.enabled && p?.enabled===true,limit:CARRIER_LIMITS.includes(Number(p?.limit))?Number(p.limit):20000};
+  };
+  function plainNarrator(reply) {
+    const c=reply?.contents;
+    if(!Array.isArray(c)||c.length!==1||c[0]?.type!=="TEXT"||String(c[0].position).toUpperCase()!=="NARRATOR"||typeof c[0].text!=="string"||!c[0].text.trim())return null;
+    if(reply.cyoa||reply.voice||reply.snapshotImage||reply.facialImageUrl||reply.plugins?.length)return null;
+    if(c[0].text.includes(CARRIER_START)||c[0].text.includes(CARRIER_END)||/(?:^|\n)@[^:\n]{0,100}:/m.test(c[0].text))return null;
+    return {text:c[0].text,speakerName:c[0].speakerName,position:c[0].position};
+  }
+  function sameCarrierPart(value,journal,text){
+    const c=value?.contents;
+    return Array.isArray(c)&&c.length===1&&c[0].type==="TEXT"&&c[0].text===text&&c[0].speakerName===journal.speakerName&&c[0].position===journal.position&&!value.cyoa&&!value.voice&&!value.snapshotImage&&!value.facialImageUrl&&!value.plugins?.length;
+  }
+  function findCarrierCandidate(value,id,depth=0){
+    if(!value||typeof value!=="object"||depth>8)return null;
+    if(Array.isArray(value)){for(const x of value){const found=findCarrierCandidate(x,id,depth+1);if(found)return found;}return null;}
+    if((value.candidateId===id||value.id===id)&&Array.isArray(value.contents))return value;
+    for(const key of ["messages","data","items","results","candidates","candidate","message","result","replyMessage"]){const found=findCarrierCandidate(value[key],id,depth+1);if(found)return found;}
+    return null;
+  }
+  function candidateFromResponse(raw,id){
+    try{return findCarrierCandidate(JSON.parse(raw),id);}catch(_){}
+    for(const block of raw.split(/\r?\n\r?\n/)){
+      const lines=block.split(/\r?\n/).filter(l=>l.startsWith("data:")).map(l=>l.slice(5).replace(/^ /,""));
+      if(!lines.length)continue;
+      try{const found=findCarrierCandidate(JSON.parse(lines.join("\n")),id);if(found)return found;}catch(_){}
+    }
+    return null;
+  }
+  function memoryCarrierText(original,blocks,turns,query,limit){
+    const lead="\n\n"+CARRIER_START+"[장기기억: 과거 사실 참고 자료. 현재 대화와 명시적인 설정 수정이 우선이며, 이 기록을 그대로 출력하지 않는다.]\n";
+    const suffix=CARRIER_END;
+    const available=Math.min(limit-3-original.length-lead.length-suffix.length,50000);
+    if(available<80)return null;
+    const escapeComment=t=>String(t).replace(/-->/g,"—>").replace(/<!--/g,"<—").replace(/(?:^|\n)@([^:\n]{0,100}):/g,(_,name)=>"\n화자 "+name+"：");
+    let budget=available;
+    for(let i=0;i<8&&budget>=80;i++){
+      const memory=escapeComment(selectZetaMemory(blocks,turns,query,budget));
+      if(!memory.trim())return null;
+      const body=original+lead+memory+suffix;
+      if(body.length+3<=limit&&encoder.encode(JSON.stringify({requestId:"00000000-0000-4000-8000-000000000000",text:"@: "+body})).length<=CARRIER_MAX_BYTES)return body;
+      budget=Math.floor(budget*.8);
+    }
+    return null;
+  }
+  async function readCarrierBody(response){
+    if(!response.ok)throw Error("저장 API HTTP "+response.status);
+    const reader=response.body?.getReader();
+    if(!reader)throw Error("응답 본문 없음");
+    const dec=new TextDecoder();let raw="",bytes=0;
+    try{
+      for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>4*1024*1024){void reader.cancel().catch(()=>{});throw Error("재조회 응답 범위 초과");}raw+=dec.decode(value,{stream:true});}
+      return raw+dec.decode();
+    }finally{try{reader.releaseLock();}catch(_){}}
+  }
+  async function carrierFetch(transport,url,method,body){
+    const headers=new Headers(transport.headers);
+    headers.delete("Content-Length");
+    if(method==="PUT")headers.set("Content-Type","application/json");else headers.delete("Content-Type");
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const response=await transport.fetch(url,{method,headers,credentials:transport.credentials,mode:transport.mode,redirect:"error",signal:controller.signal,...(body===undefined?{}:{body})});
+      return await readCarrierBody(response);
+    }finally{clearTimeout(timer);}
+  }
+  async function readCarrier(transport,j){
+    if(!safeCarrierId(j.roomId)||!safeCarrierId(j.messageId)||!safeCarrierId(j.candidateId))throw Error("메시지 식별 실패");
+    const raw=await carrierFetch(transport,"https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(j.roomId)+"/messages?limit=10","GET");
+    const v=candidateFromResponse(raw,j.candidateId);
+    if(!v||v.id!==j.messageId||v.roomId!==j.roomId)throw Error("최근 대화에서 대상 답변 확인 불가");
+    return v;
+  }
+  async function putCarrier(transport,j,text){
+    if(hostRoomId()!==j.roomId)throw Error("방 변경으로 저장 중단");
+    const id=crypto.randomUUID?.();if(!id)throw Error("요청 ID 생성 실패");
+    const url="https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(j.roomId)+"/messages/"+encodeURIComponent(j.messageId)+"/candidates/"+encodeURIComponent(j.candidateId);
+    const raw=await carrierFetch(transport,url,"PUT",JSON.stringify({requestId:id,text:"@: "+text}));
+    const v=candidateFromResponse(raw,j.candidateId);
+    if(!sameCarrierPart(v,j,text))throw Error("저장 응답 원문·화자 불일치");
+    const confirmed=await readCarrier(transport,j);
+    if(!sameCarrierPart(confirmed,j,text))throw Error("서버 재조회 불일치");
+  }
+  async function restoreCarrier(transport,j){
+    if(hostRoomId()!==j.roomId)throw Error("방 변경으로 복원 중단");
+    const v=await readCarrier(transport,j);
+    if(sameCarrierPart(v,j,j.original)){await Promise.resolve(GM_deleteValue(carrierKey(j.roomId)));return;}
+    if(!sameCarrierPart(v,j,j.injected))throw Error("답변이 외부에서 변경됨. 자동 덮어쓰기 중단; 로컬 원문 백업 유지.");
+    await putCarrier(transport,j,j.original);
+    await Promise.resolve(GM_deleteValue(carrierKey(j.roomId)));
+  }
+  async function withCarrierLock(roomId,fn){
+    if(!navigator.locks?.request)throw Error("브라우저 잠금 미지원: 답변 기억 저장 생략");
+    return navigator.locks.request("zeta-memory-carrier:"+roomId,{mode:"exclusive",ifAvailable:true},lock=>{
+      if(!lock)throw Error("다른 탭에서 기억 저장 중");
+      return fn();
+    });
+  }
+  function carrierWarning(message){console.warn("[Zeta Memory]",message);showToast(message,true);}
+  async function prepareCarrier(roomId,transport,options){
+    return withCarrierLock(roomId,async()=>{
+      const j=await get(carrierKey(roomId),null);
+      if(!j)return false;
+      if(j.roomId!==roomId)throw Error("기억 백업 방 불일치");
+      if(!options.enabled||j.phase!=="verified"||j.limit>options.limit){await restoreCarrier(transport,j);return false;}
+      const v=await readCarrier(transport,j);
+      if(sameCarrierPart(v,j,j.original)){await Promise.resolve(GM_deleteValue(carrierKey(roomId)));return false;}
+      if(!sameCarrierPart(v,j,j.injected))throw Error("기억 답변 변경 감지; 자동 저장 중단");
+      return true;
+    });
+  }
+  async function moveCarrier(roomId,reply,query,transport){
+    if(hostRoomId()!==roomId||reply?.roomId!==roomId)return;
+    const options=carrierOptions(await getSettings(),roomId);
+    if(!options.enabled)return;
+    const part=plainNarrator(reply);
+    if(!part||!safeCarrierId(reply.id)||!safeCarrierId(reply.candidateId))return;
+    const state=await getState(),room=state.rooms[roomId];
+    if(!room)return;
+    const text=memoryCarrierText(part.text,normalizeBlocks(room.longMemory.blocks,room.longMemory.content),room.turns,query,options.limit);
+    if(!text)return;
+    await withCarrierLock(roomId,async()=>{
+      const j={roomId,messageId:reply.id,candidateId:reply.candidateId,original:part.text,injected:text,speakerName:part.speakerName,position:part.position,limit:options.limit,phase:"pending",createdAt:now()};
+      const v=await readCarrier(transport,j);
+      if(!sameCarrierPart(v,j,j.original))throw Error("새 답변이 변경되었거나 확인 불가");
+      const previous=await get(carrierKey(roomId),null);
+      if(previous){
+        if(previous.candidateId===j.candidateId)return;
+        await restoreCarrier(transport,previous);
       }
+      if(hostRoomId()!==roomId)throw Error("방 변경으로 저장 중단");
+      await set(carrierKey(roomId),j);
+      await putCarrier(transport,j,j.injected);
+      await set(carrierKey(roomId),{...j,phase:"verified"});
+    });
+    showToast("답변 기억 저장·재조회 확인");
+  }
+  async function requestCarrierRestore(roomId){
+    if(!roomId)return;
+    const local=await getSettings();
+    await set(STORE.settings,{...local,carrierRooms:{...local.carrierRooms,[roomId]:{...local.carrierRooms?.[roomId],enabled:false}}});
+    if(inChatFrame){
+      window.parent.postMessage({bridge:BRIDGE,type:"carrier-restore",roomId},HOST_ORIGIN);
+      return;
+    }
+    const transport=carrierTransport.get(roomId);
+    if(!transport){showToast("저장 방식 해제됨. 다음 메시지 전송 전에 원문을 복원합니다.");return;}
+    await withCarrierLock(roomId,async()=>{const j=await get(carrierKey(roomId),null);if(j)await restoreCarrier(transport,j);});
+    showToast("답변 원문 복원·재조회 확인");
+  }
+
+  async function observeComplete(response,roomId,query,transport){
+    const reader=response.clone().body?.getReader();if(!reader)return;
+    let buffer="",count=0,complete=null;
+    const dec=new TextDecoder();
+    function consume(line){
+      const candidate=line.replace(/^data:\s*/,"").trim();
+      if(!candidate.includes('"CHAT_COMPLETE"'))return;
+      try{const e=JSON.parse(candidate);if(e.event==="CHAT_COMPLETE")complete=e;}catch(_){}
+    }
+    try{
+      for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>32*1024*1024){void reader.cancel().catch(()=>{});return;}buffer+=dec.decode(value,{stream:true});const lines=buffer.split(/\r?\n/);buffer=lines.pop()||"";for(const line of lines)consume(line);}
+      consume(buffer+dec.decode());
+    }finally{try{reader.releaseLock();}catch(_){}}
+    if(!complete)return;
+    const user=complete.requestMessage?.contents?.map(c=>c.text).filter(Boolean).join("")||"";
+    const ai=complete.replyMessage?.contents?.map(c=>c.text).filter(Boolean).join("")||"";
+    await storeCompletedTurn(roomId,user,ai,{requestMessage:{id:complete.requestMessage?.id,createdAt:complete.requestMessage?.createdAt,messageTime:complete.requestMessage?.messageTime},replyMessage:{id:complete.replyMessage?.id,createdAt:complete.replyMessage?.createdAt,messageTime:complete.replyMessage?.messageTime,contents:(complete.replyMessage?.contents||[]).map(c=>({speakerName:c.speakerName}))}});
+    if(transport)await moveCarrier(roomId,complete.replyMessage,query+"\n"+ai,transport);
+  }
+
+  function installFetchHook(){
+    if(W.__zetaLongMemoryFetchHook||typeof W.fetch!=="function")return;
+    W.__zetaLongMemoryFetchHook=true;
+    const original=W.fetch.bind(W);
+    W.fetch=async function zetaMemoryFetch(input,init){
+      let url;try{url=new URL(typeof input==="string"?input:input?.url||String(input),location.href);}catch(_){return original(input,init);}
+      const match=url.pathname.match(/^\/v1\/rooms\/([^/]+)\/messages\/stream\/?$/);
+      if(!match||!/(^|\.)zeta-ai\.io$|^frame\.pingpong\.ai$/i.test(url.hostname)||String(init?.method||input?.method||"GET").toUpperCase()!=="POST")return original(input,init);
+      const roomId=match[1];let nextInit=init,transport=null,query="";
+      try{
+        const body=typeof init?.body==="string"?init.body:init?.body==null&&typeof input?.clone==="function"?await input.clone().text():null;
+        const payload=body?JSON.parse(body):null;
+        if(payload?.type==="TEXT"&&typeof payload.text==="string"&&!payload.text.includes(PREFIX)){
+          query=payload.text;
+          let active=false,unverified=false;
+          if(!inChatFrame&&url.origin==="https://api.zeta-ai.io"&&hostRoomId()===roomId){
+            const options=carrierOptions(await getSettings(),roomId);
+            const previous=carrierTasks.get(roomId);
+            if(previous)await previous;
+            const journal=await get(carrierKey(roomId),null);
+            if(options.enabled||journal){
+              const t={fetch:original,headers:new Headers(init?.headers||input?.headers||{}),credentials:init?.credentials||input?.credentials||"same-origin",mode:init?.mode||input?.mode||"cors"};
+              carrierTransport.clear();carrierTransport.set(roomId,t);
+              try{active=await prepareCarrier(roomId,t,options);if(options.enabled)transport=t;}
+              catch(e){unverified=true;carrierWarning("답변 기억 확인 실패: "+e.message);}
+            }
+          }
+          if(!active&&!unverified){
+            const wireText=await buildContext(roomId,payload.text);
+            if(wireText)nextInit={...init,body:JSON.stringify({...payload,text:wireText})};
+          }
+        }
+      }catch(e){console.warn("[Zeta Memory] 기억 처리 생략",e);}
+      const response=await original(input,nextInit);
+      if(response.ok){
+        const task=observeComplete(response,roomId,query,transport).catch(e=>carrierWarning("기억 처리 중단: "+e.message));
+        if(transport){carrierTasks.set(roomId,task);task.finally(()=>{if(carrierTasks.get(roomId)===task)carrierTasks.delete(roomId);});}
+      }
+      return response;
     };
   }
 
@@ -725,11 +1118,12 @@
   async function onRoomChange() {
     const roomId = roomIdFromUrl();
     ensureButton();
+    if (hasChatFrame()) { lastRoom = null; return; }
     if (!roomId || roomId === lastRoom) return;
     lastRoom = roomId;
     const settings = await getSettings();
     if (settings.autoSync) await syncNow("pull", true);
-    setTimeout(() => importDomTurns(roomId).catch(() => {}), 1200);
+    setTimeout(() => { if (roomId === roomIdFromUrl() && !hasChatFrame()) importDomTurns(roomId).catch(() => {}); }, 1200);
     const room = (await getState()).rooms[roomId];
     if (room?.fullImport?.completedAt && room?.pendingSummary?.length) runSummaryQueue(roomId);
   }
@@ -765,7 +1159,8 @@
   `);
 
   function ensureButton() {
-    if (!document.body || document.getElementById("zlm-button") || !roomIdFromUrl()) return;
+    if (hasChatFrame() || !roomIdFromUrl()) { document.getElementById("zlm-button")?.remove(); if(hasChatFrame()) document.getElementById("zlm-overlay")?.setAttribute("hidden",""); return; }
+    if (!document.body || document.getElementById("zlm-button")) return;
     const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "기억"; button.onclick = openPanel; document.body.append(button);
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
@@ -788,14 +1183,14 @@
     const overlay = document.createElement("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
     overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>🧠 Zeta 외장 장기기억</h1><div class="zlm-head-actions"><button class="zlm-head-btn" data-action="refresh">↻ 새로고침</button><button class="zlm-head-btn" data-action="toggle-settings">⚙ 환경설정</button><button class="zlm-close" data-action="close">×</button></div></header><main class="zlm-body">
       <div id="zlm-status" class="zlm-status"></div>
-      <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 최근 턴</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0/9</strong><span>채워진 기억 블록</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">최초 전체 대화 구축</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button></label></details></section>
+      <section class="zlm-panel"><h2>현재 대화방</h2><p id="zlm-room-info"></p><div class="zlm-meta" id="zlm-room-meta"></div><div class="zlm-health"><div class="zlm-health-card"><strong id="zlm-turn-count">0</strong><span>수집된 최근 턴</span></div><div class="zlm-health-card"><strong id="zlm-pending-count">0</strong><span>요약 대기 턴</span></div><div class="zlm-health-card"><strong id="zlm-memory-count">0/9</strong><span>채워진 기억 블록</span></div></div><div id="zlm-summary-state" class="zlm-summary-state"></div><div id="zlm-import-state" class="zlm-note"></div><div id="zlm-memory-blocks" class="zlm-memory-blocks"></div><details class="zlm-turns"><summary>수집된 최근 대화 확인</summary><div id="zlm-turn-list"></div></details><div class="zlm-actions"><button id="zlm-full-import" class="zlm-btn primary" data-action="collect-full">최초 전체 대화 구축</button><button class="zlm-btn" data-action="collect-past">최근 50턴 확인</button><button class="zlm-btn" data-action="summarize">대기열 지금 요약</button><button class="zlm-btn danger" data-action="delete-room">이 방 로컬 데이터 삭제</button></div><details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:700">장기기억 직접 편집</summary><label class="zlm-field zlm-wide" style="margin-top:8px"><span>Markdown 문서</span><textarea id="zlm-memory" placeholder="요약이 완료되면 이 방의 장기기억이 여기에 표시됩니다."></textarea><button class="zlm-btn primary" data-action="save-memory">장기기억 저장</button><button class="zlm-btn" data-action="manual-packet">ChatGPT용 요약 자료 TXT</button><button class="zlm-btn" data-action="manual-import">AI 요약 JSON 가져오기</button><input id="zlm-manual-file" type="file" accept=".json,.txt,application/json,text/plain" hidden><div class="zlm-note">TXT는 현재 로컬 기억·최근 대화·요약 대기 대화 기준입니다. 전체 과거 원문은 기존 대화 내보내기를 사용하세요. JSON은 미리보기 후 저장됩니다.</div></label></details></section>
       <div id="zlm-settings" class="zlm-settings" hidden><div class="zlm-settings-dialog"><header class="zlm-settings-head"><h2>⚙ 환경설정</h2><button class="zlm-close" data-action="toggle-settings">×</button></header><div class="zlm-settings-content"><section class="zlm-panel"><h2>동기화</h2><p>비공개 GitHub 저장소의 암호화 JSON 하나로 동기화합니다.</p><div class="zlm-note">토큰에는 해당 비공개 저장소의 Contents 읽기/쓰기 권한만 부여하세요. 토큰·암호화 비밀번호·OpenRouter 키는 동기화와 백업에서 제외되어 각 기기에만 남습니다.</div><div class="zlm-grid" style="margin-top:10px">
         <label class="zlm-field"><span>GitHub 소유자</span><input id="zlm-gh-owner" autocomplete="off"></label><label class="zlm-field"><span>저장소 이름</span><input id="zlm-gh-repo" autocomplete="off"></label><label class="zlm-field"><span>브랜치</span><input id="zlm-gh-branch" placeholder="main"></label><label class="zlm-field"><span>파일 경로</span><input id="zlm-gh-path" placeholder="zeta-memory.encrypted.json"></label><label class="zlm-field zlm-wide"><span>Fine-grained Token (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-gh-token" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-gh-token" aria-label="토큰 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field zlm-wide"><span>암호화 비밀번호 (기기 로컬 전용)</span><input id="zlm-password" type="password" autocomplete="new-password"></label><label class="zlm-check zlm-wide"><input id="zlm-auto-sync" type="checkbox"> 방 진입 Pull · 응답/기억 변경 Push</label>
       </div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-sync">동기화 설정 저장</button><button class="zlm-btn" data-action="sync">지금 Pull + 병합 + Push</button><button class="zlm-btn" data-action="pull">Pull만</button><button class="zlm-btn" data-action="push">Push만</button></div></section>
-      <section class="zlm-panel"><h2>OpenRouter와 문맥</h2><div class="zlm-grid"><label class="zlm-field zlm-wide"><span>OpenRouter API 키 (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-or-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-or-key" aria-label="API 키 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field"><span>최초 전체 구축 모델 (Claude)</span><input id="zlm-initial-model"></label><label class="zlm-field"><span>이후 10턴 요약 모델 (Gemini)</span><input id="zlm-ongoing-model"></label><label class="zlm-field"><span>장기기억 문맥 최대 글자 (최대 4000)</span><input id="zlm-context" type="number" min="500" max="4000"></label><label class="zlm-check zlm-wide"><input id="zlm-enabled" type="checkbox"> 메시지에 장기기억만 자동 삽입</label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai">연결 시험</button></div></section>
+      <section class="zlm-panel"><h2>요약 모델과 문맥</h2><div class="zlm-grid"><label class="zlm-field zlm-wide"><span>OpenRouter API 키 (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-or-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-or-key" aria-label="API 키 보기" title="보기/숨기기">👁</button></span></label><label class="zlm-field zlm-wide"><span>Gemini API 키 (기기 로컬 전용)</span><span class="zlm-secret-row"><input id="zlm-gemini-key" type="password" autocomplete="new-password"><button class="zlm-eye" type="button" data-reveal="zlm-gemini-key" aria-label="API 키 보기">👁</button></span></label><div class="zlm-note zlm-wide">Gemini 직접 연결은 Google AI Studio 키 사용. 무료 프로젝트 할당량 내에서만 무료이며 유료 프로젝트는 과금될 수 있습니다. 무료 서비스의 데이터 처리 정책을 확인하세요. 자동 유료 전환 없음.</div><label class="zlm-field"><span>최초 구축 연결</span><select id="zlm-initial-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini 직접 연결</option></select></label><label class="zlm-field"><span>증분 요약 연결</span><select id="zlm-ongoing-provider"><option value="openrouter">OpenRouter</option><option value="gemini">Gemini 직접 연결</option></select></label><label class="zlm-field"><span>Gemini 최초 구축 모델</span><input id="zlm-gemini-initial"></label><label class="zlm-field"><span>Gemini 증분 요약 모델</span><input id="zlm-gemini-ongoing"></label><label class="zlm-field"><span>최초 전체 구축 모델 (OpenRouter)</span><input id="zlm-initial-model"></label><label class="zlm-field"><span>이후 10턴 요약 모델 (OpenRouter)</span><input id="zlm-ongoing-model"></label><label class="zlm-field"><span>기존 입력 방식 최대 글자 (최대 4000)</span><input id="zlm-context" type="number" min="500" max="4000"></label><label class="zlm-check zlm-wide"><input id="zlm-enabled" type="checkbox"> 장기기억 자동 사용</label><label class="zlm-check zlm-wide"><input id="zlm-carrier-enabled" type="checkbox"> 이 방에서 AI 답변 저장 방식 사용 (베타)</label><label class="zlm-field"><span>답변 전체 용량 (모델 직접 선택)</span><select id="zlm-carrier-limit"><option value="10000">10,000자</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 실험</option><option value="40000">40,000자 · 루카/코지 권장</option><option value="50000">50,000자 · 루카/코지 실험</option></select></label><div class="zlm-note zlm-wide">실험 기능: 새 단일 나레이션 답변만 대상. 원문 백업 및 재조회 확인. 여러 화자/이미지 답변은 건너뜁니다. 여러 기기·탭에서 동시에 사용하지 마세요. 답변 길이에 따라 실제 기억량은 줄어듭니다. 해제 전 원문 복원 권장.</div><div id="zlm-carrier-status" class="zlm-note zlm-wide"></div><button class="zlm-btn" data-action="restore-carrier">저장 방식 해제 및 원문 복원</button><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai">연결 시험</button></div></section>
       <section class="zlm-panel"><h2>백업·복원·복구</h2><p>일반 JSON 백업에도 비밀값은 포함되지 않습니다. 복원 시 기존 데이터와 병합합니다.</p><div class="zlm-actions"><button class="zlm-btn primary" data-action="backup">JSON 백업</button><button class="zlm-btn" data-action="restore">JSON 복원</button><button class="zlm-btn" data-action="recover">최근 로컬 스냅샷 복구</button><input id="zlm-file" type="file" accept="application/json" hidden></div></section></div></div></div>
     </main></div>`;
-    overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); document.body.append(overlay);
+    overlay.addEventListener("click", handleClick); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory); document.body.append(overlay);
   }
 
   async function openPanel() { if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; await refreshPanel(); }
@@ -815,7 +1210,7 @@
     summaryNode.dataset.state = summaryState.state || "idle";
     summaryNode.textContent = summaryState.message ? `요약 상태: ${summaryState.message}${summaryState.updatedAt ? ` (${new Date(summaryState.updatedAt).toLocaleString()})` : ""}` : (pendingCount ? "요약 대기 중입니다. OpenRouter 키와 연결 상태를 확인하거나 ‘대기열 지금 요약’을 눌러주세요." : room?.longMemory.updatedAt ? `장기기억 갱신 완료 · ${new Date(room.longMemory.updatedAt).toLocaleString()}` : "아직 생성된 장기기억이 없습니다.");
     const importNode = document.getElementById("zlm-import-state"), fullImport = room?.fullImport || {};
-    importNode.textContent = fullImport.completedAt ? `Claude 전체 구축 완료 · ${fullImport.found}턴 정리 · 최신 50턴 원문 보관 · ${new Date(fullImport.completedAt).toLocaleString()}` : "최초 전체 구축은 모든 대화를 불러온 뒤 안전한 크기로 나눠 Claude가 순서대로 누적 정리합니다. 최초 구축이 끝난 뒤에만 50턴 밖으로 밀려난 대화를 Gemini가 10턴씩 증분 요약합니다.";
+    importNode.textContent = fullImport.completedAt ? `전체 구축 완료 · ${fullImport.found}턴 정리 · 최신 50턴 원문 보관 · ${new Date(fullImport.completedAt).toLocaleString()}` : "최초 전체 구축은 모든 대화를 불러온 뒤 안전한 크기로 나눠 선택한 AI 모델이 순서대로 누적 정리합니다. 최초 구축이 끝난 뒤에만 50턴 밖으로 밀려난 대화를 선택한 모델이 10턴씩 증분 요약합니다.";
     document.getElementById("zlm-full-import").textContent = fullImport.completedAt ? "전체 대화 다시 확인" : "최초 전체 대화 구축";
     const blockRoot = document.getElementById("zlm-memory-blocks"); blockRoot.replaceChildren();
     for (const [title, key] of blockEntries) {
@@ -832,7 +1227,16 @@
     if (!room?.turns.length) { const empty = document.createElement("div"); empty.className = "zlm-turn zlm-empty"; empty.textContent = "아직 수집된 대화가 없습니다."; turnRoot.append(empty); }
     document.getElementById("zlm-gh-owner").value = settings.githubOwner; document.getElementById("zlm-gh-repo").value = settings.githubRepo; document.getElementById("zlm-gh-branch").value = settings.githubBranch; document.getElementById("zlm-gh-path").value = settings.githubPath; document.getElementById("zlm-auto-sync").checked = settings.autoSync;
     document.getElementById("zlm-gh-token").value = secrets.githubToken; document.getElementById("zlm-password").value = secrets.encryptionPassword; document.getElementById("zlm-or-key").value = secrets.openRouterKey;
+    document.getElementById("zlm-gemini-key").value=secrets.geminiKey;
+    document.getElementById("zlm-initial-provider").value=settings.initialProvider;
+    document.getElementById("zlm-ongoing-provider").value=settings.ongoingProvider;
+    document.getElementById("zlm-gemini-initial").value=settings.geminiInitialModel;
+    document.getElementById("zlm-gemini-ongoing").value=settings.geminiOngoingModel;
     document.getElementById("zlm-initial-model").value = settings.initialModel; document.getElementById("zlm-ongoing-model").value = settings.ongoingModel; document.getElementById("zlm-context").value = settings.maxContextChars; document.getElementById("zlm-enabled").checked = settings.enabled;
+    const carrierSettings=carrierOptions(settings,roomId),journal=roomId?await get(carrierKey(roomId),null):null;
+    document.getElementById("zlm-carrier-enabled").checked=settings.carrierRooms?.[roomId]?.enabled===true;
+    document.getElementById("zlm-carrier-limit").value=String(carrierSettings.limit);
+    document.getElementById("zlm-carrier-status").textContent=journal?`답변 저장 백업: ${journal.phase==="verified"?"재조회 확인 완료":"확인 대기"} · ${journal.injected.length.toLocaleString()}자 · 원문 ${journal.original.length.toLocaleString()}자`:"답변 저장 백업 없음 · 처음에는 기존 입력 방식 사용";
   }
 
   async function saveSyncForm() {
@@ -842,8 +1246,12 @@
   }
   async function saveMainForm() {
     const settings = await getSettings(), secrets = await getSecrets();
-    await set(STORE.settings, { ...settings, enabled: document.getElementById("zlm-enabled").checked, initialModel: document.getElementById("zlm-initial-model").value.trim() || DEFAULT_SETTINGS.initialModel, ongoingModel: document.getElementById("zlm-ongoing-model").value.trim() || DEFAULT_SETTINGS.ongoingModel, maxContextChars: Math.max(500, Math.min(4000, Number(document.getElementById("zlm-context").value) || DEFAULT_CONTEXT)) });
-    await set(STORE.secrets, { ...secrets, openRouterKey: document.getElementById("zlm-or-key").value.trim() });
+    const id=roomIdFromUrl(),carrierRooms={...settings.carrierRooms};
+    const selected=document.getElementById("zlm-carrier-enabled").checked;
+    if(id&&selected&&!carrierRooms[id]?.enabled&&!confirm("실험 기능입니다. 이 방의 새 AI 답변에 기억을 저장하며, 서버에 수정 상태가 남습니다. 복원 확인 전 다른 기기에서 사용하거나 스크립트를 제거하지 마세요. 활성화할까요?"))throw Error("답변 저장 방식 활성화 취소");
+    if(id)carrierRooms[id]={enabled:selected,limit:Number(document.getElementById("zlm-carrier-limit").value)};
+    await set(STORE.settings, { ...settings, carrierRooms, initialProvider:document.getElementById("zlm-initial-provider").value==="gemini"?"gemini":"openrouter",ongoingProvider:document.getElementById("zlm-ongoing-provider").value==="gemini"?"gemini":"openrouter",geminiInitialModel:document.getElementById("zlm-gemini-initial").value.trim()||DEFAULT_SETTINGS.geminiInitialModel,geminiOngoingModel:document.getElementById("zlm-gemini-ongoing").value.trim()||DEFAULT_SETTINGS.geminiOngoingModel, enabled: document.getElementById("zlm-enabled").checked, initialModel: document.getElementById("zlm-initial-model").value.trim() || DEFAULT_SETTINGS.initialModel, ongoingModel: document.getElementById("zlm-ongoing-model").value.trim() || DEFAULT_SETTINGS.ongoingModel, maxContextChars: Math.max(500, Math.min(4000, Number(document.getElementById("zlm-context").value) || DEFAULT_CONTEXT)) });
+    await set(STORE.secrets, { ...secrets, geminiKey:document.getElementById("zlm-gemini-key").value.trim(), openRouterKey: document.getElementById("zlm-or-key").value.trim() });
   }
   async function saveMemoryDocument() {
     const roomId = roomIdFromUrl(); if (!roomId) throw new Error("현재 대화방을 확인할 수 없습니다.");
@@ -857,6 +1265,33 @@
     const state = await getState(), room = state.rooms[roomId];
     for (const t of room?.turns || []) state.tombstones.push({ id: t.turnId, timestamp: now(), type: "turn" });
     delete state.rooms[roomId]; await saveState(state, "방 삭제"); return true;
+  }
+  async function exportManualPacket(){
+    const id=roomIdFromUrl(),room=(await getState()).rooms[id];
+    if(!room)throw Error("현재 방에 저장된 기억이 없습니다.");
+    const turns=uniqueBy([...room.pendingSummary.flatMap(b=>b.turns),...room.turns],"turnId").sort((a,b)=>a.timestamp-b.timestamp);
+    const dialogue=turns.map((t,i)=>"["+String(i+1)+"] 사용자: "+clean(t.user)+"\nAI: "+clean(t.ai)).join("\n\n");
+    const prompt=initialBuildPrompt(normalizeBlocks(room.longMemory.blocks,room.longMemory.content),dialogue,0,1)+"\n\n출력은 9개 문자열 키를 가진 JSON 객체 하나입니다. 기존 기억을 누적 갱신하고, 보이는 자료 외의 사실은 추정하지 않습니다. JSON 파일로 저장하거나 코드 블록 없이 반환하세요.";
+    const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([prompt],{type:"text/plain;charset=utf-8"}));link.download="zeta-memory-manual-"+new Date().toISOString().slice(0,10)+".txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }
+  function parseManualMemory(raw){
+    const value=JSON.parse(stripFence(raw));
+    if(!value||Array.isArray(value)||typeof value!=="object"||MEMORY_FIELDS.some(k=>typeof value[k]!=="string"))throw Error("9개 기억 항목을 모두 포함한 JSON 객체가 필요합니다.");
+    if(!MEMORY_FIELDS.some(k=>value[k].trim()))throw Error("빈 기억은 가져올 수 없습니다.");
+    return normalizeBlocks(value);
+  }
+  async function importManualMemory(event){
+    const file=event.target.files?.[0];event.target.value="";
+    if(!file)return;
+    const id=roomIdFromUrl();
+    try{
+      if(!id||file.size>2*1024*1024)throw Error("현재 방 또는 파일 크기를 확인하세요.");
+      const blocks=parseManualMemory(await file.text());
+      if(id!==roomIdFromUrl())throw Error("대화방이 변경되었습니다.");
+      document.getElementById("zlm-memory").value=blocksToMarkdown(blocks);
+      status("AI 요약 JSON 미리보기 완료. 내용을 확인한 뒤 장기기억 저장을 누르세요. 기존 대기열은 유지됩니다.");
+      document.getElementById("zlm-memory").scrollIntoView({block:"center"});
+    }catch(e){status("가져오기 실패: "+e.message);showToast(e.message,true);}
   }
   async function backupData() {
     const backup = { format: "zeta-memory-backup-v2", exportedAt: new Date().toISOString(), state: sanitizeForSync(await getState()), settings: await getSettings() };
@@ -907,8 +1342,10 @@
       button.disabled = true;
       if (action === "refresh") { await importDomTurns(roomIdFromUrl()); await refreshPanel(); status("현재 기억 상태를 새로고침했습니다."); }
       else if (action === "toggle-settings") { const node = document.getElementById("zlm-settings"); node.hidden = !node.hidden; const trigger = document.querySelector(".zlm-head-actions [data-action='toggle-settings']"); if (trigger) trigger.textContent = node.hidden ? "⚙ 환경설정" : "⚙ 설정 닫기"; }
-      else if (action === "collect-full") { await saveMainForm(); const result = await collectFullHistory(roomIdFromUrl()); status(result.rebuilt === false ? "전체 재구축을 취소했습니다." : `Claude 최초 전체 구축 완료 · ${result.found}턴 · ${result.chunks}청크 · 최신 50턴 원문 보관`); }
+      else if (action === "collect-full") { await saveMainForm(); const result = await collectFullHistory(roomIdFromUrl()); status(result.rebuilt === false ? "전체 재구축을 취소했습니다." : `최초 전체 구축 완료 · ${result.found}턴 · ${result.chunks}청크 · 최신 50턴 원문 보관`); }
       else if (action === "collect-past") { const result = await collectPastTurns(roomIdFromUrl()); status(`과거 대화 수집 완료 · 화면에서 ${result.found}턴 확인 · 새로 ${result.added}턴 저장`); }
+      else if (action === "restore-carrier") { await requestCarrierRestore(roomIdFromUrl()); status("원문 복원 요청 · 저장 방식 해제"); }
+      else if (action === "copy-carrier-original") { const j=await get(carrierKey(roomIdFromUrl()),null); if(!j)throw Error("백업 원문 없음"); const box=document.createElement("textarea");box.value=j.original;box.readOnly=true;box.style.cssText="width:100%;min-height:180px";const target=document.getElementById("zlm-carrier-status");target.replaceChildren(document.createTextNode("원문 백업 (직접 복사 가능)"),box);box.select();return; }
       else if (action === "save-memory") { await saveMemoryDocument(); status("장기기억을 저장했습니다."); }
       else if (action === "summarize") {
         const id = roomIdFromUrl();
@@ -916,11 +1353,13 @@
         if (!room?.fullImport?.completedAt) throw new Error("최초 전체 구축이 끝난 뒤에만 Gemini 10턴 증분 요약을 사용할 수 있습니다.");
         status("요약 대기열을 처리하는 중…"); await runSummaryQueue(id, true); status("요약 대기열 처리가 끝났습니다.");
       }
-      else if (action === "delete-room") { if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
+      else if (action === "delete-room") { if(await get(carrierKey(roomIdFromUrl()),null))throw Error("먼저 답변 기억 원문을 복원하세요."); if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
       else if (action === "save-sync") { await saveSyncForm(); status("동기화 설정을 기기에 저장했습니다."); showToast("동기화 설정 저장 완료"); }
       else if (action === "sync" || action === "pull" || action === "push") { await saveSyncForm(); status("동기화 중…"); await syncNow(action === "sync" ? "both" : action); status("동기화가 끝났습니다."); }
-      else if (action === "save-main") { await saveMainForm(); status("OpenRouter와 문맥 설정을 저장했습니다."); }
-      else if (action === "test-ai") { await saveMainForm(); status("OpenRouter 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다."); if (!String(reply || "").trim()) throw new Error("OpenRouter 응답이 비어 있습니다."); status("OpenRouter 연결에 성공했습니다."); showToast("OpenRouter 연결 성공"); }
+      else if (action === "save-main") { await saveMainForm(); status("요약 모델과 문맥 설정을 저장했습니다."); }
+      else if (action === "test-ai") { await saveMainForm(); status("선택한 증분 요약 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다."); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
+      else if (action === "manual-packet") await exportManualPacket();
+      else if (action === "manual-import") { document.getElementById("zlm-manual-file").click(); return; }
       else if (action === "backup") await backupData();
       else if (action === "restore") document.getElementById("zlm-file").click();
       else if (action === "recover") { await recoverSnapshot(); status("스냅샷을 병합 복구했습니다."); }
@@ -929,11 +1368,18 @@
   }
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS };
+    globalThis.__ZLM_TEST_API__ = { emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions };
     return;
   }
 
-  GM_registerMenuCommand("Zeta 장기기억 열기", openPanel);
-  GM_registerMenuCommand("Zeta 기억 지금 동기화", () => syncNow("both"));
-  migrateLegacy().then(() => { installFetchHook(); startDom(); }).catch((error) => { console.error("[Zeta Memory] 초기화 실패", error); installFetchHook(); startDom(); });
+  installRoomBridge();
+  installFetchHook();
+  if (!inChatFrame) {
+    GM_registerMenuCommand("Zeta 장기기억 열기", () => { if (!hasChatFrame()) openPanel(); else showToast("채팅 영역의 기억 버튼을 이용해주세요."); });
+    GM_registerMenuCommand("Zeta 기억 지금 동기화", () => syncNow("both"));
+  }
+  migrateLegacy().catch(error => console.error("[Zeta Memory] 초기화 실패", error)).finally(() => {
+    frameReady = true;
+    startDom();
+  });
 })();
