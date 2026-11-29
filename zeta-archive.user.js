@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.9
+// @version      1.7.10
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1300,7 +1300,10 @@
     #zlm-overlay,#zlm-overlay *{box-sizing:border-box}
     #zlm-overlay :is(button,input,textarea,select,summary,pre,h1,h2,h3,p,span,small,label,div){font-family:inherit!important}
     #zlm-overlay :is(button,input,textarea,select){letter-spacing:normal}
-    #zlm-overlay :is(button,input,textarea,select,summary):focus-visible{outline:2px solid #a95e64;outline-offset:2px}
+    #zlm-overlay :is(:focus,:focus-visible,:active),#zlm-button:is(:focus,:focus-visible,:active){outline:none!important;outline-offset:0!important;box-shadow:none!important}
+    #zlm-overlay,#zlm-overlay *,#zlm-button{-webkit-tap-highlight-color:transparent}
+    #zlm-overlay :is(input,textarea,select):focus-visible{background-color:#fafafa}
+    #zlm-overlay :is(button,summary,[role="tab"]):focus-visible{filter:brightness(.96)}
     .zlm-shell{width:min(1520px,100%);height:calc(100dvh - 48px);min-height:420px;max-height:none;margin:auto;display:flex;flex-direction:column;background:var(--za-bg);border:1px solid var(--za-border);border-radius:14px;box-shadow:0 16px 64px #0003;overflow:hidden}
     .zlm-head{position:relative;z-index:2;display:flex;flex:none;justify-content:space-between;align-items:center;padding:16px 26px;background:#fff;border-bottom:1px solid var(--za-border);min-height:66px}
     .zlm-head h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.6px}
@@ -1513,10 +1516,89 @@
   }
 
   const apiPresets={
-    openrouter:[["openai/gpt-6.2-astra","GPT-6.2 Astra · 고성능"],["openai/gpt-6.2-sol","GPT-6.2 Sol · 균형"],["openai/gpt-5.4-mini","GPT-5.4 Mini · 증분 요약"],["openai/gpt-5.4-nano","GPT-5.4 Nano · 저비용"],["google/gemini-4-argon","Gemini 4 Argon · 고성능"],["anthropic/claude-opus-5.5","Claude Opus 5.5 · 고성능"],["anthropic/claude-opus-5","Claude Opus 5 · 고성능"],["google/gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["google/gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["google/gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"],["anthropic/claude-sonnet-5.5","Claude Sonnet 5.5 · 고품질"],["anthropic/claude-sonnet-4.6","Claude Sonnet 4.6"]],
-    gemini:[["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini-3.8-flash","Gemini 3.8 Flash"]],
-    vertex:[["gemini-4-argon","Gemini 4 Argon · 고성능"],["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite · 저비용"],["gemini-3.8-flash","Gemini 3.8 Flash · 균형"],["gemini-3.1-pro-preview","Gemini 3.1 Pro · 고품질"]]
-  };
+  "openrouter": [
+    [
+      "openai/gpt-6.2-astra",
+      "GPT-6.2 Astra · 고비용"
+    ],
+    [
+      "openai/gpt-6.2-sol",
+      "GPT-6.2 Sol · 중간 비용"
+    ],
+    [
+      "openai/gpt-5.4-mini",
+      "GPT-5.4 Mini · 저비용"
+    ],
+    [
+      "openai/gpt-5.4-nano",
+      "GPT-5.4 Nano · 저비용"
+    ],
+    [
+      "anthropic/claude-opus-5.5",
+      "Claude Opus 5.5 · 고비용"
+    ],
+    [
+      "anthropic/claude-opus-5",
+      "Claude Opus 5 · 고비용"
+    ],
+    [
+      "anthropic/claude-sonnet-5.5",
+      "Claude Sonnet 5.5 · 중·고비용"
+    ],
+    [
+      "anthropic/claude-sonnet-4.6",
+      "Claude Sonnet 4.6 · 중·고비용"
+    ],
+    [
+      "google/gemini-4-argon",
+      "Gemini 4 Argon · 고비용"
+    ],
+    [
+      "google/gemini-3.1-pro-preview",
+      "Gemini 3.1 Pro · 고비용"
+    ],
+    [
+      "google/gemini-3.8-flash",
+      "Gemini 3.8 Flash · 저비용"
+    ],
+    [
+      "google/gemini-3.5-flash-lite",
+      "Gemini 3.5 Flash-Lite · 저비용"
+    ]
+  ],
+  "gemini": [
+    [
+      "gemini-3.8-flash",
+      "Gemini 3.8 Flash"
+    ],
+    [
+      "gemini-3.5-flash-lite",
+      "Gemini 3.5 Flash-Lite"
+    ],
+    [
+      "gemini-3.1-flash-lite",
+      "Gemini 3.1 Flash-Lite"
+    ]
+  ],
+  "vertex": [
+    [
+      "gemini-4-argon",
+      "Gemini 4 Argon · 고비용"
+    ],
+    [
+      "gemini-3.1-pro-preview",
+      "Gemini 3.1 Pro · 고비용"
+    ],
+    [
+      "gemini-3.8-flash",
+      "Gemini 3.8 Flash · 저비용"
+    ],
+    [
+      "gemini-3.5-flash-lite",
+      "Gemini 3.5 Flash-Lite · 저비용"
+    ]
+  ]
+};
   let apiFormCache={models:{},keys:{},current:"none"};
   function cacheApiForm(root=document){
     const p=apiFormCache.current;if(!apiPresets[p])return;
@@ -1536,7 +1618,13 @@
     const fields=root.querySelector("#zlm-api-fields"),test=root.querySelector("#zlm-api-test");fields.hidden=provider==="none";test.hidden=fields.hidden;
     if(fields.hidden){root.querySelector("#zlm-api-key").value="";updateGptWarning(root);return;}
     const model=root.querySelector("#zlm-api-model"),custom=root.querySelector("#zlm-custom-model"),value=apiFormCache.models[provider]||DEFAULT_SETTINGS.apiModels[provider],presets=apiPresets[provider];
-    model.replaceChildren(...presets.map(([id,label])=>new Option(label,id)),new Option("직접 입력","__custom"));
+    const groups=new Map();
+    for(const [id,label] of presets){
+      const family=id.startsWith("openai/")?"GPT":id.startsWith("anthropic/")?"Claude":"Gemini";
+      if(!groups.has(family)){const g=document.createElement("optgroup");g.label=family;groups.set(family,g);}
+      groups.get(family).append(new Option(label,id));
+    }
+    model.replaceChildren(...groups.values(),new Option("직접 입력","__custom"));
     model.value=presets.some(([id])=>id===value)?value:"__custom";custom.value=model.value==="__custom"?value:"";root.querySelector("#zlm-custom-model-row").hidden=model.value!=="__custom";
     const key=root.querySelector("#zlm-api-key");key.type="password";key.value=apiFormCache.keys[provider]||"";
     root.querySelector("#zlm-api-key-label").textContent=provider==="vertex"?"Vertex Express API 키":"API 키";
