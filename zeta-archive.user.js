@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.12
+// @version      1.7.13
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -1484,7 +1484,7 @@
         </div>
         <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai" id="zlm-api-test">연결 시험</button></div>
       </section>
-      <section class="zlm-panel zlm-setting-group"><h2>기억 주입</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong><p>현재 대화방에 답변 저장 방식으로 기억 주입</p></div><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox" aria-label="자동 주입"></label></div><label class="zlm-field" style="margin-top:12px"><span>주입 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자</option><option value="20000">20,000자</option><option value="30000">30,000자</option><option value="40000">40,000자</option><option value="50000">50,000자</option></select></label><p class="zlm-setting-hint">답변 원문과 기억을 합한 최대 용량입니다. 답변 길이·바이트 제한에 따라 실제 주입량이 달라집니다.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업 및 주의사항</summary><p class="zlm-setting-hint">새 단일 나레이션 답변을 대상으로 저장 및 재조회 확인합니다. 여러 화자·이미지 답변은 건너뛰며, 원문 복원 전 다른 기기·탭에서 동시에 사용하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
+      <section class="zlm-panel zlm-setting-group"><h2>기억 주입</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong><p>현재 대화방에 답변 저장 방식으로 기억 주입</p></div><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox" aria-label="자동 주입"></label></div><label class="zlm-field" style="margin-top:12px"><span>주입 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자 · 낮은 용량</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 실험</option><option value="40000">40,000자 · 코지/루카 권장</option><option value="50000">50,000자 · 코지/루카 실험</option></select></label><p class="zlm-setting-hint">답변 원문과 기억을 합한 최대 용량입니다. 답변 길이·바이트 제한에 따라 실제 주입량이 달라집니다.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업 및 주의사항</summary><p class="zlm-setting-hint">새 단일 나레이션 답변을 대상으로 저장 및 재조회 확인합니다. 여러 화자·이미지 답변은 건너뛰며, 원문 복원 전 다른 기기·탭에서 동시에 사용하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
       <section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><p class="zlm-setting-hint">현재 기기에 저장된 기억을 백업하거나 복원합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept="application/json" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
 </div></div></div>
     </main></div>`;
