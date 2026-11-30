@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.18
+// @version      1.7.19
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -354,13 +354,34 @@
     await set(STORE.migrated, true);
   }
 
+  function apiTransportError(kind,response,host,elapsed){
+    const code=Number(response?.status)||0;
+    const detail=[response?.error,response?.statusText,response?.message].filter(x=>typeof x==="string").join(" ");
+    const networkCode=detail.match(/\b(?:net::)?ERR_[A-Z0-9_]+\b/i)?.[0]||"";
+    const permission=/permission|@connect|not allowed|access denied|허용|권한/i.test(detail);
+    const hint=kind==="timeout"?"요청 시간 초과":kind==="abort"?"요청 중단":permission?"외부 연결 권한 확인 필요":networkCode?"네트워크 오류 "+networkCode:"HTTP 응답을 받지 못했습니다. 연결·확장 프로그램 권한 확인";
+    return new Error(host+" · "+hint+" · "+(code?"HTTP "+code:"HTTP 응답 없음")+" · "+Math.round(elapsed/1000)+"초 경과");
+  }
   function request(options) {
-    return new Promise((resolve, reject) => GM_xmlhttpRequest({
-      method: options.method || "GET", url: options.url, headers: options.headers || {}, data: options.data,
-      timeout: options.timeout || 45000, responseType: options.responseType,
-      onload: resolve, ontimeout: () => reject(new Error("요청 시간이 초과되었습니다.")),
-      onerror: () => reject(new Error("네트워크에 연결하지 못했습니다."))
-    }));
+    const host=new URL(options.url).hostname,started=Date.now();
+    return new Promise((resolve,reject)=>{
+      const fail=(kind,response)=>reject(apiTransportError(kind,response,host,Date.now()-started));
+      try {
+        GM_xmlhttpRequest({
+          method: options.method || "GET",url:options.url,headers:options.headers||{},data:options.data,
+          timeout:options.timeout||45000,responseType:options.responseType,
+          onload:response=>Number(response?.status)>0?resolve(response):fail("network",response),
+          ontimeout:response=>fail("timeout",response),
+          onabort:response=>fail("abort",response),
+          onerror:response=>Number(response?.status)>=400?resolve(response):fail("network",response)
+        });
+      } catch(error) {fail("network",error);}
+    });
+  }
+  function openRouterError(status,responseText){
+    const labels={400:"요청 또는 모델 설정 확인",401:"API 키 확인",402:"잔액 또는 키 사용 한도 확인",403:"모델·계정 접근 권한 확인",404:"모델 ID 및 제공 여부 확인",408:"요청 시간 초과",413:"요약 입력 크기 초과",422:"요청 형식 확인",429:"요청 한도 초과",500:"서버 오류",502:"모델 제공자 연결 실패",503:"서비스 일시 불가",504:"게이트웨이 시간 초과",524:"서버 응답 시간 초과",529:"모델 제공자 과부하"};
+    let code="";try{const v=JSON.parse(responseText)?.error?.code;if(typeof v==="number"||typeof v==="string"&&/^[a-zA-Z0-9_-]{1,50}$/.test(v))code=String(v);}catch(_){}
+    return new Error("OpenRouter HTTP "+status+" · "+(labels[status]||"API 오류")+(code&&code!==String(status)?" · 코드 "+code:""));
   }
 
   const apiLabels={none:"연결 안 함",openrouter:"OpenRouter",gemini:"Gemini API",vertex:"Vertex AI"};
@@ -393,13 +414,15 @@
     if (jsonMode) body.response_format = { type: "json_object" };
     let response = await request({ method: "POST", url: "https://openrouter.ai/api/v1/chat/completions", headers: {
       Authorization: `Bearer ${secrets.openRouterKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://zeta-ai.io", "X-Title": "Zeta External Long Memory"
-    }, data: JSON.stringify(body), timeout: 180000 });
-    if (jsonMode && [400, 422].includes(response.status)) {
-      delete body.response_format;
-      response = await request({ method: "POST", url: "https://openrouter.ai/api/v1/chat/completions", headers: { Authorization: `Bearer ${secrets.openRouterKey}`, "Content-Type": "application/json" }, data: JSON.stringify(body), timeout: 180000 });
-    }
-    if (response.status < 200 || response.status >= 300) throw new Error(`OpenRouter 오류 ${response.status}: ${String(response.responseText || "").slice(0, 250)}`);
-    return JSON.parse(response.responseText).choices?.[0]?.message?.content || "";
+    }, data: JSON.stringify(body), timeout: 300000 });
+    if(response.status<200||response.status>=300)throw openRouterError(response.status,response.responseText);
+    let result;try{result=JSON.parse(response.responseText);}catch(_){throw Error("OpenRouter 응답 형식 오류 · JSON을 읽을 수 없습니다.");}
+    if(result?.error)throw openRouterError(Number(result.error.code)||502,response.responseText);
+    const choice=result?.choices?.[0];
+    if(!choice||choice.finish_reason&&choice.finish_reason!=="stop")throw Error("OpenRouter 응답 미완료 · "+String(choice?.finish_reason||"응답 없음").slice(0,40));
+    const content=choice.message?.content;
+    if(typeof content!=="string"||!content.trim())throw Error("OpenRouter 요약 내용이 비어 있습니다.");
+    return content;
   }
 
   function stripFence(text) { return String(text).replace(/^```(?:markdown|json)?\s*|\s*```$/g, "").trim(); }
@@ -667,17 +690,20 @@
     if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
     const chunks = buildInitialHistoryChunks(collected.filter(t=>!isOoc(t.user)));
     if (!chunks.length) throw new Error("전체 대화 청크를 만들지 못했습니다.");
-    let blocks = emptyBlocks();
+    let blocks = emptyBlocks(),activeChunk=0,promptChars=0;
     try {
       for (let i = 0; i < chunks.length; i++) {
+        activeChunk=i+1;
         if (roomId !== roomIdFromUrl()) throw new Error("대화방이 바뀌어 구축을 중단했습니다.");
         liveSummaryStatus(`${initialLabel} ${i + 1}/${chunks.length} 처리 중 · 전체 ${collected.length}턴`, "running");
-        const raw = stripFence(await askAI(initialBuildPrompt(blocks, chunks[i], i, chunks.length), true, settings.initialModel, { maxTokens: INITIAL_MAX_OUTPUT_TOKENS, stage:"initial" }));
-        blocks = applyReturnedBlocks(blocks, JSON.parse(raw));
+        const prompt=initialBuildPrompt(blocks,chunks[i],i,chunks.length);promptChars=prompt.length;
+        const raw=stripFence(await askAI(prompt,true,"",{maxTokens:INITIAL_MAX_OUTPUT_TOKENS,stage:"initial"}));
+        blocks=applyReturnedBlocks(blocks,parseManualMemory(raw));
       }
     } catch (error) {
-      liveSummaryStatus(`${initialLabel} 최초 구축 실패 · ${error.message}`, "error");
-      throw error;
+      const message=`${initialLabel} 최초 구축 실패 · ${settings.apiModels[settings.apiProvider]} · ${activeChunk}/${chunks.length} 구간 · 입력 ${promptChars.toLocaleString()}자 · ${error.message}`;
+      const latest=await getState();if(latest.rooms[roomId]){latest.rooms[roomId].summaryStatus={state:"error",message,updatedAt:now()};await saveState(latest,"구축 오류 기록");}
+      liveSummaryStatus(message,"error");throw Error(message);
     }
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
@@ -2239,7 +2265,7 @@
       }
       else if (action === "delete-room") { if(await get(carrierKey(roomIdFromUrl()),null))throw Error("먼저 답변 기억 원문을 복원하세요."); if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
       else if (action === "save-main") { await saveMainForm(); status("요약 모델과 문맥 설정을 저장했습니다."); }
-      else if (action === "test-ai") { await saveMainForm(); status("선택한 API 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다."); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
+      else if (action === "test-ai") { await saveMainForm(); status("선택한 API 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다.",false,"",{maxTokens:128}); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
       else if (action === "new-card") {resetCardEditor();if(archiveTab==="ooc"){document.getElementById("zlm-card-type").value="ooc";document.getElementById("zlm-card-mode").value="off";document.getElementById("zlm-card-editor-label").textContent="OOC 추가";updateOocEditorMode();}document.getElementById("zlm-card-editor").open=true;return;}
       else if(action==="edit-card"){const room=(await getState()).rooms[roomIdFromUrl()];const c=room&&visibleCards(room).find(x=>x.id===button.dataset.cardId);if(!c)throw Error("자료 없음");fillCardEditor(c);return;}
       else if(action==="save-card")await saveCard();
