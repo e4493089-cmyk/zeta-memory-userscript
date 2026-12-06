@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.22
+// @version      1.7.23
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -76,6 +76,7 @@
           if(data.ready&&roomId)readyFrames.set(frame,{roomId,at:Date.now()});
           event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);return;
         }
+        if(data.type==="ooc-warning"&&data.roomId===roomId){showToast("입력 5,000자 한도 때문에 이번 OOC는 생략되었습니다.",true);return;}
         if(data.type==="complete-to-parent"&&event.ports[0]){
           const port=event.ports[0];
           try{
@@ -126,6 +127,7 @@
   }
   const PREFIX = "[ZETA_MEMORY_CONTEXT_V2]";
   const SUFFIX = "[/ZETA_MEMORY_CONTEXT_V2]";
+  const USER_OOC_START="[ZETA_USER_OOC_V1]",USER_OOC_END="[/ZETA_USER_OOC_V1]",USER_WIRE_LIMIT=5000;
   const SCHEMA = 2;
   const MAX_TURNS = 50;
   const SUMMARY_BATCH_SIZE = 10;
@@ -173,8 +175,31 @@
   const set = (key, value) => Promise.resolve(GM_setValue(key, value));
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const roomIdFromUrl = () => inChatFrame ? frameRoomId : hostRoomId();
+  function stripUserOoc(text){
+    let value=String(text||""),at=value.indexOf(USER_OOC_START);
+    while(at>=0){
+      const end=value.indexOf(USER_OOC_END,at+USER_OOC_START.length);
+      if(end<0)break;
+      const begin=value.slice(Math.max(0,at-2),at)==="\n\n"?at-2:at;
+      value=value.slice(0,begin)+value.slice(end+USER_OOC_END.length);
+      at=value.indexOf(USER_OOC_START,begin);
+    }
+    return value;
+  }
+  function configuredOocSuffix(ooc){
+    const value=String(ooc||"").trim();
+    if(!value)return "";
+    if(value.includes(USER_OOC_START)||value.includes(USER_OOC_END))throw Error("OOC에 내부 구분자를 넣을 수 없습니다.");
+    return "\n\n"+USER_OOC_START+"\n"+(/^OOC\s*[:：]/i.test(value)?value:"OOC: "+value)+"\n"+USER_OOC_END;
+  }
+  function appendConfiguredOoc(text,ooc){
+    const original=String(text||""),suffix=configuredOocSuffix(ooc);
+    if(!suffix||!original.trim()||original.includes(USER_OOC_START))return {text:original,added:0,skipped:false};
+    if(original.length+suffix.length>USER_WIRE_LIMIT)return {text:original,added:0,skipped:true};
+    return {text:original+suffix,added:suffix.length,skipped:false};
+  }
   const clean = (text = "") => {
-    let value = String(text), start = value.indexOf(PREFIX);
+    let value = stripUserOoc(text), start = value.indexOf(PREFIX);
     while (start !== -1) {
       const end = value.indexOf(SUFFIX, start + PREFIX.length);
       if (end === -1) break;
@@ -903,7 +928,7 @@
   }
   const NARRATIVE_TYPES=new Set(["state","event","thread","quote"]);
   const memorySection=type=>NARRATIVE_TYPES.has(type)?"narrative":"lore";
-  function memoryWithCards(room,query,allowed,configuredOoc=""){
+  function memoryWithCards(room,query,allowed){
     const recent=(room.archiveLedger?.verifiedAt?archiveTurns(room.archiveLedger.rows):room.turns||[]).filter(t=>!isOoc(t.user)).slice(-4).map(t=>t.user+"\n"+t.ai).join("\n").slice(-10000);
     const q=String(query||"").normalize("NFKC").toLowerCase(),context=recent.normalize("NFKC").toLowerCase(),qt=cardTerms(q),ct=cardTerms(context);
     const valid=room.archiveLedger?.verifiedAt?archiveFreshRefs(room):null;
@@ -927,11 +952,9 @@
     const tier=x=>x.c.mode==="always"?0:x.c.mode==="manual"?1:x.c.id===latestState?2:x.c.id===latestEvent?3:4;
     const narrative=ranked.filter(x=>memorySection(x.c.type)==="narrative"&&(tier(x)<4||x.c.type==="event"||x.score>=1.6)).sort((a,b)=>tier(a)-tier(b)||newest(a,b)||b.score-a.score);
     const lore=ranked.filter(x=>memorySection(x.c.type)==="lore"&&(tier(x)<4||x.score>=1.6||[x.c.title,...String(x.c.keywords||"").split(/[,，\n]/)].some(v=>{const term=v.trim().normalize("NFKC").toLowerCase();return term.length>=2&&(q.includes(term)||context.includes(term));}))).sort((a,b)=>tier(a)-tier(b)||b.score-a.score||newest(a,b));
-    const ooc=String(configuredOoc||"").trim(),headers={narrative:"# 서사 요약",lore:"# 로어북",ooc:"# 설정한 OOC"};
+    const headers={narrative:"# 서사 요약",lore:"# 로어북"};
     const picked=[],skipped=[],chosen={narrative:[],lore:[]},seen=new Set(),accepted=new Set();
-    const fixed=ooc?headers.ooc+"\n"+ooc:"";
-    if(fixed.length>allowed)throw Error("설정한 OOC가 남은 주입 용량을 초과합니다. OOC를 줄이거나 용량을 늘리세요.");
-    const available=Math.max(0,allowed-fixed.length-(fixed?2:0));
+    const available=Math.max(0,allowed);
     const used={narrative:0,lore:0};
     function add(x,group,max){
       const c=x.c,value="### "+CARD_TYPES[c.type]+" · "+c.title+(c.date?" ("+c.date+")":"")+"\n"+c.body,signature=group+":"+hashText(c.body.trim());
@@ -944,7 +967,7 @@
       accepted.add(c.id);seen.add(signature);used[group]+=cost;chosen[group].push({c,value});
       picked.push({id:c.id,title:c.title,type:c.type,section:group,chars:value.length,reason:reason+(x.matched.length&&tier(x)===4?" · "+x.matched.join(", "):"")});
     }
-    // Reserve explicit OOC first. The two memory groups have soft shares and reuse spare capacity.
+    // Narrative and lore share the answer carrier; user OOC uses the user message.
     const narrativeShare=Math.floor(available*.7),loreShare=available-narrativeShare;
     for(const x of narrative)add(x,"narrative",narrativeShare);
     for(const x of lore)add(x,"lore",loreShare);
@@ -952,8 +975,7 @@
     for(const x of lore)add(x,"lore",available);
     for(const x of [...narrative,...lore])if(!accepted.has(x.c.id))skipped.push({id:x.c.id,title:x.c.title,reason:"용량 초과 또는 중복"});
     chosen.narrative.sort((a,b)=>a.c.type==="state"&&b.c.type!=="state"?-1:b.c.type==="state"&&a.c.type!=="state"?1:position(a.c)-position(b.c)||a.c.createdAt-b.c.createdAt);
-    const sections={narrative:chosen.narrative.length?headers.narrative+"\n"+chosen.narrative.map(x=>x.value).join("\n\n"):"",lore:chosen.lore.length?headers.lore+"\n"+chosen.lore.map(x=>x.value).join("\n\n"):"",ooc:fixed};
-    if(ooc)picked.push({id:"configured-ooc",title:"설정한 OOC",type:"configured-ooc",section:"ooc",chars:ooc.length,reason:"직접 설정"});
+    const sections={narrative:chosen.narrative.length?headers.narrative+"\n"+chosen.narrative.map(x=>x.value).join("\n\n"):"",lore:chosen.lore.length?headers.lore+"\n"+chosen.lore.map(x=>x.value).join("\n\n"):""};
     return {text:Object.values(sections).filter(Boolean).join("\n\n"),sections:Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v.length])),picked,skipped,legacyChars:0};
   }
   const libraryReportKey=id=>"zetaMemory.v2.lastInjection."+id;
@@ -1091,15 +1113,15 @@
     }
     return null;
   }
-  function memoryCarrierText(original,blocks,turns,query,limit,room=null,configuredOoc=""){
-    const lead="\n\n"+CARRIER_START+"[서사 요약과 로어북은 참고 사실 자료이며, 설정한 OOC는 사용자가 직접 지정한 진행 지침이다. 현재 대화와 명시적 설정 수정이 우선이며 이 기록 자체를 그대로 출력하지 않는다.]\n";
+  function memoryCarrierText(original,blocks,turns,query,limit,room=null){
+    const lead="\n\n"+CARRIER_START+"[서사 요약과 로어북은 참고 사실 자료이다. 현재 대화와 명시적 설정 수정이 우선이며 이 기록 자체를 그대로 출력하지 않는다.]\n";
     const suffix=CARRIER_END;
     const available=Math.min(limit-3-original.length-lead.length-suffix.length,50000);
-    if(available<80){if(configuredOoc)throw Error("답변 원문이 길어 설정한 OOC를 주입할 공간이 없습니다.");return null;}
+    if(available<80)return null;
     const escapeComment=t=>String(t).replace(/-->/g,"—>").replace(/<!--/g,"<—").replace(/(?:^|\n)@([^:\n]{0,100}):/g,(_,name)=>"\n화자 "+name+"：");
     let budget=available;
     for(let i=0;i<8&&budget>=80;i++){
-      const selection=room?memoryWithCards(room,query,budget,configuredOoc):{text:selectZetaMemory(blocks,turns,query,budget),picked:[],legacyChars:0};
+      const selection=room?memoryWithCards(room,query,budget):{text:selectZetaMemory(blocks,turns,query,budget),picked:[],legacyChars:0};
       const memory=escapeComment(selection.text);
       if(!memory.trim())return null;
       const body=original+lead+memory+suffix;
@@ -1166,7 +1188,7 @@
       const j=await get(carrierKey(roomId),null);
       if(!j)return false;
       if(j.roomId!==roomId)throw Error("기억 백업 방 불일치");
-      if(!options.enabled||j.phase!=="verified"||j.limit>options.limit||j.injected.slice(j.original.length).includes("### OOC 보관함 · ")||j.layout!==3||j.oocHash!==hashText(options.configuredOoc)){await restoreCarrier(transport,j);return false;}
+      if(!options.enabled||j.phase!=="verified"||j.limit>options.limit||j.injected.slice(j.original.length).includes("### OOC 보관함 · ")||j.layout!==4){await restoreCarrier(transport,j);return false;}
       const v=await readCarrier(transport,j);
       if(sameCarrierPart(v,j,j.original)){await Promise.resolve(GM_deleteValue(carrierKey(roomId)));return false;}
       if(!sameCarrierPart(v,j,j.injected))throw Error("기억 답변 변경 감지; 자동 저장 중단");
@@ -1180,13 +1202,12 @@
     const part=plainNarrator(reply);
     if(!part||!safeCarrierId(reply.id)||!safeCarrierId(reply.candidateId))return;
     const state=await getState(),room=state.rooms[roomId];
-    if(!room&&!options.configuredOoc)return;
-    const target=room||normalizeRoom({},roomId);
-    const packet=memoryCarrierText(part.text,normalizeBlocks(target.longMemory.blocks,target.longMemory.content),target.turns,query,options.limit,target,options.configuredOoc);
+    if(!room)return;
+    const packet=memoryCarrierText(part.text,normalizeBlocks(room.longMemory.blocks,room.longMemory.content),room.turns,query,options.limit,room);
     if(!packet)return;
     const text=packet.body;
     await withCarrierLock(roomId,async()=>{
-      const j={roomId,messageId:reply.id,candidateId:reply.candidateId,original:part.text,injected:text,speakerName:part.speakerName,position:part.position,limit:options.limit,layout:3,oocHash:hashText(options.configuredOoc),phase:"pending",createdAt:now()};
+      const j={roomId,messageId:reply.id,candidateId:reply.candidateId,original:part.text,injected:text,speakerName:part.speakerName,position:part.position,limit:options.limit,layout:4,phase:"pending",createdAt:now()};
       const v=await readCarrier(transport,j);
       if(!sameCarrierPart(v,j,j.original))throw Error("새 답변이 변경되었거나 확인 불가");
       const previous=await get(carrierKey(roomId),null);
@@ -1246,15 +1267,19 @@
       }
       const match=url.pathname.match(/^\/v1\/rooms\/([^/]+)\/messages\/stream\/?$/);
       if(!match||!/(^|\.)zeta-ai\.io$|^frame\.pingpong\.ai$/i.test(url.hostname)||String(init?.method||input?.method||"GET").toUpperCase()!=="POST")return original(input,init);
-      const roomId=match[1];let transport=null,query="";
+      const roomId=match[1];let transport=null,query="",nextInit=init;
       try{
         const body=typeof init?.body==="string"?init.body:init?.body==null&&typeof input?.clone==="function"?await input.clone().text():null;
         const payload=body?JSON.parse(body):null;
         if(payload?.type==="TEXT"&&typeof payload.text==="string"&&!payload.text.includes(PREFIX)){
-          query=payload.text;
-
+          query=clean(payload.text);
+          const options=carrierOptions(await getSettings(),roomId);
+          if(options.enabled&&options.configuredOoc&&roomIdFromUrl()===roomId&&(url.origin==="https://api.zeta-ai.io"||url.origin===FRAME_ORIGIN)){
+            const result=appendConfiguredOoc(payload.text,options.configuredOoc);
+            if(result.skipped)notifyOocSkipped(roomId,"입력 5,000자 한도 때문에 이번 OOC는 생략되었습니다.");
+            else if(result.added)nextInit={...init,body:JSON.stringify({...payload,text:result.text})};
+          }
           if(!inChatFrame&&url.origin==="https://api.zeta-ai.io"&&hostRoomId()===roomId){
-            const options=carrierOptions(await getSettings(),roomId);
             const previous=carrierTasks.get(roomId);
             if(previous)await previous;
             const journal=await get(carrierKey(roomId),null);
@@ -1267,7 +1292,7 @@
           }
         }
       }catch(e){console.warn("[ZETA Archive] 기억 처리 생략",e);}
-      const response=await original(input,init);
+      const response=await original(input,nextInit);
       if(response.ok){
         const task=observeComplete(response,roomId,query,transport).catch(e=>carrierWarning("기억 처리 중단: "+e.message));
         if(transport){carrierTasks.set(roomId,task);task.finally(()=>{if(carrierTasks.get(roomId)===task)carrierTasks.delete(roomId);});}
@@ -1370,6 +1395,54 @@
     scheduleArchiveRefresh(roomId,true);
   }
 
+  function notifyOocSkipped(roomId,message){
+    if(inChatFrame)window.parent.postMessage({bridge:BRIDGE,type:"ooc-warning",roomId},HOST_ORIGIN);
+    else showToast(message,true);
+  }
+  // Local display only. Preserve the actual user message and never edit the server copy.
+  function maskUserOoc(root){
+    if(!root)return;
+    const el=root.nodeType===Node.TEXT_NODE?root.parentElement:root;
+    if(!el||el.closest?.("#zlm-overlay,textarea,input,[contenteditable=true],script,style"))return;
+    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];
+    while(walker.nextNode()){
+      const n=walker.currentNode;
+      if(!n.parentElement?.closest("#zlm-overlay,textarea,input,[contenteditable=true],script,style")&&n.nodeValue?.includes(USER_OOC_START))nodes.push(n);
+    }
+    for(const n of nodes){
+      if(!n.nodeValue?.includes(USER_OOC_START))continue;
+      if(n.nodeValue.includes(USER_OOC_END)){n.nodeValue=stripUserOoc(n.nodeValue);continue;}
+      // Markdown renderers may split the suffix across several text nodes.
+      let container=n.parentElement;
+      for(let depth=0;container&&depth<5&&container!==document.body;depth++,container=container.parentElement){
+        const value=container.textContent||"",start=value.indexOf(USER_OOC_START),end=value.indexOf(USER_OOC_END,start+USER_OOC_START.length);
+        if(start<0||end<0||end-start>USER_WIRE_LIMIT)continue;
+        const list=[],w=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
+        while(w.nextNode())list.push(w.currentNode);
+        let offset=0;const finish=end+USER_OOC_END.length;
+        for(const node of list){
+          const raw=node.nodeValue||"",next=offset+raw.length;
+          if(next>start&&offset<finish)node.nodeValue=raw.slice(0,Math.max(0,start-offset))+raw.slice(Math.max(0,finish-offset));
+          offset=next;if(offset>=finish)break;
+        }
+        break;
+      }
+    }
+  }
+  function startOocMask(){
+    if(!document.documentElement)return setTimeout(startOocMask,25);
+    let pending=false;
+    const scan=()=>{pending=false;maskUserOoc(document.body);};
+    const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(scan);}};
+    new MutationObserver(records=>{
+      for(const record of records){
+        const target=record.target.nodeType===Node.TEXT_NODE?record.target.parentElement:record.target;
+        if(target?.closest?.("#zlm-overlay,textarea,input,[contenteditable=true]"))continue;
+        if(record.type==="characterData"||record.addedNodes.length){schedule();break;}
+      }
+    }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+    schedule();
+  }
   function stripVisibleContext(root = document.body) {
     if (SHOW_INJECTED_CONTEXT) return;
     if (!root) return;
@@ -1615,7 +1688,7 @@
         <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai" id="zlm-api-test">연결 시험</button></div>
       </section>
       <section class="zlm-panel zlm-setting-group"><h2>기억 주입</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong><p>현재 대화방에 답변 저장 방식으로 기억 주입</p></div><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox" aria-label="자동 주입"></label></div><label class="zlm-field" style="margin-top:12px"><span>주입 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자 · 낮은 용량</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 가능</option><option value="40000">40,000자 · 코지/루카 권장</option><option value="50000">50,000자 · 코지/루카 가능</option></select></label><p class="zlm-setting-hint">답변 원문과 기억을 합한 최대 용량입니다. 답변 길이·바이트 제한에 따라 실제 주입량이 달라집니다.</p>
-<p id="zlm-capacity-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 8px" hidden>※ 기억 누락이나 응답 오류가 발생할 수 있습니다.</p><div class="zlm-setting-row"><div><strong>서사 요약</strong><p>현재 상태·최근 사건·미해결 서사</p></div></div><div class="zlm-setting-row"><div><strong>로어북</strong><p>현재 대화와 관련된 인물·관계·장소·물품·세계관</p></div></div><label class="zlm-field" style="margin-top:12px"><span>설정한 OOC</span><textarea id="zlm-configured-ooc" placeholder="매번 적용할 OOC 지침을 직접 입력하세요." style="min-height:120px"></textarea></label><p class="zlm-setting-hint">직접 설정한 OOC만 상시 주입합니다. OOC 보관함은 제외됩니다. 세 항목은 총 주입 용량을 공유합니다.</p><div id="zlm-configured-ooc-count" class="zlm-meta"></div><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업 및 주의사항</summary><p class="zlm-setting-hint">새 단일 나레이션 답변을 대상으로 저장 및 재조회 확인합니다. 여러 화자·이미지 답변은 건너뛰며, 원문 복원 전 다른 기기·탭에서 동시에 사용하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
+<p id="zlm-capacity-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 8px" hidden>※ 기억 누락이나 응답 오류가 발생할 수 있습니다.</p><div class="zlm-setting-row"><div><strong>서사 요약</strong><p>현재 상태·최근 사건·미해결 서사</p></div></div><div class="zlm-setting-row"><div><strong>로어북</strong><p>현재 대화와 관련된 인물·관계·장소·물품·세계관</p></div></div><label class="zlm-field" style="margin-top:12px"><span>설정한 OOC</span><textarea id="zlm-configured-ooc" placeholder="매번 내 메시지 끝에 추가할 OOC 지침을 입력하세요." style="min-height:120px"></textarea></label><p class="zlm-setting-hint">OOC는 내 메시지 끝에 별도로 추가하며 화면에서 숨깁니다. 서버에는 저장될 수 있습니다. 입력 한도 5,000자 초과 시 이번 OOC만 생략합니다. 보관함은 제외되며 서사·로어북 용량은 그대로 유지됩니다.</p><div id="zlm-configured-ooc-count" class="zlm-meta"></div><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업 및 주의사항</summary><p class="zlm-setting-hint">새 단일 나레이션 답변을 대상으로 저장 및 재조회 확인합니다. 여러 화자·이미지 답변은 건너뛰며, 원문 복원 전 다른 기기·탭에서 동시에 사용하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
       <section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><p class="zlm-setting-hint">현재 기기에 저장된 기억을 백업하거나 복원합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept="application/json" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
 </div></div></div>
     </main></div>`;
@@ -1751,7 +1824,7 @@
     if(libraryEditing&&libraryEditing.roomId!==roomId)resetCardEditor();
     renderCardLibrary(room);
     const injection=roomId?await get(libraryReportKey(roomId),null):null;
-    document.getElementById("zlm-injection-report").textContent=injection?new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자\n"+(injection.sections?"서사 요약 "+injection.sections.narrative+"자 · 로어북 "+injection.sections.lore+"자 · 설정한 OOC "+injection.sections.ooc+"자\n":"")+injection.picked.map(c=>c.title+" · "+c.reason+" · "+c.chars+"자").join("\n")+"\n제외: "+(injection.skipped||[]).map(x=>x.title+" ("+x.reason+")").join(", ")+"\n\n"+injection.text:"아직 주입 내역 없음";
+    document.getElementById("zlm-injection-report").textContent=injection?new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자\n"+(injection.sections?"서사 요약 "+injection.sections.narrative+"자 · 로어북 "+injection.sections.lore+"자\n":"")+injection.picked.map(c=>c.title+" · "+c.reason+" · "+c.chars+"자").join("\n")+"\n제외: "+(injection.skipped||[]).map(x=>x.title+" ("+x.reason+")").join(", ")+"\n\n"+injection.text:"아직 주입 내역 없음";
     document.getElementById("zlm-room-info").textContent = roomId ? `${room?.roomName || "이름 미확인"} · ${roomId}` : "대화방에서 열어주세요.";
     document.getElementById("zlm-room-meta").textContent = room ? `마지막 변경 ${new Date(room.updatedAt || state.updatedAt).toLocaleString()}` : "아직 저장된 기억이 없습니다.";
     document.getElementById("zlm-memory").value = room?.longMemory.content || "";
@@ -1802,7 +1875,7 @@
     const id=roomIdFromUrl(),carrierRooms={...settings.carrierRooms};
     const selected=document.getElementById("zlm-carrier-enabled").checked;
     if(id&&selected&&!carrierOptions(settings,id).enabled&&!confirm("실험 기능입니다. 이 방의 새 AI 답변에 기억을 저장하며, 서버에 수정 상태가 남습니다. 복원 확인 전 다른 기기에서 사용하거나 스크립트를 제거하지 마세요. 활성화할까요?"))throw Error("답변 저장 방식 활성화 취소");
-    if(id){const limit=Number(document.getElementById("zlm-carrier-limit").value),configuredOoc=document.getElementById("zlm-configured-ooc").value.trim();if(configuredOoc.length+100>=limit)throw Error("설정한 OOC가 총 주입 용량에 비해 너무 깁니다.");carrierRooms[id]={...carrierRooms[id],enabled:selected,limit,configuredOoc};}
+    if(id){const limit=Number(document.getElementById("zlm-carrier-limit").value),configuredOoc=document.getElementById("zlm-configured-ooc").value.trim();if(configuredOocSuffix(configuredOoc).length>=USER_WIRE_LIMIT)throw Error("설정한 OOC가 사용자 메시지 입력 한도에 비해 너무 깁니다.");carrierRooms[id]={...carrierRooms[id],enabled:selected,limit,configuredOoc};}
     cacheApiForm();const apiProvider=document.getElementById("zlm-api-provider").value,apiModels={...settings.apiModels,...apiFormCache.models};
     if(apiProvider!=="none"&&!apiModels[apiProvider])throw Error("모델을 선택하거나 직접 입력하세요.");
     await set(STORE.settings,{...settings,carrierRooms,apiProvider,apiModels,enabled:selected?true:settings.enabled});
@@ -2404,7 +2477,7 @@
   }
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
@@ -2413,6 +2486,7 @@
   if (!inChatFrame) {
     GM_registerMenuCommand("ZETA Archive 열기", openPanel);
   }
+  startOocMask();
   if(inChatFrame){frameReady=true;return;}
   migrateLegacy().catch(error => console.error("[ZETA Archive] 초기화 실패", error)).finally(() => {
     frameReady = true;
