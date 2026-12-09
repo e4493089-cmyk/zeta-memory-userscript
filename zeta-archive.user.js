@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ZETA Archive
 // @namespace    https://zeta-ai.io/
-// @version      1.7.35
+// @version      1.7.36
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -18,6 +18,9 @@
 // @connect      openrouter.ai
 // @connect      generativelanguage.googleapis.com
 // @connect      aiplatform.googleapis.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
+// @connect      *.workers.dev
 // @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-archive.user.js
 // @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zeta-archive.user.js
 // ==/UserScript==
@@ -463,6 +466,11 @@
       if(!confirm("기존 GM 저장본을 유지한 채 암호화된 IndexedDB 복사본을 생성합니다. 모든 다른 제타 탭을 닫고 진행하세요. 전환 전에 파일 백업을 권장합니다."))return;
       const state=await get(STORE.state,null)||emptyState(),snapshots=await get(STORE.snapshots,[]);
       await vaultCryptoKey(true);
+      const existing=await vaultRead("state");
+      if(existing&&!equalData(existing,state)&&Number(existing.revision||0)>=Number(state.revision||0)){
+        if(!confirm("기존 IndexedDB 저장본이 현재 GM과 다르며 동일하거나 더 높은 버전입니다. 기존 IndexedDB를 덮어쓰지 않고 다시 사용할까요?"))return;
+        await set(VAULT_MODE,"idb");return;
+      }
       await vaultWrite("state",state);await vaultWrite("snapshots",snapshots);
       if(!equalData(state,await vaultRead("state"))||!equalData(snapshots,await vaultRead("snapshots"))||!equalData(state,await get(STORE.state,null)||state))throw Error("저장본 비교 실패 · GM 원본 유지");
       await set(VAULT_MODE,"idb");
@@ -520,6 +528,113 @@
     target.cards=normalizeCards([...target.cards,...added]);target.importedArchives=[...target.importedArchives,...archives.filter(x=>!seen.has(x.id))];target.updatedAt=stamp;
     return added.length;
   }
+
+  const CLOUD_SETTINGS="zetaMemory.v2.personalCloud",CLOUD_STATUS="zetaMemory.v2.cloudStatus";
+  let cloudQueue=Promise.resolve(),cloudItems=[];
+  function validCloudSlot(v){return typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);}
+  function validCloudVersion(v){return typeof v==="string"&&/^v-[0-9]{13}-[a-f0-9]{32}$/.test(v);}
+  function cloudEndpoint(provider,value){
+    const raw=String(value||"").trim();let u;try{u=new URL(raw);}catch(_){throw Error("클라우드 HTTPS 주소를 입력하세요.");}
+    if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash)throw Error("클라우드 주소 형식 오류");
+    if(provider==="drive"&&u.hostname==="script.google.com"&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname))return u.href;
+    if(provider==="r2"&&/^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(u.hostname)&&u.pathname==="/")return u.href;
+    throw Error("개인 Apps Script /exec 또는 workers.dev 루트 주소만 지원합니다.");
+  }
+  function normalizeCloudSettings(raw){
+    const v=raw||{},provider=["drive","r2"].includes(v.provider)?v.provider:"none";
+    return {provider,endpoint:typeof v.endpoint==="string"?v.endpoint:"",token:typeof v.token==="string"?v.token:"",password:typeof v.password==="string"?v.password:"",auto:provider!=="none"&&v.auto===true};
+  }
+  async function getCloudSettings(){return normalizeCloudSettings(await get(CLOUD_SETTINGS,{}));}
+  function validateCloudSettings(cfg){
+    if(cfg.provider==="none")throw Error("개인 클라우드를 먼저 설정하세요.");
+    const endpoint=cloudEndpoint(cfg.provider,cfg.endpoint);
+    if(cfg.token.length<32||cfg.token.length>512)throw Error("접근 토큰은 32~512자로 설정하세요.");
+    if(cfg.password.length<12||cfg.password.length>512)throw Error("백업 암호는 12~512자로 설정하세요.");
+    return {...cfg,endpoint};
+  }
+  async function cloudRequest(cfg,action,extra={}){
+    cfg=validateCloudSettings(cfg);
+    const body=JSON.stringify({action,token:cfg.token,...extra});
+    if(encoder.encode(body).length>8*1024*1024)throw Error("클라우드 요청 8MB 한도 초과 · 로컬 압축 백업을 사용하세요.");
+    const r=await request({method:"POST",url:cfg.endpoint,headers:{"Content-Type":"application/json"},data:body,timeout:60000,anonymous:true});
+    if(r.status<200||r.status>=300)throw Error("클라우드 요청 실패 (HTTP "+r.status+")");
+    let v;try{v=JSON.parse(r.responseText);}catch(_){throw Error("클라우드 응답 형식 오류 · 웹앱 공개 범위와 배포 주소 확인");}
+    if(!v||v.ok!==true)throw Error("클라우드 작업 실패 · 토큰, 배포 및 저장소 상태를 확인하세요.");
+    return v;
+  }
+  async function cloudSlot(id){
+    const hash=await crypto.subtle.digest("SHA-256",encoder.encode(String(id)));
+    return [...new Uint8Array(hash)].map(v=>v.toString(16).padStart(2,"0")).join("");
+  }
+  function newCloudVersion(){return "v-"+String(now()).padStart(13,"0")+"-"+[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+  async function encryptCloudBackup(data,password){
+    const out=await archiveBackupBlob(data,true),salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await deriveKey(password,salt);
+    const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encoder.encode("zeta-memory-cloud-v1")},key,await out.blob.arrayBuffer());
+    return {format:"zeta-memory-cloud-v1",salt:toB64(salt),iv:toB64(iv),data:toB64(new Uint8Array(bytes))};
+  }
+  async function decryptCloudBackup(envelope,password){
+    if(envelope?.format!=="zeta-memory-cloud-v1"||typeof envelope.data!=="string"||envelope.data.length>8*1024*1024)throw Error("지원하지 않는 클라우드 백업 형식");
+    const salt=fromB64(envelope.salt),iv=fromB64(envelope.iv);if(salt.length!==16||iv.length!==12)throw Error("암호화 백업 손상");
+    const key=await deriveKey(password,salt);let bytes;try{bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:encoder.encode("zeta-memory-cloud-v1")},key,fromB64(envelope.data));}catch(_){throw Error("백업 암호가 틀렸거나 파일이 손상되었습니다.");}
+    return JSON.parse(await archiveBackupText(new Blob([bytes])));
+  }
+  function cloudRoomPayload(state,id){
+    const room=state?.rooms?.[id];if(!room)throw Error("백업할 대화방 없음");
+    // Only memory and raw dialogue; API keys, credentials, current carrier journals and settings are not exported.
+    return {format:"zeta-memory-backup-v2",exportedAt:new Date().toISOString(),state:sanitizeForSync({...state,rooms:{[id]:room},processedQueueIds:[],tombstones:[]})};
+  }
+  async function uploadCloudRoom(id,state,cfg){
+    cfg=validateCloudSettings(cfg);
+    const current=await getCloudSettings();
+    if(current.provider!==cfg.provider||current.endpoint!==cfg.endpoint||current.token!==cfg.token||current.password!==cfg.password)throw Error("클라우드 설정 변경 · 백업 중단");
+    const slot=await cloudSlot(id),version=newCloudVersion(),envelope=await encryptCloudBackup(cloudRoomPayload(state,id),cfg.password);
+    const result=await cloudRequest(cfg,"put",{slot,version,envelope});
+    if(result.version!==version)throw Error("백업 버전 확인 실패");
+    await set(CLOUD_STATUS,{at:now(),ok:true,provider:cfg.provider,roomId:id,version});return version;
+  }
+  function scheduleCloudBackup(state,reason){
+    const allowed=["누적 서사 요약 저장","수동 서사 요약 저장","전체 구축 구간 저장","대화 파일 자동 분류 완료","기억 이전 버전 복원","중간 서사 생성"];
+    const id=hostRoomId(),room=state.rooms?.[id];if(!id||!room||!allowed.includes(reason)||room.initialBuild||room.importBuild)return;
+    cloudQueue=cloudQueue.catch(()=>{}).then(async()=>{
+      const cfg=await getCloudSettings();if(!cfg.auto||cfg.provider==="none")return;
+      // Use the current state at execution time and never back up another room silently.
+      if(hostRoomId()!==id)return;
+      const current=await getState(),target=current.rooms[id];if(!target||target.initialBuild||target.importBuild)return;
+      const last=await get(CLOUD_STATUS,{});if(last.ok&&last.roomId===id&&last.provider===cfg.provider&&now()-last.at<60000)return;
+      try{await uploadCloudRoom(id,current,cfg);}catch(_){await set(CLOUD_STATUS,{at:now(),ok:false,provider:cfg.provider,roomId:id});memoryDiag(id,"cloud-backup-error",{reason:"cloud-backup-failed"});}
+    }).catch(()=>{});
+  }
+  async function saveCloudForm(){
+    const old=await getCloudSettings(),provider=document.getElementById("zlm-cloud-provider").value;
+    if(provider==="none"){await set(CLOUD_SETTINGS,{...old,provider:"none",auto:false});return;}
+    const endpoint=cloudEndpoint(provider,document.getElementById("zlm-cloud-endpoint").value),same=old.provider===provider&&old.endpoint===endpoint;
+    const token=document.getElementById("zlm-cloud-token").value.trim()||(same?old.token:""),password=document.getElementById("zlm-cloud-password").value||(same?old.password:"");
+    const auto=document.getElementById("zlm-cloud-auto").checked,cfg=validateCloudSettings({provider,endpoint,token,password,auto});
+    if((!same||auto&&!old.auto)&&!confirm("선택한 개인 클라우드에 암호화된 RP 데이터가 전송됩니다. 본인 소유의 배포 주소인지 확인하세요. 자동 백업은 요약 완료 시 동작합니다. 저장할까요?"))return;
+    const check=await cloudRequest(cfg,"ping");if(check.protocol!==1||check.provider!==provider)throw Error("개인 백업 서버 종류 또는 버전 불일치");
+    await set(CLOUD_SETTINGS,cfg);document.getElementById("zlm-cloud-token").value="";document.getElementById("zlm-cloud-password").value="";
+  }
+  async function refreshCloudForm(){
+    const cfg=await getCloudSettings(),st=await get(CLOUD_STATUS,{});
+    document.getElementById("zlm-cloud-provider").value=cfg.provider;document.getElementById("zlm-cloud-endpoint").value=cfg.endpoint;document.getElementById("zlm-cloud-auto").checked=cfg.auto;
+    for(const [id,v] of [["token",cfg.token],["password",cfg.password]]){const el=document.getElementById("zlm-cloud-"+id);el.value="";el.placeholder=v?"저장됨 · 같은 주소에서 비우면 유지":"입력";}
+    document.getElementById("zlm-cloud-status").textContent=st.at?(st.ok?"마지막 백업 성공 · ":"마지막 백업 실패 · ")+new Date(st.at).toLocaleString():"백업 기록 없음";
+  }
+  async function listCloudBackups(){
+    const cfg=await getCloudSettings(),res=await cloudRequest(cfg,"list"),st=await getState(),slots=new Map();
+    for(const room of Object.values(st.rooms))slots.set(await cloudSlot(room.roomId),room.roomName||room.roomId);
+    cloudItems=(Array.isArray(res.items)?res.items:[]).filter(x=>validCloudSlot(x.slot)&&validCloudVersion(x.version)&&Number.isFinite(Number(x.at))).slice(0,1000);
+    const sel=document.getElementById("zlm-cloud-versions");sel.replaceChildren(new Option("복원할 백업 선택",""),...cloudItems.map((x,i)=>new Option((slots.get(x.slot)||"다른 기기의 방 "+x.slot.slice(0,8))+" · "+new Date(Number(x.at)).toLocaleString()+" · "+Math.round(Number(x.size||0)/1024)+"KB",String(i))));
+    status(cloudItems.length+"개 클라우드 백업 확인");
+  }
+  async function restoreCloudBackup(){
+    const cfg=await getCloudSettings(),value=document.getElementById("zlm-cloud-versions").value,entry=value!==""?cloudItems[Number(value)]:null;if(!entry)throw Error("복원할 백업을 선택하세요.");
+    const result=await cloudRequest(cfg,"get",{slot:entry.slot,version:entry.version}),data=await decryptCloudBackup(result.envelope,cfg.password),ids=Object.keys(data?.state?.rooms||{});
+    if(data.format!=="zeta-memory-backup-v2"||ids.length!==1||await cloudSlot(ids[0])!==entry.slot)throw Error("백업 방 정보 불일치");
+    const name=String(data.state.rooms[ids[0]].roomName||ids[0]).slice(0,100);
+    if(!confirm(name+" 방의 기억을 원래 대화방 ID로 병합 복원할까요? 현재 방으로 옮기려면 이후 방 이어가기를 사용하세요."))return;
+    const local=await getState(),merged=mergeStates(local,data.state);await saveState(merged,"클라우드 복원",Number(local.revision||0));status("암호화 클라우드 백업 복원 완료");
+  }
   async function getState() {
     const raw = await readArchiveState();
     if (!raw || typeof raw !== "object") return emptyState();
@@ -537,6 +652,7 @@
     state.updatedAt = now();
     await writeArchiveState(state,expectedRevision);
     try{await saveSnapshot(state);}catch(e){console.warn("[ZETA Archive] 스냅샷 저장 실패",e); }
+    scheduleCloudBackup(state,reason);
   }
 
   async function saveSnapshot(state) {
@@ -592,7 +708,7 @@
       try {
         GM_xmlhttpRequest({
           method: options.method || "GET",url:options.url,headers:options.headers||{},data:options.data,
-          timeout:options.timeout||45000,responseType:options.responseType,
+          timeout:options.timeout||45000,responseType:options.responseType,anonymous:options.anonymous===true,
           onload:response=>Number(response?.status)>0?resolve(response):fail("network",response),
           ontimeout:response=>fail("timeout",response),
           onabort:response=>fail("abort",response),
@@ -1702,7 +1818,7 @@
     const state=await getState(),room=state.rooms[id]||normalizeRoom({},id),cfg=await getSettings(),options=carrierOptions(cfg,id),journal=await get(carrierKey(id),null),entries=await get(memoryDiagKey(id),[]);
     const last=await get(libraryReportKey(id),null);
     const snapshot={enabled:options.enabled,limit:options.limit,configuredOocChars:options.configuredOoc?.length||0,multiCarrier:options.multiCarrier,displayMode:options.displayMode,statusEnabled:options.statusEnabled,statusChars:options.configuredStatus?.length||0,turnEnabled:options.turnEnabled,turnPosition:options.turnPosition,completedRpTurns:completedRpTurnCount(room.archiveLedger.rows),summaryInterval:archiveInterval(cfg.summaryInterval),provider:cfg.apiProvider,autoSummary:cfg.autoCards!==false,verifiedLedger:!!room.archiveLedger.verifiedAt,ledgerRows:room.archiveLedger.rows.length,completedTurns:archiveTurns(room.archiveLedger.rows).length,summaryChars:room.narrative.text.length,summaryRefs:room.narrative.refs.length,summaryStale:room.narrative.stale,classifiedCount:room.cards.filter(c=>!c.deleted&&noteKind(c)).length,loreCount:room.cards.filter(c=>!c.deleted&&c.type!=="ooc"&&!noteKind(c)).length,staleClassified:room.cards.filter(c=>!c.deleted&&noteKind(c)&&c.stale).length,staleLore:room.cards.filter(c=>!c.deleted&&c.type!=="ooc"&&!noteKind(c)&&c.stale).length,draftPresent:!!room.archiveDraft,draftStale:!!room.archiveDraft?.stale,initialBuild:!!room.initialBuild,importBuild:!!room.importBuild,importedArchives:room.importedArchives.length,carrierPresent:!!journal,carrierPending:!!journal&&journal.phase!=="verified",lastInjectionChars:last?.chars||0};
-    const data={format:"zeta-memory-diagnostic-v1",version:"1.7.35",exportedAt:new Date().toISOString(),snapshot,entries:Array.isArray(entries)?entries:[]};
+    const data={format:"zeta-memory-diagnostic-v1",version:"1.7.36",exportedAt:new Date().toISOString(),snapshot,entries:Array.isArray(entries)?entries:[]};
     downloadManualJsonPacket(JSON.stringify(data,null,2),"zeta-memory-diag-"+now()+".json");
   }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply=""){
@@ -2283,7 +2399,7 @@
       </section>
       <section class="zlm-panel zlm-setting-group"><h2>기억 주입</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong><p>현재 대화방에 답변 저장 방식으로 기억 주입</p></div><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox" aria-label="자동 주입"></label></div><label class="zlm-field" style="margin-top:12px"><span>주입 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자 · 낮은 용량</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 가능</option><option value="40000">40,000자 · 코지/루카 권장</option><option value="50000">50,000자 · 코지/루카 가능</option></select></label><p class="zlm-setting-hint">답변 원문과 기억을 합한 최대 용량입니다. 답변 길이·바이트 제한에 따라 실제 주입량이 달라집니다.</p>
 <p id="zlm-capacity-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 8px" hidden>※ 기억 누락이나 응답 오류가 발생할 수 있습니다.</p><div class="zlm-setting-row"><div><strong>서사 요약</strong><p>전체 대화 누적 압축 요약 · 상시 주입</p></div></div><div class="zlm-setting-row"><div><strong>분류형 기억 노트</strong><p>고정·현재 상태 상시, 기타 장면 관련 항목 자동 선정 · 독립 로어북과 구분</p></div></div><div class="zlm-setting-row"><div><strong>로어북</strong><p>등록 키워드가 이번 사용자 메시지에 등장할 때 호출</p></div></div><label class="zlm-field" style="margin-top:12px"><span>설정한 OOC</span><textarea id="zlm-configured-ooc" placeholder="매번 내 메시지 끝에 추가할 OOC 지침을 입력하세요." style="min-height:120px"></textarea></label><p class="zlm-setting-hint">OOC는 내 메시지 끝에 별도로 추가하며 화면에서 숨깁니다. 서버에는 저장될 수 있습니다. 입력 한도 5,000자 초과 시 이번 OOC만 생략합니다. 보관함은 제외되며 서사·로어북 용량은 그대로 유지됩니다.</p><div id="zlm-configured-ooc-count" class="zlm-meta"></div><label class="zlm-field" style="margin-top:14px"><span>답변 표시 방식</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">턴 번호 (본문 상단)</option><option value="status">사용자 지정 상태창 (본문 하단)</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields"><label class="zlm-field"><span>InfoBox 양식 및 지침</span><textarea id="zlm-status-template" placeholder="📅 날짜:&#10;⏰ 시간:&#10;📍 장소:&#10;[등장인물 이름]&#10;👔 착장:&#10;💭 속마음:" style="min-height:140px"></textarea></label><p class="zlm-setting-hint">제타의 기존 InfoBox를 대체하도록 하단 출력 지침을 추가합니다.</p></div><p class="zlm-setting-hint">두 기능은 동시에 사용하지 않습니다. OOC와 입력 한도 5,000자를 함께 사용하며 AI 출력 준수는 실제 테스트가 필요합니다.</p><label class="zlm-check"><input type="checkbox" id="zlm-multi-carrier">다인챗 텍스트 답변 주입 시험 (실험)</label><p class="zlm-setting-hint">순수 텍스트·명확한 화자만 지원합니다. 서버 저장 전 원문과 화자 배열을 백업하고 재조회에서 모두 확인합니다. 불일치·저장 오류 시 이 방의 다인챗 주입을 중단합니다. 실제 서버 형식은 아직 검증 전이므로 테스트방에서만 사용하세요.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업 및 주의사항</summary><p class="zlm-setting-hint">새 단일 나레이션 답변을 대상으로 저장 및 재조회 확인합니다. 다인챗 시험은 기본 꺼짐이며 이미지·복합 콘텐츠 답변은 건너뛰고, 원문 복원 전 다른 기기·탭에서 동시에 사용하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
-      <section class="zlm-panel zlm-setting-group"><h2>메모리 오류 진단</h2><p class="zlm-setting-hint">최근 240건의 주입·로어북·요약 API·원문 변경·리롤·삭제 진단을 저장합니다. 대화 본문, API 키, 실제 ID는 포함하지 않습니다. 저장 성공은 모델의 실제 기억 성공과 다릅니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="memory-diag-check">현재 상태 진단</button><button class="zlm-btn" data-action="memory-diag-export">진단 JSON 저장</button><button class="zlm-btn" data-action="memory-diag-clear">진단 기록 초기화</button></div></section><section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><div id="zlm-storage-info" class="zlm-note"></div><div class="zlm-actions"><button class="zlm-btn" data-action="storage-idb">암호화 IndexedDB 전환</button><button class="zlm-btn" data-action="storage-gm">GM 저장소 전환</button><button class="zlm-btn" data-action="storage-legacy">이전 GM 저장본 사용</button></div><p class="zlm-setting-hint">IndexedDB는 제타 사이트 저장소에 암호화해 저장하며 키는 유저스크립트 저장소에만 보관합니다. 브라우저 데이터 삭제에 대비해 파일 백업을 사용하세요. 기존 GM 원본은 자동 삭제하지 않습니다.</p><label class="zlm-field"><span>다른 대화방의 기억 가져오기</span><select id="zlm-carry-source"></select></label><button class="zlm-btn" data-action="carry-room">선택한 방의 기억 복사</button><p class="zlm-setting-hint">현재 방의 원문과 턴 수는 유지하며 OOC 보관함은 제외합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">전체 압축 백업</button><button class="zlm-btn" data-action="backup-room">현재 방 백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept=".json,.gz,application/json,application/gzip" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
+      <section class="zlm-panel zlm-setting-group"><h2>메모리 오류 진단</h2><p class="zlm-setting-hint">최근 240건의 주입·로어북·요약 API·원문 변경·리롤·삭제 진단을 저장합니다. 대화 본문, API 키, 실제 ID는 포함하지 않습니다. 저장 성공은 모델의 실제 기억 성공과 다릅니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="memory-diag-check">현재 상태 진단</button><button class="zlm-btn" data-action="memory-diag-export">진단 JSON 저장</button><button class="zlm-btn" data-action="memory-diag-clear">진단 기록 초기화</button></div></section><section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><details><summary>개인 클라우드 백업 (선택)</summary><p class="zlm-setting-hint">개인 Google Apps Script 또는 R2 Worker를 먼저 배포해야 합니다. 서버에는 암호화된 방별 백업만 저장하며 최근 3개 버전을 보존합니다. <a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/cloud" target="_blank" rel="noopener noreferrer">연결 설정 안내</a></p><label class="zlm-field"><span>서비스</span><select id="zlm-cloud-provider"><option value="none">사용 안 함</option><option value="drive">Google Drive (개인 Apps Script)</option><option value="r2">Cloudflare R2 (개인 Worker)</option></select></label><label class="zlm-field"><span>개인 배포 HTTPS 주소</span><input id="zlm-cloud-endpoint" type="url"></label><label class="zlm-field"><span>접근 토큰 (32자 이상)</span><input id="zlm-cloud-token" type="password" autocomplete="new-password"></label><label class="zlm-field"><span>별도 백업 암호 (12자 이상)</span><input id="zlm-cloud-password" type="password" autocomplete="new-password"></label><label class="zlm-check"><input id="zlm-cloud-auto" type="checkbox">요약 완료 시 방별 자동 백업</label><div class="zlm-actions"><button class="zlm-btn" data-action="cloud-save">설정 저장·연결 확인</button><button class="zlm-btn" data-action="cloud-upload">현재 방 백업</button><button class="zlm-btn" data-action="cloud-list">백업 목록</button></div><div id="zlm-cloud-status" class="zlm-note"></div><select id="zlm-cloud-versions"><option value="">백업 목록 먼저 확인</option></select><button class="zlm-btn" data-action="cloud-restore">선택 백업 복원</button></details><div id="zlm-storage-info" class="zlm-note"></div><div class="zlm-actions"><button class="zlm-btn" data-action="storage-idb">암호화 IndexedDB 전환</button><button class="zlm-btn" data-action="storage-gm">GM 저장소 전환</button><button class="zlm-btn" data-action="storage-legacy">이전 GM 저장본 사용</button></div><p class="zlm-setting-hint">IndexedDB는 제타 사이트 저장소에 암호화해 저장하며 키는 유저스크립트 저장소에만 보관합니다. 브라우저 데이터 삭제에 대비해 파일 백업을 사용하세요. 기존 GM 원본은 자동 삭제하지 않습니다.</p><label class="zlm-field"><span>다른 대화방의 기억 가져오기</span><select id="zlm-carry-source"></select></label><button class="zlm-btn" data-action="carry-room">선택한 방의 기억 복사</button><p class="zlm-setting-hint">현재 방의 원문과 턴 수는 유지하며 OOC 보관함은 제외합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">전체 압축 백업</button><button class="zlm-btn" data-action="backup-room">현재 방 백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept=".json,.gz,application/json,application/gzip" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
 </div></div></div>
     </main></div>`;
     organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick);overlay.querySelector("#zlm-chat-import-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f||parentActionBusy)return;parentActionBusy=true;try{await archiveSerial(()=>startImportedFile(f,id));}catch(err){memoryDiag(id,"import-error",{reason:diagReason(err)});status(err.message+" · 완료 구간은 보존됩니다.");showToast(err.message,true);}finally{parentActionBusy=false;await refreshPanel();}}); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory);overlay.querySelector("#zlm-result-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f)return;try{if(parentActionBusy)throw Error("다른 작업이 진행 중입니다.");if(f.size>8*1024*1024)throw Error("JSON 파일이 8MB를 넘습니다.");const raw=await f.text();if(id!==hostRoomId()||parentActionBusy)throw Error("방 또는 작업 상태 변경");JSON.parse(stripFence(raw.replace(/^\uFEFF/,"").trim()));overlay.querySelector("#zlm-text-summary").value=raw;status("JSON 파일 읽기 완료 · 검증 및 저장을 누르세요.");}catch(err){status(err.message);showToast(err.message,true);}}); for(const id of ["zlm-card-filter","zlm-card-search"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";else if(archiveTab==="classified"&&!libraryEditing)document.getElementById("zlm-card-mode").value=noteDefaultMode(e.target.value);updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);overlay.querySelector("#zlm-configured-ooc").addEventListener("input",()=>updateConfiguredOocCount(overlay));overlay.querySelector("#zlm-display-mode").addEventListener("change",()=>updateDisplayMode(overlay));overlay.querySelector("#zlm-carrier-limit").addEventListener("change",()=>{updateCapacityWarning(overlay);});document.body.append(overlay);
@@ -2418,6 +2534,7 @@
   async function refreshPanel() {
     const [state, settings, secrets] = await Promise.all([getState(), getSettings(), getSecrets()]);
     const roomId = roomIdFromUrl(), room = state.rooms[roomId];
+    await refreshCloudForm();
     const storageInfo=document.getElementById("zlm-storage-info");const backend=await storageBackend();storageInfo.textContent="현재 저장소: "+(backend==="idb"?"암호화 IndexedDB":"유저스크립트 GM")+" · 전체 "+(encoder.encode(JSON.stringify(state)).length/1048576).toFixed(2)+"MB · 현재 방 "+(room?encoder.encode(JSON.stringify(room)).length/1048576:0).toFixed(2)+"MB";
     const carry=document.getElementById("zlm-carry-source"),oldCarry=carry.value;carry.replaceChildren(new Option("원본 대화방 선택",""),...Object.values(state.rooms).filter(r=>r.roomId!==roomId).map(r=>new Option(r.roomName||r.roomId,r.roomId)));if([...carry.options].some(x=>x.value===oldCarry))carry.value=oldCarry;
     await refreshArchiveEngine(room,settings);
@@ -3274,6 +3391,10 @@
       else if(action==="memory-diag-check"){await checkMemoryDiagnosis(hostRoomId());return;}
       else if(action==="memory-diag-export")await exportMemoryDiagnosis(hostRoomId());
       else if(action==="memory-diag-clear"){const id=hostRoomId();if(id&&confirm("현재 방의 진단 로그만 지울까요? 기억과 원문은 유지됩니다.")){await diagWrites.get(id);await set(memoryDiagKey(id),[]);status("진단 기록 초기화");}}
+      else if(action==="cloud-save"){await saveCloudForm();status("클라우드 설정 확인");}
+      else if(action==="cloud-upload"){const id=hostRoomId(),cfg=await getCloudSettings();if(confirm("현재 방의 원문과 기억을 암호화해 개인 클라우드에 업로드할까요?")){await uploadCloudRoom(id,await getState(),cfg);status("클라우드 백업 저장 확인");}}
+      else if(action==="cloud-list"){await listCloudBackups();return;}
+      else if(action==="cloud-restore"){await archiveSerial(restoreCloudBackup);}
       else if(action==="storage-idb"||action==="storage-gm"){await archiveSerial(()=>switchArchiveStorage(action==="storage-idb"?"idb":"gm"));status("현재 저장소: "+await storageBackend());}
       else if(action==="storage-legacy"){await resetToLegacyStorage();status("저장소 선택 확인");}
       else if(action==="carry-room"){const id=hostRoomId(),sourceId=document.getElementById("zlm-carry-source").value;if(!sourceId||sourceId===id)throw Error("원본 방을 선택하세요.");if(confirm("선택한 방의 기억과 연결된 원문을 현재 방에 복사할까요? OOC 제외, 현재 방 턴 수는 그대로입니다.")){await archiveSerial(async()=>{const st=await getState(),target=st.rooms[id]||=normalizeRoom({},id);if(id!==hostRoomId())throw Error("대화방 변경");const n=carryRoomMemories(st.rooms[sourceId],target,now());await saveState(st,"방 이어가기");status(n+"개 기억 복사 완료");});}}
@@ -3285,7 +3406,7 @@
   }
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
@@ -3293,6 +3414,7 @@
   installFetchHook();
   if (!inChatFrame) {
     GM_registerMenuCommand("ZETA Archive 열기", openPanel);
+    GM_registerMenuCommand("ZETA Archive 이전 GM 저장본 복구",()=>{resetToLegacyStorage().then(()=>location.reload()).catch(e=>alert(e.message));});
   }
   startOocMask();
   if(inChatFrame){frameReady=true;return;}
