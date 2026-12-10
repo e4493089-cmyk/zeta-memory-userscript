@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.13
+// @version      1.8.14
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.13";
+  const ZEROBOOK_VERSION="1.8.14";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -851,11 +851,12 @@
   function request(options) {
     const host=new URL(options.url).hostname,started=Date.now();
     return new Promise((resolve,reject)=>{
-      const api=host==="openrouter.ai"?"openrouter":host==="generativelanguage.googleapis.com"?"gemini":host==="aiplatform.googleapis.com"?"vertex":"cloud";let done=false;
-      const finish=(ok,response,kind="network")=>{if(done)return;done=true;const status=Number(response?.status)||0,success=ok&&status>=200&&status<300;runtimeDiag("api-request",{api,ok:success,status,elapsedMs:diagnosticPerf("api",started,success),requestChars:typeof options.data==="string"?options.data.length:0,responseChars:typeof response?.responseText==="string"?response.responseText.length:0,...(!success?{reason:status>=400&&status<=599?"http-"+status:kind==="timeout"?"timeout":"network"}:{})});ok?resolve(response):reject(apiTransportError(kind,response,host,Date.now()-started));};
+      const api=host==="openrouter.ai"?"openrouter":host==="generativelanguage.googleapis.com"?"gemini":host==="aiplatform.googleapis.com"?"vertex":"cloud";let done=false,handle,timer;
+      const finish=(ok,response,kind="network")=>{if(done)return;done=true;clearTimeout(timer);const status=Number(response?.status)||0,success=ok&&status>=200&&status<300;runtimeDiag("api-request",{api,ok:success,status,elapsedMs:diagnosticPerf("api",started,success),requestChars:typeof options.data==="string"?options.data.length:0,responseChars:typeof response?.responseText==="string"?response.responseText.length:0,...(!success?{reason:status>=400&&status<=599?"http-"+status:kind==="timeout"?"timeout":"network"}:{})});ok?resolve(response):reject(apiTransportError(kind,response,host,Date.now()-started));};
       const fail=(kind,response)=>finish(false,response,kind);
+      timer=setTimeout(()=>{fail("timeout");try{handle?.abort?.();}catch(_){}},options.timeout||45000);
       try {
-        GM_xmlhttpRequest({
+        handle=GM_xmlhttpRequest({
           method: options.method || "GET",url:options.url,headers:options.headers||{},data:options.data,
           timeout:options.timeout||45000,responseType:options.responseType,anonymous:options.anonymous===true,
           onload:response=>Number(response?.status)>0?finish(true,response):fail("network",response),
@@ -1000,7 +1001,14 @@
   function runSummaryQueue(roomId,force=false){
     if(inChatFrame||roomId!==hostRoomId())return Promise.resolve();
     if(!force){scheduleArchiveRefresh(roomId);return Promise.resolve();}
-    return archiveSerial(async()=>{const {room}=await reconcileArchive(roomId,true);await maybeGenerateArchiveDraft(roomId,room,true);});
+    if(summaryTask?.state==="running"&&summaryTask.roomId===roomId)return Promise.resolve({kind:"busy",message:"이미 요약 중이에요. 아래 진행 상황을 확인하세요."});
+    const task=beginSummaryTask(roomId,"서사 요약");summaryStep(task,1,"이전 작업 종료 대기");
+    return archiveSerial(async()=>{try{
+      summaryStep(task,1,"대화 원문 수집 중");
+      const {room}=await reconcileArchive(roomId,true,(page,count)=>summaryStep(task,1,"대화 원문 수집 · "+page+"페이지 · "+count+"개 메시지"));
+      return await maybeGenerateArchiveDraft(roomId,room,true,task);
+    }catch(e){endSummaryTask(task,"error","요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"));throw e;}});
+
   }
 
   async function addTurn(roomId, user, aiText, event = {}) {
@@ -2878,7 +2886,40 @@
     document.getElementById("zlm-toast")?.remove();
     const node = document.createElement("div"); node.id = "zlm-toast"; node.className = error ? "error" : ""; node.textContent = message; document.body.append(node); setTimeout(() => node.remove(), 4500);
   }
-  function status(message = "") { const node = document.getElementById("zlm-status"); if (node) node.textContent = message; }
+  function status(message = "") { const node = document.getElementById("zlm-status"); if (node) node.textContent = message; if(summaryTask&&summaryTask.state!=="running"&&message!==summaryTask.detail){summaryTask=null;paintSummaryTask();} }
+  let summaryTask=null,summaryTaskTimer=null;
+  function paintSummaryTask(){
+    const root=document.getElementById("zlm-summary-progress");if(!root)return;
+    const task=summaryTask;if(!task||task.roomId!==hostRoomId()){root.hidden=true;return;}
+    root.hidden=false;root.dataset.state=task.state;
+    const label=task.state==="running"?task.label+" · "+task.step+"/7단계 · "+task.detail:task.detail;
+    const line=root.querySelector(".zlm-summary-progress-label");if(line.textContent!==label)line.textContent=label;
+    const seconds=Math.max(0,Math.floor(((task.ended||Date.now())-task.started)/1000));
+    root.querySelector(".zlm-summary-progress-time").textContent=(seconds>=60?Math.floor(seconds/60)+"분 ":"")+(seconds%60)+"초";
+  }
+  function beginSummaryTask(id,label){
+    clearInterval(summaryTaskTimer);const task={roomId:id,label,state:"running",step:1,detail:"준비 중",started:Date.now(),ended:0};summaryTask=task;paintSummaryTask();
+    summaryTaskTimer=setInterval(paintSummaryTask,1000);return task;
+  }
+  function summaryStep(task,step,detail){if(!task||summaryTask!==task||task.state!=="running")return;task.step=step;task.detail=detail;paintSummaryTask();}
+  function endSummaryTask(task,state,detail){
+    if(!task||summaryTask!==task)return;task.state=state;task.detail=detail;task.ended=Date.now();clearInterval(summaryTaskTimer);summaryTaskTimer=null;paintSummaryTask();
+    if(task.roomId===hostRoomId())status(detail);
+  }
+  function summaryEligibility(room,cfg,keys,force=false){
+    if(room.initialBuild)return {kind:"blocked",message:"기억 만들기 진행 중 · 홈에서 완료하거나 취소하세요."};
+    if(room.archiveDraft){const d=room.archiveDraft;return {kind:d.stale?"stale-draft":d.format==="narrative-manual"||d.format==="manual-json"||d.format==="text"?"manual-draft":"review",message:d.stale?"원문이 바뀐 초안이 있어요. 기존 초안을 먼저 처리하세요.":d.format==="narrative-api"?"검토 대기 초안이 있어요. 검증 및 저장 또는 초안 폐기를 선택하세요.":"수동 요약 결과 대기 중 · 홈에서 ③ JSON 가져오기를 이용하세요."};}
+    if(!room.fullImport.completedAt)return {kind:"blocked",message:"홈에서 전체 기억 만들기 또는 ① TXT 자료 받기를 먼저 진행하세요."};
+    if(!selectedApiKey(cfg,keys))return {kind:"blocked",message:"API 연결이 필요해요. 설정에서 연결하거나 홈의 ① TXT 자료 받기를 이용하세요."};
+    if(!cfg.autoCards&&!force)return {kind:"idle",message:"자동 요약이 꺼져 있어요."};
+    const n=normalizeNarrative(room.narrative);
+    if(!n.text||n.stale)return {kind:"blocked",message:"서사 요약이 없거나 원문이 변경됐어요. 홈에서 전체 기억 다시 만들기를 이용하세요."};
+    const all=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));if(n.refs.some((ref,i)=>ref!==all[i]?.ref))return {kind:"blocked",message:"기존 요약의 원문이 달라졌어요. 전체 기억 다시 만들기가 필요해요."};
+    const interval=archiveInterval(cfg.summaryInterval),turns=eligibleArchiveTurns(room,force,interval);
+    if(!turns.length)return {kind:"idle",message:"새로 요약할 대화가 없어요."};
+    if(!force&&turns.length<interval)return {kind:"idle",message:"자동 요약 대기 · "+turns.length+"/"+interval+"턴"};
+    return {kind:"ready",n,turns};
+  }
   function liveSummaryStatus(message, state = "running") {
     status(message);
     const node = document.getElementById("zlm-summary-state");
@@ -3501,6 +3542,18 @@
     #zlm-overlay .zlm-status-section>:is(.zlm-field,.zlm-setting-hint,.zlm-actions){margin:0!important}
     #zlm-overlay .zlm-status-section>.zlm-setting-hint{margin-top:-4px!important}
     #zlm-overlay .zlm-status-section>.zlm-actions{align-self:flex-start}
+    #zlm-overlay .zlm-status-footer{flex:0 0 auto;min-width:0}
+    #zlm-overlay #zlm-summary-progress{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--za-border);background:#fff;color:#4A6274;font-size:12px;line-height:1.5}
+    #zlm-overlay .zlm-summary-progress-label{flex:1;min-width:0;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-summary-progress-time{font-size:11px;color:#637887;white-space:nowrap;font-variant-numeric:tabular-nums}
+    #zlm-overlay .zlm-summary-progress-dot{width:12px;height:12px;flex:none;border:2px solid #B6C3CB;border-radius:50%}
+    #zlm-overlay #zlm-summary-progress[data-state=running] .zlm-summary-progress-dot{border-right-color:#4A6274;animation:zlm-summary-spin .85s linear infinite}
+    #zlm-overlay #zlm-summary-progress[data-state=success] .zlm-summary-progress-dot{background:#4A6274;border-color:#4A6274}
+    #zlm-overlay #zlm-summary-progress[data-state=error]{color:#A0525A}
+    #zlm-overlay #zlm-summary-progress[data-state=error] .zlm-summary-progress-dot{border-color:#A0525A}
+    #zlm-overlay #zlm-summary-progress:not([hidden]) + #zlm-status{display:none!important}
+    @keyframes zlm-summary-spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#zlm-overlay .zlm-summary-progress-dot{animation:none!important}}
     #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{margin:0!important}
     #zlm-overlay .zlm-episode-group{margin:12px 0 0;padding:12px 0 0}
     #zlm-overlay .zlm-person-row{gap:12px;padding:12px 0}
@@ -3811,7 +3864,8 @@
       if(panel===overview){const meta=panel.querySelector("#zlm-room-meta");if(meta)intro.append(meta);}
     }
     const credit=document.createElement("div");credit.className="zlm-icon-credit";credit.innerHTML='Uicons by <a href="https://www.flaticon.com/uicons" target="_blank" rel="noopener noreferrer">Flaticon</a>';settingsPage.append(credit);
-    workspace.append(nav,content);const notice=overlay.querySelector("#zlm-status");notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");body.append(workspace,notice);
+    workspace.append(nav,content);const notice=overlay.querySelector("#zlm-status");notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");
+    const progress=document.createElement("div");progress.id="zlm-summary-progress";progress.hidden=true;progress.innerHTML='<span class="zlm-summary-progress-dot" aria-hidden="true"></span><span class="zlm-summary-progress-label" role="status" aria-live="polite"></span><span class="zlm-summary-progress-time" aria-label="경과 시간"></span>';const footer=document.createElement("div");footer.className="zlm-status-footer";footer.append(progress,notice);body.append(workspace,footer);paintSummaryTask();
     overlay.querySelector('.zlm-head-actions [data-action="toggle-settings"]').remove();
     archiveTab="overview";archiveLibraryRoom=null;selectArchiveTab("overview",overlay);
   }
@@ -4078,7 +4132,7 @@
     document.getElementById("zlm-carrier-limit").value=String(carrierSettings.limit);updateCapacityWarning();
     refreshUserNoteForm(roomId,room,carrierSettings);refreshStatusForm(roomId,carrierSettings);document.getElementById("zlm-multi-carrier").checked=carrierSettings.multiCarrier;
     updateCapacityWarning();
-    document.getElementById("zlm-carrier-status").textContent=journal?`${journal.phase==="verified"?"주입 확인":"확인 대기"} · ${journal.injected.length.toLocaleString()}자 (원문 포함)`:"주입 기록 없음";
+    paintSummaryTask();document.getElementById("zlm-carrier-status").textContent=journal?`${journal.phase==="verified"?"주입 확인":"확인 대기"} · ${journal.injected.length.toLocaleString()}자 (원문 포함)`:"주입 기록 없음";
   }
 
   async function saveMainForm() {
@@ -4125,12 +4179,12 @@
     const query = new URLSearchParams({limit:'50'});
     if (cursor) query.set('cursor',cursor);
     const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(),20000),diagStarted=Date.now();
+    let timeout;const deadline=new Promise((_,reject)=>{timeout=setTimeout(()=>{reject(Error("제타 대화 조회 시간 초과 (20초)"));controller.abort();},20000);}),diagStarted=Date.now();
     try {
       const request = findSceneRequest(roomId);
-      const response = await request({path:'/v1/rooms/'+roomId+'/'+resource+'?'+query,method:'GET',headers:{Accept:'application/json'}},{signal:controller.signal,redirect:'error'});
+      const response = await Promise.race([request({path:'/v1/rooms/'+roomId+'/'+resource+'?'+query,method:'GET',headers:{Accept:'application/json'}},{signal:controller.signal,redirect:'error'}),deadline]);
       if (!response.ok) throw new Error('제타 '+resource+' API 응답 오류 ('+response.status+').');
-      const data=parseRoomResponse(await response.text(),resource==="messages"?"messages":"items");memoryDiag(roomId,"room-api",{resource,status:response.status,ok:true,rows:data[resource==="messages"?"messages":"items"]?.length||0,elapsedMs:Date.now()-diagStarted});return data;
+      const data=parseRoomResponse(await Promise.race([response.text(),deadline]),resource==="messages"?"messages":"items");memoryDiag(roomId,"room-api",{resource,status:response.status,ok:true,rows:data[resource==="messages"?"messages":"items"]?.length||0,elapsedMs:Date.now()-diagStarted});return data;
     } catch(e){memoryDiag(roomId,"room-api-error",{resource,reason:diagReason(e),elapsedMs:Date.now()-diagStarted});throw e;}finally { clearTimeout(timeout); }
   }
 
@@ -4261,7 +4315,7 @@
 
 
   let exportRoom=null;
-  async function readExportPages(id,resource){
+  async function readExportPages(id,resource,onProgress){
     if(inChatFrame||!id||id!==hostRoomId())throw Error("현재 대화방을 확인하세요.");
     const found=new Map(),seen=new Set();let cursor="";
     for(let page=0;page<10000;page++){
@@ -4271,7 +4325,7 @@
       const items=resource==="messages"?data.messages:data.items;
       if(!Array.isArray(items))throw Error("제타 API 응답 형식이 변경되었습니다.");
       for(const m of items){const key=resource==="messages"?apiMessageId(m.id):m.bookmark?.id;if(key)found.set(key,m);}
-      status((resource==="messages"?"대화":"책갈피")+" 수집 중 · "+found.size+"개");
+      if(onProgress)onProgress(page+1,found.size);else status((resource==="messages"?"대화":"책갈피")+" 수집 중 · "+found.size+"개");
       const next=data.nextCursor||"";
       if(!next)return [...found.values()];
       if(typeof next!=="string"||next.length>2048||next===cursor||seen.has(next))throw Error("페이지 위치 반복: 불완전한 내보내기를 중단합니다.");
@@ -4511,7 +4565,7 @@
   }
   let archiveWork=Promise.resolve(),archiveRefreshTimer,archiveNeedsFull=false;
   function archiveSerial(fn){const next=archiveWork.catch(()=>{}).then(fn);archiveWork=next.catch(()=>{});return next;}
-  async function fetchArchiveLedger(id,full=false){
+  async function fetchArchiveLedger(id,full=false,onProgress){
     const prior=(await getState()).rooms[id]?.archiveLedger;
     if(!full&&prior?.verifiedAt&&prior.rows.length){
       const page=await requestRoomApi(id,"messages","");
@@ -4523,7 +4577,7 @@
         if(overlap.length===suffix.length&&suffix.every((r,i)=>r.id===overlap[i].id&&r.hash===overlap[i].hash))return {verifiedAt:now(),rows:[...prior.rows.slice(0,at),...head]};
       }
     }
-    const rows=alignSpeakerHashes(ledgerRows(await readExportPages(id,"messages")),prior?.rows||[]);
+    const rows=alignSpeakerHashes(ledgerRows(await readExportPages(id,"messages",onProgress)),prior?.rows||[]);
     if(id!==hostRoomId())throw Error("대화방 변경");
     const check=await requestRoomApi(id,"messages","");
     if(!Array.isArray(check.messages))throw Error("최신 원문 재확인 실패");
@@ -4532,10 +4586,10 @@
     return {verifiedAt:now(),rows};
   }
   let ledgerWork=Promise.resolve();
-  function reconcileArchive(id,full=false){const task=ledgerWork.catch(()=>{}).then(()=>reconcileArchiveNow(id,full));ledgerWork=task.catch(()=>{});return task;}
-  async function reconcileArchiveNow(id,full=false){
+  function reconcileArchive(id,full=false,onProgress){const task=ledgerWork.catch(()=>{}).then(()=>reconcileArchiveNow(id,full,onProgress));ledgerWork=task.catch(()=>{});return task;}
+  async function reconcileArchiveNow(id,full=false,onProgress){
     if(inChatFrame||!id||id!==hostRoomId())throw Error("현재 대화방 확인 필요");
-    const ledger=await fetchArchiveLedger(id,full);
+    const ledger=await fetchArchiveLedger(id,full,onProgress);
     const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),diff=invalidateArchive(room,ledger);
     const completed=archiveTurns(ledger.rows),stamp=now(),previous=new Map(room.turns.map(t=>[t.turnId,t]));
     room.turns=completed.slice(-MAX_TURNS).map((t,i)=>({turnId:t.turnId,user:t.user,ai:t.ai,timestamp:previous.get(t.turnId)?.timestamp||stamp-MAX_TURNS+i,updatedAt:stamp}));
@@ -4571,31 +4625,40 @@
       return {type:c.type,title:c.title,body:c.body,date:String(c.date||""),keywords:String(c.keywords||""),sourceRefs:[...new Set(c.source.map(n=>refs[n-1]))]};
     });
   }
-  async function maybeGenerateArchiveDraft(id,room,force=false){
-    const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);
-    if(!room.fullImport.completedAt||room.initialBuild||(!cfg.autoCards&&!force)||room.archiveDraft||!selectedApiKey(cfg,keys))return;
-    const n=normalizeNarrative(room.narrative);
-    if(!n.text||n.stale){if(force)throw Error("홈에서 전체 기억 만들기 또는 전체 기억 다시 만들기를 먼저 실행하세요.");return;}
-    const interval=archiveInterval(cfg.summaryInterval),turns=eligibleArchiveTurns(room,force,interval);
-    if(!turns.length||(!force&&turns.length<interval))return;
-    const refs=turns.map(t=>t.ref),max=narrativeTarget(cfg,id,room);
-    const verified=(await reconcileArchive(id,true)).room;narrativePrefix(verified,[...n.refs,...refs]);
-    if(verified.narrative.updatedAt!==n.updatedAt)throw Error("기존 서사 변경");
-    memoryDiag(id,"summary-draft-start",{turns:refs.length,baseChars:n.text.length,maxChars:max});
-    const context=notePromptContext(verified.cards,turns),memoryVersion=noteVersion(verified.cards),memoryIds=context.filter(c=>!c.readOnly).map(c=>c.id);
-    const raw=await askAI(narrativePrompt(n.text,turns,max,false,context,combinedGuide(cfg)),true,"",{maxTokens:INITIAL_MAX_OUTPUT_TOKENS});const checked=parseNarrativeResult(raw,refs,max,false,true);applyNoteUpdates(verified.cards,checked.updates,memoryIds,now());memoryDiag(id,"summary-draft-validated",{turns:refs.length});
-    const after=(await reconcileArchive(id,true)).room;narrativePrefix(after,[...n.refs,...refs]);
-    const state=await getState(),target=state.rooms[id];if(id!==hostRoomId()||!target||target.archiveDraft||target.narrative.updatedAt!==n.updatedAt||noteVersion(target.cards)!==memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
-    target.archiveDraft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};target.updatedAt=now();await saveState(state,"서사 요약 초안 생성");
-    if(!cfg.reviewCards)await commitArchiveDraft(id,raw,false);else showToast("서사 요약 초안 생성 · 검토 후 반영");
+  async function maybeGenerateArchiveDraft(id,room,force=false,task=null){
+    let ownTask=false;
+    try{
+      summaryStep(task,2,"요약 조건과 기존 초안 확인 중");
+      const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]),check=summaryEligibility(room,cfg,keys,force);
+      if(check.kind!=="ready"){if(task)endSummaryTask(task,"idle",check.message);return check;}
+      if(!task){if(summaryTask?.state==="running")return {kind:"busy",message:"다른 요약 작업 진행 중"};task=beginSummaryTask(id,"자동 요약");ownTask=true;}
+      const {n,turns}=check,refs=turns.map(t=>t.ref),max=narrativeTarget(cfg,id,room);
+      summaryStep(task,2,refs.length+"턴 · 요약 대상 원문 재확인 중");
+      const verified=(await reconcileArchive(id,true,(page,count)=>summaryStep(task,2,refs.length+"턴 · 원문 재확인 "+page+"페이지 · "+count+"개 메시지"))).room;narrativePrefix(verified,[...n.refs,...refs]);
+      if(verified.narrative.updatedAt!==n.updatedAt)throw Error("기존 서사 변경");
+      memoryDiag(id,"summary-draft-start",{turns:refs.length,baseChars:n.text.length,maxChars:max});
+      const context=notePromptContext(verified.cards,turns),memoryVersion=noteVersion(verified.cards),memoryIds=context.filter(c=>!c.readOnly).map(c=>c.id);
+      summaryStep(task,3,refs.length+"턴 · "+apiLabels[cfg.apiProvider]+" AI 응답 대기 중");
+      const raw=await askAI(narrativePrompt(n.text,turns,max,false,context,combinedGuide(cfg)),true,"",{maxTokens:INITIAL_MAX_OUTPUT_TOKENS});
+      summaryStep(task,4,"AI 응답 수신 · JSON 및 기억 근거 검증 중");
+      const checked=parseNarrativeResult(raw,refs,max,false,true);applyNoteUpdates(verified.cards,checked.updates,memoryIds,now());memoryDiag(id,"summary-draft-validated",{turns:refs.length});
+      summaryStep(task,5,"요약 중 변경된 대화 확인 중");
+      const after=(await reconcileArchive(id,true,(page,count)=>summaryStep(task,5,"변경 여부 확인 · "+page+"페이지 · "+count+"개 메시지"))).room;narrativePrefix(after,[...n.refs,...refs]);
+      const state=await getState(),target=state.rooms[id];if(id!==hostRoomId()||!target||target.archiveDraft||target.narrative.updatedAt!==n.updatedAt||noteVersion(target.cards)!==memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
+      summaryStep(task,6,"검증된 요약 초안 저장 중");
+      target.archiveDraft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};target.updatedAt=now();await saveState(state,"서사 요약 초안 생성");
+      if(!cfg.reviewCards){summaryStep(task,7,"서사 요약·기억 노트 반영 중");await commitArchiveDraft(id,raw,false,task);const result={kind:"saved",message:refs.length+"턴 요약 완료 · 서사 요약과 기억 노트에 반영했어요."};endSummaryTask(task,"success",result.message);return result;}
+      const result={kind:"review",message:refs.length+"턴 요약 완료 · 검토 대기 초안에서 확인하세요."};endSummaryTask(task,"success",result.message);showToast(result.message);return result;
+    }catch(e){if(ownTask){endSummaryTask(task,"error","자동 요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"));}throw e;}
+    finally{if(ownTask&&panelOpen()&&!parentActionBusy&&id===hostRoomId()){try{await refreshPanel();}catch(e){console.warn("[제로북] 요약 화면 갱신 실패",e.message);}}}
   }
-  async function commitArchiveDraft(id,raw,confirmApply=true){
+  async function commitArchiveDraft(id,raw,confirmApply=true,task=null){
     let room=(await getState()).rooms[id],draft=room?.archiveDraft;
     if(!draft||draft.stale)throw Error("유효한 초안이 없습니다.");
     if(["text","manual-json","narrative-manual"].includes(draft.format))throw Error("홈에서 ③ JSON 가져오기를 누르세요.");
     if(draft.format==="narrative-api"){
       const value=parseNarrativeResult(raw,draft.refs,draft.max,false,!!draft.memoryVersion);if(confirmApply&&!confirm("이 누적 서사 요약으로 교체할까요?"))return;
-      await reconcileArchive(id,true);const state=await getState(),target=state.rooms[id];
+      await reconcileArchive(id,true,task?(page,count)=>summaryStep(task,7,"반영 전 원문 확인 · "+page+"페이지 · "+count+"개 메시지"):undefined);summaryStep(task,7,"서사 요약·기억 노트 저장 중");const state=await getState(),target=state.rooms[id];
       if(id!==hostRoomId()||!target||target.archiveDraft?.createdAt!==draft.createdAt||target.archiveDraft.stale||target.narrative.updatedAt!==draft.baseVersion||draft.memoryVersion&&noteVersion(target.cards)!==draft.memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
       const stamp=now();captureMemoryRevision(target,"서사 갱신 전");target.segments=addSegment(target.segments,value.segment,draft.refs,stamp);if(draft.memoryVersion)target.cards=applyNoteUpdates(target.cards,value.updates,draft.memoryIds,stamp);applyNarrative(target,value.summary,draft.baseText,draft.baseRefs,draft.refs,stamp);target.archiveDraft=null;target.summaryStatus={state:"success",message:"서사 요약 완료 · "+draft.refs.length+"턴 추가",updatedAt:stamp};target.updatedAt=stamp;await saveState(state,"누적 서사 요약 저장");memoryDiag(id,"classified-updated",{count:value.updates.length});status("서사 요약·분류형 기억 갱신 완료");return;
     }
@@ -4899,7 +4962,7 @@
       else if(action==="analyze-lore"){const id=hostRoomId();await archiveSerial(()=>analyzeLorebook(id));}
       else if(action==="redo-narrative"){const id=hostRoomId();await archiveSerial(()=>exportTextBuild(id,true));}
       else if(action==="reconcile-engine"){const result=await archiveSerial(()=>reconcileArchive(hostRoomId(),true));status("대화 수집 완료 · 변경 "+result.diff.changed.length+"개");}
-      else if(action==="generate-engine"){await runSummaryQueue(hostRoomId(),true);status("초안 상태 확인");}
+      else if(action==="generate-engine"){const result=await runSummaryQueue(hostRoomId(),true);if(result?.kind==="review"||result?.kind==="stale-draft"){selectArchiveTab("engine");await refreshPanel();const box=document.getElementById("zlm-draft-review-box");if(box&&!box.hidden){box.open=true;box.scrollIntoView({block:"nearest"});}return;}if(result?.kind==="manual-draft"){selectArchiveTab("overview");document.getElementById("zlm-text-build").open=true;}if(result?.kind==="busy")return;}
       else if(action==="manual-engine"||action==="text-packet"||action==="manual-packet"||action==="export-full-prompt"){const id=hostRoomId();await archiveSerial(()=>exportTextBuild(id));}
       else if(action==="text-paste"||action==="manual-import"){selectArchiveTab("overview");document.getElementById("zlm-text-build").open=true;document.getElementById("zlm-text-build").scrollIntoView({block:"nearest"});document.getElementById("zlm-text-summary").focus();return;}
       else if(action==="choose-result-file"){document.getElementById("zlm-result-file").click();return;}
@@ -4923,7 +4986,7 @@
         const room = (await getState()).rooms[id];
         if (!room) throw new Error("현재 대화방을 확인하세요.");
         const [cfg,keys]=await Promise.all([getSettings(),getSecrets()]);if(!selectedApiKey(cfg,keys))throw Error("자동 요약 API 키가 없습니다.");
-        status("요약 대기열을 처리하는 중…"); await runSummaryQueue(id, true); status("요약 대기열 처리가 끝났습니다.");
+        await runSummaryQueue(id, true);
       }
       else if (action === "delete-room") { if(await get(carrierKey(roomIdFromUrl()),null))throw Error("먼저 답변 기억 원문을 복원하세요."); if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
       else if (action === "save-main") { await saveMainForm(); status("요약 모델과 문맥 설정을 저장했습니다."); }
@@ -4956,7 +5019,7 @@
       else if (action === "restore") document.getElementById("zlm-file").click();
       else if (action === "recover") { await recoverSnapshot(); status("스냅샷을 병합 복구했습니다."); }
       await refreshPanel();
-    } catch (error) { memoryDiag(roomIdFromUrl(),"ui-error",{reason:diagReason(error)});status(`${error.message} 로컬 데이터는 유지됩니다.`); showToast(error.message || "작업에 실패했습니다.", true); } finally { if(action!=="close")parentActionBusy=false;button.disabled = false; }
+    } catch (error) { memoryDiag(roomIdFromUrl(),"ui-error",{reason:diagReason(error)});if(action!=="generate-engine"||summaryTask?.state!=="error")status(`${error.message} 로컬 데이터는 유지됩니다.`); showToast(error.message || "작업에 실패했습니다.", true); } finally { if(action!=="close")parentActionBusy=false;button.disabled = false; }
   }
 
   if (globalThis.__ZLM_TEST__) {
