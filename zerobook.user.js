@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.19
+// @version      1.8.20
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.19";
+  const ZEROBOOK_VERSION="1.8.20";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3391,18 +3391,15 @@
   if(!inChatFrame) GM_addStyle(`
     #zlm-overlay select,#zlm-overlay .zlm-field select{box-sizing:border-box!important;height:34px!important;min-height:34px!important;max-height:34px!important;padding:0 38px 0 12px!important;line-height:32px!important;vertical-align:middle!important;background-position:right 13px center!important;text-align:left!important}
     #zlm-overlay select option{line-height:normal}
-    #zlm-overlay .zlm-usernote-panel{padding:20px}
-    #zlm-overlay .zlm-usernote-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
-    #zlm-overlay .zlm-usernote-head label{font-size:13px;font-weight:600;color:var(--za-text)}
+    #zlm-overlay .zlm-usernote-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
     #zlm-overlay #zlm-user-note-count{margin:0;font-size:11px;font-variant-numeric:tabular-nums}
     #zlm-overlay #zlm-user-note-count[data-invalid=true],#zlm-overlay #zlm-user-note-count[data-invalid=true]~*{color:#b76b70}
-    #zlm-overlay #zlm-user-note{min-height:280px;resize:vertical;font-size:13px;line-height:1.65;padding:12px;background:#fff}
-    #zlm-overlay #zlm-user-note-state{margin:8px 0 0}
+    #zlm-overlay #zlm-user-note{min-height:240px;resize:vertical;font-size:12px;line-height:1.65;padding:12px;background:#fff}
     #zlm-overlay #zlm-legacy-ooc-link{margin-top:16px}
     #zlm-overlay #zlm-legacy-ooc-link[hidden],#zlm-overlay #zlm-legacy-ooc-back[hidden]{display:none!important}
     #zlm-overlay #zlm-legacy-ooc-back{margin:0 0 12px}
     @media(max-width:899px){#zlm-overlay select,#zlm-overlay .zlm-field select{height:36px!important;min-height:36px!important;max-height:36px!important;line-height:34px!important}}
-    @media(max-width:540px){#zlm-overlay #zlm-user-note{font-size:12px;min-height:240px}#zlm-overlay .zlm-usernote-panel{padding:16px}}
+    @media(max-width:540px){#zlm-overlay #zlm-user-note{min-height:200px}}
   `);
 
 
@@ -3502,13 +3499,12 @@
     #zlm-overlay .zlm-setting-row .zlm-check{margin:0!important}
     #zlm-overlay .zlm-setting-row p{margin:4px 0 0!important}
     #zlm-overlay .zlm-tab-page>.zlm-home-next,
-    #zlm-overlay .zlm-tab-page>.zlm-usernote-panel,
     #zlm-overlay .zlm-library-tools,
     #zlm-overlay .zlm-build-method{
       background:#fff;border:1px solid var(--za-border)!important;border-radius:var(--zlm-card-radius)!important;box-shadow:none!important;
       padding:var(--zlm-card-pad)!important;margin:0!important;min-width:0
     }
-    #zlm-overlay .zlm-tab-page>.zlm-home-next,#zlm-overlay .zlm-tab-page>.zlm-usernote-panel,#zlm-overlay .zlm-library-tools{
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,#zlm-overlay .zlm-library-tools{
       display:flex;flex-direction:column;gap:var(--zlm-card-gap);align-items:stretch
     }
     #zlm-overlay .zlm-home-next>:is(h3,p,.zlm-actions),#zlm-overlay .zlm-build-method>:is(h3,p,.zlm-actions){margin:0!important}
@@ -3590,18 +3586,33 @@
     #zlm-overlay .zlm-card-footer .zlm-actions{margin:0!important}
     #zlm-overlay .zlm-card-empty{padding:20px 16px;margin:0!important}
     #zlm-overlay .zlm-more-cards{margin:0!important}
-    #zlm-overlay #zlm-user-note{margin:0!important}
-    #zlm-overlay .zlm-usernote-head{margin:0!important}
-    #zlm-overlay #zlm-user-note-state,#zlm-overlay .zlm-usernote-panel>.zlm-setting-hint,#zlm-overlay .zlm-usernote-panel>.zlm-actions{margin:0!important}
-    #zlm-overlay .zlm-usernote-panel>.zlm-actions{align-self:flex-start}
-    #zlm-overlay .zlm-tab-page>.zlm-usernote-panel{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;margin:0!important}
-    #zlm-overlay .zlm-usernote-head{justify-content:flex-end!important}
-    #zlm-overlay .zlm-usernote-head>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-    #zlm-overlay .zlm-status-section{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--za-border);margin-top:12px;padding-top:24px}
-    #zlm-overlay .zlm-status-section>h2{font-size:14px;font-weight:650;margin:0 0 4px}
-    #zlm-overlay .zlm-status-section>:is(.zlm-field,.zlm-setting-hint,.zlm-actions){margin:0!important}
-    #zlm-overlay .zlm-status-section>.zlm-setting-hint{margin-top:-4px!important}
-    #zlm-overlay .zlm-status-section>.zlm-actions{align-self:flex-start}
+    /* User note: two flat sections, with a shared title and spacing rhythm. */
+    #zlm-overlay [data-archive-page=usernote]{gap:0!important}
+    #zlm-overlay [data-archive-page=usernote]>.zlm-page-intro{margin:0!important}
+    #zlm-overlay [data-archive-page=usernote]>:is(.zlm-usernote-panel,.zlm-status-section){
+      display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0;
+      border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;
+      padding:20px 0 24px!important;margin:0!important
+    }
+    #zlm-overlay [data-archive-page=usernote]>.zlm-status-section{
+      border-top:1px solid var(--za-border)!important;padding:24px 0 0!important
+    }
+    #zlm-overlay [data-archive-page=usernote] .zlm-usernote-head{margin:0!important;justify-content:space-between;align-items:center;gap:12px}
+    #zlm-overlay [data-archive-page=usernote] :is(.zlm-usernote-head>h2,.zlm-status-section>h2){font-size:14px;line-height:1.45;font-weight:650;color:var(--za-text);margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] .zlm-usernote-head label{font:inherit;color:inherit}
+    #zlm-overlay [data-archive-page=usernote] :is(#zlm-user-note,#zlm-status-template){margin:0!important;padding:12px;line-height:1.65}
+    #zlm-overlay [data-archive-page=usernote] :is(.zlm-usernote-panel,.zlm-status-section)>:is(.zlm-field,.zlm-setting-hint,.zlm-actions){margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] .zlm-note-save-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] .zlm-note-save-row>.zlm-actions{flex:none;margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] #zlm-user-note-state{flex:1 1 160px;min-width:0;margin:0!important;font-size:11px;line-height:1.65}
+    #zlm-overlay [data-archive-page=usernote] .zlm-usernote-panel>.zlm-setting-hint{margin:0!important;font-size:11px;line-height:1.65}
+    #zlm-overlay [data-archive-page=usernote] .zlm-status-section>.zlm-setting-hint{margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] .zlm-status-section>.zlm-actions{align-self:flex-start}
+    #zlm-overlay [data-archive-page=usernote]>#zlm-legacy-ooc-link:not([hidden]){margin-top:24px!important}
+    @media(max-width:540px){
+      #zlm-overlay [data-archive-page=usernote]>.zlm-usernote-panel{padding:16px 0 20px!important}
+      #zlm-overlay [data-archive-page=usernote]>.zlm-status-section{padding:20px 0 0!important}
+    }
     #zlm-overlay .zlm-status-footer{flex:0 0 auto;min-width:0}
     #zlm-overlay #zlm-summary-progress{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--za-border);background:#fff;color:#4A6274;font-size:12px;line-height:1.5}
     #zlm-overlay .zlm-summary-progress-label{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -3912,7 +3923,7 @@
     const collectButton=overview.querySelector('[data-action="collect-past"]');collectButton.dataset.action="collect-dialogue";collectButton.textContent="대화 수집";const health=overview.querySelector(".zlm-health");health.after(collectButton);collectButton.title="요약 API 없이 전체 대화 원문 수집";
     overview.querySelector('[data-action="summarize"]').remove();
     const userNotePage=page("usernote","유저노트","작성한 내용을 요약하거나 재분류하지 않고 매번 내 메시지 끝에 그대로 주입해요.");
-    userNotePage.innerHTML+=`<section class="zlm-panel zlm-usernote-panel"><div class="zlm-usernote-head"><label for="zlm-user-note">유저노트</label><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>표시 위치</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option><option value="status">본문 하단 (사용자 지정)</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>InfoBox 양식 및 지침</span><textarea id="zlm-status-template" placeholder="📅 날짜:&#10;⏰ 시간:&#10;📍 장소:&#10;[등장인물 이름]&#10;👔 착장:&#10;💭 속마음:" style="min-height:140px"></textarea></label></div><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
+    userNotePage.innerHTML+=`<section class="zlm-usernote-panel"><div class="zlm-usernote-head"><h2><label for="zlm-user-note">유저노트 입력</label></h2><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><div class="zlm-note-save-row"><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>표시 위치</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option><option value="status">본문 하단 (사용자 지정)</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>InfoBox 양식 및 지침</span><textarea id="zlm-status-template" placeholder="📅 날짜:&#10;⏰ 시간:&#10;📍 장소:&#10;[등장인물 이름]&#10;👔 착장:&#10;💭 속마음:" style="min-height:140px"></textarea></label></div><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
     const workspace=document.createElement("div");workspace.className="zlm-tab-workspace";
         content.append(overview,enginePage,library,userNotePage,settingsPage);
     // A single introduction row on every tab, including the shared memory/lorebook page.
