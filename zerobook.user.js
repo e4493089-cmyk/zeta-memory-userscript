@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.7.52
+// @version      1.7.53
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.7.52";
+  const ZEROBOOK_VERSION="1.7.53";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3111,6 +3111,17 @@
     #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]{height:auto!important;min-height:44px!important;max-height:none!important;overflow:visible;padding:0 14px 14px!important}
     #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary{margin:0 -14px 12px!important;border-bottom:1px solid var(--za-border)}
     #zlm-overlay .zlm-tab-page>details[hidden],#zlm-overlay .zlm-library-disclosures>details[hidden]{display:none!important}
+  `);
+
+
+  // Keep help and progress text visually separate from adjacent controls.
+  if(!inChatFrame) GM_addStyle(`
+    #zlm-overlay .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p),
+    #zlm-overlay .zlm-setting-group .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p),
+    #zlm-overlay :is(.zlm-btn,.zlm-field)+:is(.zlm-meta,.zlm-setting-hint),
+    #zlm-overlay #zlm-text-build-state,#zlm-overlay #zlm-chat-import-state{margin-block-start:10px!important;line-height:1.65}
+    #zlm-overlay .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p):empty,
+    #zlm-overlay :is(#zlm-text-build-state,#zlm-chat-import-state):empty{display:none!important}
   `);
 
   const archiveTabs=[["overview","홈"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["usernote","유저노트"],["settings","설정"]];
