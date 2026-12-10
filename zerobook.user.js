@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.7.45
+// @version      1.7.46
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -50,7 +50,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.7.45";
+  const ZEROBOOK_VERSION="1.7.46";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -128,7 +128,7 @@
     if(!force&&!hostRoomId()&&diagCoreReady){old?.remove();return;}
     if(old)return;
     const b=document.createElement("button");b.id=id;b.type="button";b.textContent="제로북 오류 진단";
-    b.style.cssText="position:fixed!important;bottom:118px!important;right:12px!important;z-index:2147483646!important;background:#555!important;color:#fff!important;border:0!important;border-radius:8px!important;padding:9px 12px!important;font:13px system-ui!important";
+    b.style.cssText="position:fixed!important;bottom:118px!important;right:12px!important;z-index:2147483646!important;background:#5B2DFF!important;color:#fff!important;border:0!important;border-radius:8px!important;padding:9px 12px!important;font:13px system-ui!important";
     b.onclick=()=>{void openDiagnosticReport();};document.body.append(b);
   }
   function setupDiagnosticBootstrap(){
@@ -2127,22 +2127,22 @@
     if(inChatFrame||reportOpen||!document.body)return;
     reportOpen=true;
     const layer=document.createElement("div");layer.id="zerobook-diagnostic-modal";layer.style.cssText="position:fixed!important;inset:0!important;z-index:2147483647!important;background:#0007!important;display:grid!important;place-items:center!important;padding:12px!important;font:14px system-ui!important";
-    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section");box.style.cssText="box-sizing:border-box;width:min(640px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#fff;color:#222;border-radius:12px;padding:20px;display:grid;gap:16px;color-scheme:light;";
+    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section");box.style.cssText="box-sizing:border-box;width:min(640px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#FCFAF6;color:#1F1F28;border-radius:12px;padding:20px;display:grid;gap:16px;color-scheme:light;box-shadow:0 12px 40px #1F1F2826;";
     box.setAttribute("role","dialog");box.setAttribute("aria-label","제로북 오류 진단");
     const title=document.createElement("h2");title.textContent="제로북 오류 제보";title.style.cssText="margin:0;font-size:18px;";
     const hint=document.createElement("p");hint.textContent="실행 환경, 오류 코드, 단계별 처리 시간, 저장·주입·요약 상태와 개수만 수집합니다. 대화·기억·OOC 원문, 이름·ID, URL, 키·토큰, 원본 오류 메시지는 제외합니다. 오류 설명에는 개인정보를 적지 마세요. 오류 보내기를 누르면 진단 정보와 작성한 설명이 제작자에게 전달됩니다.";hint.style.cssText="margin:0;line-height:1.6;";
     const manager=document.createElement("select");manager.setAttribute("aria-label","스크립트 관리자");for(const v of ["unknown","Userscripts","Stay","Tampermonkey","Violentmonkey","Greasemonkey","other"]){const o=document.createElement("option");o.value=v;o.textContent=v==="unknown"?"스크립트 관리자 선택 (모름)":v;manager.append(o);}
-    const note=document.createElement("textarea");note.placeholder="오류가 발생한 상황 (선택 · 최대 1,000자)";note.maxLength=1000;note.style.cssText="width:100%;min-height:68px;box-sizing:border-box;font:16px system-ui;border:1px solid #ddd;border-radius:7px;padding:8px;";
-    const preview=document.createElement("details");const summary=document.createElement("summary");summary.textContent="전송할 진단 정보 확인";const raw=document.createElement("pre");raw.style.cssText="max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px monospace;background:#f5f5f5;padding:8px;border-radius:6px;";preview.append(summary,raw);
+    const note=document.createElement("textarea");note.placeholder="오류가 발생한 상황 (선택 · 최대 1,000자)";note.maxLength=1000;note.style.cssText="width:100%;min-height:68px;box-sizing:border-box;font:16px system-ui;border:1px solid #E3DDEA;border-radius:8px;padding:12px;background:#FFFEFC;color:#1F1F28;";
+    const preview=document.createElement("details");const summary=document.createElement("summary");summary.textContent="전송할 진단 정보 확인";const raw=document.createElement("pre");raw.style.cssText="max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px monospace;background:#F0EAFF;padding:12px;border-radius:8px;";preview.append(summary,raw);
     const msg=document.createElement("p");msg.setAttribute("role","status");msg.style.cssText="margin:0;color:#555;font:13px system-ui;";msg.textContent="진단 수집 중…";
     const actions=document.createElement("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px;";
-    const button=(text,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=text;b.style.cssText="background:#f0f0f0;color:#222;border:1px solid #ddd;border-radius:7px;padding:9px 12px;font:14px system-ui;cursor:pointer;";b.onclick=fn;actions.append(b);return b;};
+    const button=(text,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=text;b.style.cssText="background:#FFFEFC;color:#1F1F28;border:1px solid #E3DDEA;border-radius:8px;padding:10px 14px;min-height:40px;font:14px system-ui;cursor:pointer;";b.onclick=fn;actions.append(b);return b;};
     let data=null;
     const current=()=>sanitizeDetailedReport({...data,environment:{...data.environment,manager:manager.value}});
     const update=()=>{if(data)raw.textContent=JSON.stringify(current(),null,2);};
     manager.onchange=update;
     const send=button("오류 보내기",async()=>{if(!data||reportBusy)return;reportBusy=true;send.disabled=true;msg.textContent="오류 보내는 중…";try{const detailed=await sendDiagnosticReport(current(),note.value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"").slice(0,1000));msg.textContent=detailed?"오류 제보가 접수되었습니다.":"오류 제보가 접수되었습니다. (요약 진단)";send.textContent="전송 완료";}catch(e){msg.textContent="오류 전송 실패 · "+(e?.message?.startsWith("진단 서버")||/^(사이트 접근|전송 제한|제작자 메일|메일 서버|전송 실패|전송 응답|메일 접수)/.test(e?.message||"")?e.message:"연결 또는 권한 확인");send.disabled=false;}finally{reportBusy=false;}});
-    send.style.background="#303030";send.style.color="#fff";send.disabled=true;
+    send.style.background="#5B2DFF";send.style.borderColor="#5B2DFF";send.style.color="#fff";send.disabled=true;
     const close=button("닫기",()=>{if(reportBusy)return;layer.remove();reportOpen=false;});
     box.append(title,hint,manager,note,preview,msg,actions);shadow.append(box);document.body.append(layer);
     try{data=await buildDetailedReport(hostRoomId());manager.value=data.environment.manager||"unknown";update();msg.textContent="진단 수집 완료. 오류 상황을 적고 보내 주세요.";send.disabled=false;}catch(e){runtimeDiag("report-probe-error",{reason:diagReason(e),stage:"report"});data=sanitizeDetailedReport({environment:{frame:"parent",stage:diagStage},metrics:diagMetrics,runtime:diagRuntime});update();msg.textContent="일부 진단 수집 실패 · 수집 가능한 정보만 전송합니다.";send.disabled=false;}
@@ -2832,6 +2832,88 @@
       #zlm-overlay .zlm-ooc-chat{padding:16px}
       #zlm-overlay .zlm-setting-row{gap:12px}
     }
+  `);
+
+
+  // Lilac / ivory palette, independent of memory and injection logic.
+  if(!inChatFrame) GM_addStyle(`
+    #zlm-overlay{
+      --za-bg:#FCFAF6;--za-paper:#FFFEFC;--za-text:#1F1F28;--za-sub:#686472;--za-border:#E9E4EE;--za-accent:#5B2DFF;
+      --zlm-violet:#5B2DFF;--zlm-lilac:#C8B4FF;--zlm-tint:#F0EAFF;--zlm-muted:#F5F1FA;
+      --zlm-shadow:0 3px 12px #30234C09,0 1px 2px #30234C08;
+      background:#1F1F284A;color:var(--za-text);
+    }
+    #zlm-button{background:#5B2DFF;border-color:#5B2DFF;color:#fff;box-shadow:0 4px 12px #5B2DFF26}
+    #zlm-button:hover{background:#4920DD}
+    #zlm-overlay .zlm-shell{background:var(--za-bg);border-color:#E9E4EE;box-shadow:0 16px 54px #1F1F2826}
+    #zlm-overlay .zlm-head,#zlm-overlay .zlm-tab-nav{background:var(--za-paper);border-color:var(--za-border)}
+    #zlm-overlay .zlm-head h1,#zlm-overlay .zlm-tab-page>h2{color:var(--za-text)}
+    #zlm-overlay .zlm-tab-content{background:var(--za-bg);scrollbar-color:#D5C8EE transparent}
+    #zlm-overlay .zlm-tab{color:var(--za-sub)}
+    #zlm-overlay .zlm-tab:hover{background:#F7F3FD;color:#4523B6}
+    #zlm-overlay .zlm-tab[aria-selected=true]{background:#EDE5FF;color:#4523B6;font-weight:700}
+    #zlm-overlay :is(.zlm-btn,.zlm-head-btn,.zlm-eye){color:var(--za-text);background:#FFFEFC;border-color:#E5DFEA}
+    #zlm-overlay :is(.zlm-btn,.zlm-head-btn,.zlm-eye):hover{background:#F0EAFF;border-color:#C8B4FF;color:#4523B6}
+    #zlm-overlay .zlm-btn.primary{background:#5B2DFF;border-color:#5B2DFF;color:#fff;box-shadow:0 2px 7px #5B2DFF23}
+    #zlm-overlay .zlm-btn.primary:hover{background:#4920DD;border-color:#4920DD;color:#fff}
+    #zlm-overlay .zlm-btn.danger{background:#FFF4F4;color:#A34E57;border-color:#EBD4DA;box-shadow:none}
+    #zlm-overlay .zlm-btn.danger:hover{background:#FCE8EA;color:#923D48;border-color:#E2B7C0}
+    #zlm-overlay .zlm-close{color:#686472}
+    #zlm-overlay .zlm-close:hover{background:#F0EAFF;color:#4523B6}
+    #zlm-overlay .zlm-tab-page>.zlm-panel,
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,
+    #zlm-overlay .zlm-tab-page>details:not(#zlm-card-editor):not(#zlm-card-draft-box):not(.zlm-compact-details),
+    #zlm-overlay .zlm-build-method,
+    #zlm-overlay .zlm-readable-card,
+    #zlm-overlay .zlm-health-card,
+    #zlm-overlay .zlm-settings-content>.zlm-panel,
+    #zlm-overlay .zlm-ooc-entry,
+    #zlm-overlay .zlm-memory-block,
+    #zlm-overlay .zlm-turn,
+    #zlm-overlay #zlm-card-editor,
+    #zlm-overlay #zlm-card-draft-box{
+      background:var(--za-paper);border-color:var(--za-border);box-shadow:var(--zlm-shadow)
+    }
+    #zlm-overlay .zlm-tab-page{background:transparent}
+    #zlm-overlay .zlm-panel>.zlm-panel{background:transparent;border-color:transparent;box-shadow:none}
+    #zlm-overlay .zlm-home-next h3,#zlm-overlay .zlm-build-method h3,
+    #zlm-overlay .zlm-card-title-text,#zlm-overlay .zlm-memory-block h3{color:var(--za-text)}
+    #zlm-overlay .zlm-health-card strong{color:#4A26C7}
+    #zlm-overlay .zlm-health-card span,#zlm-overlay .zlm-card-sub,#zlm-overlay .zlm-card-keywords,
+    #zlm-overlay .zlm-card-source,#zlm-overlay .zlm-setting-hint,#zlm-overlay .zlm-tab-page>p,
+    #zlm-overlay .zlm-home-next p,#zlm-overlay .zlm-build-method p{color:var(--za-sub)}
+    #zlm-overlay .zlm-card-kind{color:#5C447D}
+    #zlm-overlay .zlm-card-mode[data-state=normal]{background:#EEE6FF;color:#5031AB}
+    #zlm-overlay .zlm-card-mode[data-state=off]{background:#F0EFEE;color:#686472}
+    #zlm-overlay .zlm-card-mode[data-state=stale]{background:#FBEDEF;color:#9B545A}
+    #zlm-overlay .zlm-card-lock{color:#66528C}
+    #zlm-overlay .zlm-card-readable-text{color:#34313C}
+    #zlm-overlay .zlm-card-expand{color:#5031AB}
+    #zlm-overlay .zlm-card-footer,#zlm-overlay .zlm-setting-row,
+    #zlm-overlay .zlm-setting-group>details,#zlm-overlay #zlm-card-editor .zlm-editor-expert{border-color:var(--za-border)}
+    #zlm-overlay .zlm-field{color:#49434F}
+    #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),
+    #zlm-overlay :is(textarea,select){background-color:#FCFAF6;border-color:#E3DDEA;color:var(--za-text)}
+    #zlm-overlay input::placeholder,#zlm-overlay textarea::placeholder{color:#8D8794}
+    #zlm-overlay input[type=checkbox],#zlm-overlay input[type=radio],#zlm-overlay input[type=range]{accent-color:#5B2DFF}
+    #zlm-overlay :is(input,textarea,select):focus-visible{border-color:#9270F3;box-shadow:0 0 0 3px #EDE5FF!important;background-color:#FFFEFC}
+    #zlm-overlay :is(button,summary,[role=tab]):focus-visible{outline-color:#8060E9!important}
+    #zlm-overlay summary{color:#49434F}
+    #zlm-overlay .zlm-compact-details{background:var(--za-paper);border-color:var(--za-border)}
+    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{background:#F5F1FA;border-color:#E9E2F2;color:#5F526F}
+    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=success]{background:#F0EAFF;color:#5031AB;border-color:#E4D9FC}
+    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=running]{background:#F8F3E7;color:#756328;border-color:#EEE3CA}
+    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=error]{background:#FCEFF0;color:#A0525A;border-color:#EFD9DC}
+    #zlm-overlay .zlm-card-empty{border-color:#DCD2E8;color:var(--za-sub);background:#F9F6FC}
+    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{background:var(--za-paper);color:#34313C}
+    #zlm-overlay #zlm-injection-report,#zlm-overlay .zlm-memory-editor{background:var(--za-paper);border-color:var(--za-border)}
+    #zlm-overlay .zlm-ooc-chat{background:#F8F5FA;border-color:var(--za-border)}
+    #zlm-overlay .zlm-ooc-bubble{background:#F0EDF2;color:var(--za-text)}
+    #zlm-overlay .zlm-ooc-line.user .zlm-ooc-bubble{background:#E9DFFF;color:var(--za-text)}
+    #zlm-overlay .zlm-ooc-line.legacy .zlm-ooc-bubble{background:var(--za-paper);border-color:var(--za-border)}
+    #zlm-overlay #zlm-status:not(:empty){background:#F5F1FA;border-color:var(--za-border);color:#5F526F}
+    #zlm-toast{background:#5B2DFF;color:#fff;box-shadow:0 4px 16px #5B2DFF26}
+    #zlm-toast.error{background:#A95E64}
   `);
 
   const archiveTabs=[["overview","홈"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["ooc","OOC 보관"],["settings","설정"]];
