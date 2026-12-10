@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.34
+// @version      1.8.35
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.34";
+  const ZEROBOOK_VERSION="1.8.35";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3721,6 +3721,8 @@
     #zlm-overlay .zlm-home-next>:is(h3,p,.zlm-actions),#zlm-overlay .zlm-build-method>:is(h3,p,.zlm-actions){margin:0!important}
     #zlm-overlay .zlm-tab-page>.zlm-build-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--zlm-card-gap);margin:0!important}
     #zlm-overlay .zlm-build-method{gap:8px;align-items:flex-start}
+    #zlm-overlay .zlm-build-method>.zlm-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    #zlm-overlay #zlm-cancel-build[hidden]{display:none!important}
     #zlm-overlay .zlm-build-method>button,#zlm-overlay .zlm-build-method>.zlm-actions{margin-top:4px!important}
     #zlm-overlay .zlm-tab-page .zlm-grid,#zlm-overlay .zlm-settings-content .zlm-grid{gap:var(--zlm-field-gap);align-items:start}
     #zlm-overlay .zlm-field{gap:var(--zlm-label-gap);line-height:1.45;min-width:0}
@@ -4142,8 +4144,8 @@
     const quickActions=quick.querySelector(".zlm-actions");const go=(label,tab)=>{const b=document.createElement("button");b.type="button";b.className="zlm-btn";b.textContent=label;b.onclick=()=>selectArchiveTab(tab,overlay);return b;};
     const goSettings=go("API·주입 설정","settings");goSettings.id="zlm-home-settings";quickActions.append(goSettings,go("기억 노트 보기","classified"),go("서사 요약 보기","engine"));
     const buildMethods=document.createElement("div");buildMethods.className="zlm-build-methods";
-    const apiBox=document.createElement("section");apiBox.className="zlm-build-method";apiBox.innerHTML='<h3>API로 정리</h3><p>API를 연결하면 AI가 대화를 읽고 기억을 만들어요.</p>';apiBox.append(homeActions.querySelector('[data-action="collect-full"]'));
-    const manualBox=document.createElement("section");manualBox.className="zlm-build-method";manualBox.innerHTML='<h3>ChatGPT 등으로 직접 정리</h3><p>① TXT 자료 받기 → ② 외부 AI에 전달 → ③ JSON 가져오기</p>';const manualButtons=document.createElement("div");manualButtons.className="zlm-actions";const packet=homeActions.querySelector('[data-action="text-packet"]'),paste=homeActions.querySelector('[data-action="text-paste"]');packet.textContent="① TXT 자료 받기";paste.textContent="③ JSON 가져오기";manualButtons.append(packet,paste);manualBox.append(manualButtons);buildMethods.append(apiBox,manualBox);homeActions.before(buildMethods);
+    const apiBox=document.createElement("section");apiBox.className="zlm-build-method";apiBox.innerHTML='<h3>API로 정리</h3><p>API를 연결하면 AI가 대화를 읽고 기억을 만들어요.</p>';const apiButtons=document.createElement("div");apiButtons.id="zlm-api-build-actions";apiButtons.className="zlm-actions";apiButtons.append(homeActions.querySelector('[data-action="collect-full"]'),homeActions.querySelector("#zlm-cancel-build"));apiBox.append(apiButtons);
+    const manualBox=document.createElement("section");manualBox.className="zlm-build-method";manualBox.innerHTML='<h3>ChatGPT 등으로 직접 정리</h3><p>① TXT 자료 받기 → ② 외부 AI에 전달 → ③ JSON 가져오기</p>';const manualButtons=document.createElement("div");manualButtons.className="zlm-actions";manualButtons.id="zlm-manual-build-actions";const packet=homeActions.querySelector('[data-action="text-packet"]'),paste=homeActions.querySelector('[data-action="text-paste"]');packet.textContent="① TXT 자료 받기";paste.textContent="③ JSON 가져오기";manualButtons.append(packet,paste);manualBox.append(manualButtons);buildMethods.append(apiBox,manualBox);homeActions.before(buildMethods);
     const homeSummary=document.createElement("button");homeSummary.type="button";homeSummary.className="zlm-btn primary";homeSummary.id="zlm-home-summarize";homeSummary.dataset.action="generate-engine";homeSummary.textContent="지금 요약하기";quickActions.prepend(homeSummary);homeSummary.hidden=true;
     const history=recent;history.style.marginTop="12px";history.querySelector("summary").textContent="최근 대화 확인";
     const report=injection;report.style.marginTop="12px";report.querySelector("summary").textContent="최근 기억 주입 확인";overview.append(history,report);
@@ -4436,7 +4438,9 @@
     const imported=room?.importBuild;document.getElementById("zlm-chat-import-continue").hidden=!imported;document.getElementById("zlm-chat-import-cancel").hidden=!imported;document.getElementById("zlm-chat-import-state").textContent=imported?"분류 "+imported.next+"/"+imported.parts.length+"구간 완료 · "+imported.turns.length+"턴 · 이어하기 가능":"분류 완료 파일 "+(room?.importedArchives?.length||0)+"개";
     const build=room?.initialBuild;
     if(build)importNode.textContent="전체 기억 만들기 · "+(build.mode==="manual"?"수동":"API")+" · "+build.next+"/"+build.parts.length+"구간 저장 · "+build.parts.slice(0,build.next).flat().length+"/"+build.parts.flat().length+"턴";
-    document.getElementById("zlm-cancel-build").hidden=!build;
+    const cancelBuild=document.getElementById("zlm-cancel-build"),buildActions=document.getElementById(build?.mode==="manual"?"zlm-manual-build-actions":"zlm-api-build-actions");
+    if(buildActions&&cancelBuild.parentElement!==buildActions)buildActions.append(cancelBuild);
+    cancelBuild.hidden=!build;
     document.getElementById("zlm-full-import").textContent = build?.mode==="api"?"기억 만들기 이어서":fullImport.completedAt?"전체 기억 다시 만들기":"전체 기억 만들기";
     document.getElementById("zlm-full-import").disabled=build?.mode==="manual"||!hasApi;
     if(!hasApi&&build?.mode!=="manual")document.getElementById("zlm-full-import").textContent="API 연결 필요";
