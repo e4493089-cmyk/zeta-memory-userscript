@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.45
+// @version      1.8.46
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -4814,7 +4814,7 @@
   };
   const saveNode=id=>document.getElementById("zlm-"+id);
   const saveValue=id=>{const el=saveNode(id);return !el?null:el.type==="checkbox"?el.checked:String(el.value??"");};
-  function saveSnapshot(action){
+  function saveFormSnapshot(action){
     if(action==="save-main"){
       if(!saveNode("api-provider"))return "";cacheApiForm();
       return JSON.stringify([saveValue("api-provider"),...["openrouter","gemini","vertex"].map(p=>[String(apiFormCache.models[p]||DEFAULT_SETTINGS.apiModels[p]||"").trim(),String(apiFormCache.keys[p]||"").trim()])]);
@@ -4822,12 +4822,12 @@
     return JSON.stringify((saveFields[action]||[]).map(saveValue));
   }
   function saveChanged(baseline,current){return typeof baseline==="string"&&baseline!==current;}
-  function rememberSaveForm(action,scope=hostRoomId(),snapshot=saveSnapshot(action)){
+  function rememberSaveForm(action,scope=hostRoomId(),snapshot=saveFormSnapshot(action)){
     if(!document.getElementById("zlm-overlay"))return;
     saveBaselines.set(action,{scope,snapshot});
   }
   function isSaveDirty(action){
-    const old=saveBaselines.get(action);return !!old&&saveChanged(old.snapshot,saveSnapshot(action));
+    const old=saveBaselines.get(action);return !!old&&saveChanged(old.snapshot,saveFormSnapshot(action));
   }
   function loadSaveForm(action,scope,loader){
     const old=saveBaselines.get(action);
@@ -5079,14 +5079,14 @@
   }
   async function saveMainForm() {
     const settings = await getSettings(), secrets = await getSecrets();
-    const submitted=saveSnapshot("save-main");const apiProvider=document.getElementById("zlm-api-provider").value,apiModels={...settings.apiModels,...apiFormCache.models};const submittedKeys={...apiFormCache.keys};
+    const submitted=saveFormSnapshot("save-main");const apiProvider=document.getElementById("zlm-api-provider").value,apiModels={...settings.apiModels,...apiFormCache.models};const submittedKeys={...apiFormCache.keys};
     if(apiProvider!=="none"&&!apiModels[apiProvider])throw Error("모델을 선택하거나 직접 입력하세요.");
     await set(STORE.settings,{...await getSettings(),apiProvider,apiModels});
     await set(STORE.secrets,{...secrets,openRouterKey:submittedKeys.openrouter||"",geminiKey:submittedKeys.gemini||"",vertexKey:submittedKeys.vertex||""});markSaveComplete("save-main",submitted);updateSaveButtons();
   }
   async function saveMemoryDocument() {
     const roomId = roomIdFromUrl(); if (!roomId) throw new Error("현재 대화방을 확인할 수 없습니다.");
-    const state = await getState(), room = state.rooms[roomId] ||= normalizeRoom({}, roomId), submitted=saveSnapshot("save-memory"),content = document.getElementById("zlm-memory").value.trim();
+    const state = await getState(), room = state.rooms[roomId] ||= normalizeRoom({}, roomId), submitted=saveFormSnapshot("save-memory"),content = document.getElementById("zlm-memory").value.trim();
     if (room.longMemory.content && room.longMemory.content !== content) room.longMemory.history.push({ versionId: room.longMemory.editId || uid("version"), content: room.longMemory.content, timestamp: room.longMemory.updatedAt || now(), source: "manual-predecessor" });
     room.longMemory = { content, blocks: markdownToBlocks(content, room.longMemory.blocks), updatedAt: now(), editId: uid("manual"), history: uniqueBy(room.longMemory.history, "versionId").slice(-20) }; room.updatedAt = now(); await saveState(state, "장기기억 직접 편집");markSaveComplete("save-memory",submitted);
   }
@@ -6082,7 +6082,7 @@
       else if(action==="knowledge-save"){const id=hostRoomId(),name=button.dataset.person,choice=button.closest(".zlm-person-row").querySelector("select").value;if(!confirm(name+"의 인지 기록을 수정할까요? 이 카드는 AI 수정 잠금됩니다."))return;await archiveSerial(()=>saveManagementCards(id,button.dataset.version,(cards,stamp)=>changeKnowledge(cards,button.dataset.cardId,name,choice,stamp),"인지 정보 수정"));status("인지 정보 저장");}
       else if(action==="build-story-records"){await archiveSerial(()=>buildStoryRecords(hostRoomId()));return;}
       else if(action==="apply-story-records"){await archiveSerial(()=>applyStoryRecords(hostRoomId()));}
-      else if(action==="save-engine"){const cfg=await getSettings(),submitted=saveSnapshot("save-engine");await set(STORE.settings,{...cfg,summaryInterval:archiveInterval(document.getElementById("zlm-summary-interval").value),narrativeMax:narrativeMax(document.getElementById("zlm-narrative-max").value),summaryGuide:summaryGuide(document.getElementById("zlm-summary-guide").value)});markSaveComplete("save-engine",submitted);status("자동 요약 설정 저장 완료");}
+      else if(action==="save-engine"){const cfg=await getSettings(),submitted=saveFormSnapshot("save-engine");await set(STORE.settings,{...cfg,summaryInterval:archiveInterval(document.getElementById("zlm-summary-interval").value),narrativeMax:narrativeMax(document.getElementById("zlm-narrative-max").value),summaryGuide:summaryGuide(document.getElementById("zlm-summary-guide").value)});markSaveComplete("save-engine",submitted);status("자동 요약 설정 저장 완료");}
       else if(action==="analyze-lore"){const id=hostRoomId();await archiveSerial(()=>analyzeLorebook(id));}
       else if(action==="redo-narrative"){const id=hostRoomId();await archiveSerial(()=>exportTextBuild(id,true));}
       else if(action==="reconcile-engine"){const result=await archiveSerial(()=>reconcileArchive(hostRoomId(),true));status("대화 수집 완료 · 변경 "+result.diff.changed.length+"개");}
