@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.6
+// @version      1.8.7
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.6";
+  const ZEROBOOK_VERSION="1.8.7";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2836,7 +2836,7 @@
   function placeMemoryLauncher(host,model,placement){
     if(host.dataset.placement!==placement){
       host.dataset.placement=placement;
-      host.style.cssText="all:initial!important;box-sizing:border-box!important;display:"+(placement==="hidden"?"none":"inline-flex")+"!important;align-items:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;min-width:30px!important;max-width:30px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:"+(placement==="floating"?"fixed":"relative")+"!important;right:"+(placement==="floating"?"16px":"auto")+"!important;bottom:"+(placement==="floating"?"82px":"auto")+"!important;z-index:"+(placement==="floating"?"2147483000":"auto")+"!important;vertical-align:middle!important;";
+      host.style.cssText="all:initial!important;box-sizing:border-box!important;display:"+(placement==="hidden"?"none":"inline-flex")+"!important;align-items:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;min-width:30px!important;max-width:30px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:relative!important;right:auto!important;bottom:auto!important;z-index:auto!important;vertical-align:middle!important;";
     }
     if(model){
       const parent=model.parentElement;setLauncherParent(parent.matches("header,nav")?null:parent);
@@ -2855,11 +2855,14 @@
     const remote=frameLauncherStatus(id),capturing=launcherCaptureMode()||remote.capturing;
     const candidate=document.querySelector('[data-testid="chat-header-model"]'),model=!capturing&&!remote.docked&&launcherVisible(candidate)?candidate:null;
     if(inChatFrame&&!model){setLauncherParent(null);existing?.remove();return {docked:false,capturing};}
-    const placement=capturing||remote.docked?"hidden":model?"header":"floating";
+    // Wait for a real header; never flash the old bottom-right launcher during hydration.
+    const placement=model?"header":"hidden";
+    if(placement==="hidden"&&!existing){const marker=document.createElement("span");marker.id="zlm-button";marker.hidden=true;marker.dataset.placement="hidden";marker.style.setProperty("display","none","important");document.body.append(marker);return {docked:false,capturing};}
+    if(placement==="hidden"&&existing&&!existing.shadowRoot)return {docked:false,capturing};
     const host=existing?.shadowRoot?existing:createMemoryLauncher();
     if(existing&&existing!==host)existing.remove();
     placeMemoryLauncher(host,model,placement);
-    if(!inChatFrame){if(capturing)document.getElementById("zlm-overlay")?.setAttribute("hidden","");if(!existing){runtimeDiag("ui-ready",{hasButton:true});reportFallbackButton();}}
+    if(!inChatFrame){if(capturing)document.getElementById("zlm-overlay")?.setAttribute("hidden","");if(!existing||existing!==host){runtimeDiag("ui-ready",{hasButton:true});reportFallbackButton();}}
     return {docked:placement==="header",capturing};
   }
   function startFrameLauncher(){
