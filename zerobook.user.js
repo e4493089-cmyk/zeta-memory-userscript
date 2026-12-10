@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.7.44
+// @version      1.7.45
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -50,7 +50,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.7.44";
+  const ZEROBOOK_VERSION="1.7.45";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2127,7 +2127,7 @@
     if(inChatFrame||reportOpen||!document.body)return;
     reportOpen=true;
     const layer=document.createElement("div");layer.id="zerobook-diagnostic-modal";layer.style.cssText="position:fixed!important;inset:0!important;z-index:2147483647!important;background:#0007!important;display:grid!important;place-items:center!important;padding:12px!important;font:14px system-ui!important";
-    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section");box.style.cssText="box-sizing:border-box;width:min(640px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#fff;color:#222;border-radius:12px;padding:18px;display:grid;gap:10px;color-scheme:light;";
+    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section");box.style.cssText="box-sizing:border-box;width:min(640px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#fff;color:#222;border-radius:12px;padding:20px;display:grid;gap:16px;color-scheme:light;";
     box.setAttribute("role","dialog");box.setAttribute("aria-label","제로북 오류 진단");
     const title=document.createElement("h2");title.textContent="제로북 오류 제보";title.style.cssText="margin:0;font-size:18px;";
     const hint=document.createElement("p");hint.textContent="실행 환경, 오류 코드, 단계별 처리 시간, 저장·주입·요약 상태와 개수만 수집합니다. 대화·기억·OOC 원문, 이름·ID, URL, 키·토큰, 원본 오류 메시지는 제외합니다. 오류 설명에는 개인정보를 적지 마세요. 오류 보내기를 누르면 진단 정보와 작성한 설명이 제작자에게 전달됩니다.";hint.style.cssText="margin:0;line-height:1.6;";
@@ -2674,6 +2674,163 @@
       #zlm-overlay .zlm-tab-nav{gap:1px;padding:5px!important}
       #zlm-overlay .zlm-tab-nav .zlm-tab{flex:1 0 auto;text-align:center;padding:8px 9px;font-size:12px}
       #zlm-overlay .zlm-health-card span{font-size:11px}
+    }
+  `);
+
+
+  // Shared visual rhythm. Keep spacing rules together, after legacy component styles.
+  if(!inChatFrame) GM_addStyle(`
+    #zlm-overlay {
+      --zlm-space-1:4px;--zlm-space-2:8px;--zlm-space-3:12px;--zlm-space-4:16px;
+      --zlm-space-5:20px;--zlm-space-6:24px;--zlm-space-8:32px;
+      --zlm-page-inset:28px;--zlm-panel-inset:20px;--zlm-section-gap:24px;--zlm-control-height:40px;
+      --zlm-card-radius:12px;
+      line-height:1.65;
+    }
+    #zlm-overlay .zlm-head{min-height:64px;padding:12px 24px;gap:16px}
+    #zlm-overlay .zlm-head h1{font-size:20px;line-height:1.3}
+    #zlm-overlay .zlm-head-actions{gap:8px}
+    #zlm-overlay .zlm-tab-nav{padding:20px 12px;gap:8px}
+    #zlm-overlay .zlm-tab-nav .zlm-tab{min-height:var(--zlm-control-height);padding:10px 14px;line-height:1.4;border-radius:8px}
+    #zlm-overlay .zlm-tab-content{padding:var(--zlm-page-inset);overscroll-behavior:contain;scroll-padding-block:var(--zlm-page-inset)}
+    #zlm-overlay .zlm-tab-page{padding:0 0 var(--zlm-space-4);max-width:1050px}
+    #zlm-overlay .zlm-tab-page>h2{font-size:22px;line-height:1.35;margin:0 0 8px;letter-spacing:-.35px}
+    #zlm-overlay .zlm-tab-page>p{font-size:13px;line-height:1.7;margin:0 0 var(--zlm-space-5)}
+    #zlm-overlay .zlm-tab-page>p#zlm-room-info{margin:0 0 var(--zlm-space-1)}
+    #zlm-overlay .zlm-tab-page>.zlm-panel,
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,
+    #zlm-overlay .zlm-tab-page>.zlm-build-methods,
+    #zlm-overlay .zlm-tab-page>.zlm-compact-details,
+    #zlm-overlay .zlm-tab-page>details:not(#zlm-card-editor):not(#zlm-card-draft-box){
+      margin-block:var(--zlm-section-gap) 0!important;
+    }
+    #zlm-overlay .zlm-tab-page>.zlm-panel,
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,
+    #zlm-overlay .zlm-tab-page>details:not(#zlm-card-editor):not(#zlm-card-draft-box):not(.zlm-compact-details){
+      padding:var(--zlm-panel-inset)!important;background:#fff;border:1px solid #e6e6e6;border-radius:var(--zlm-card-radius);
+    }
+    #zlm-overlay .zlm-tab-page>details>summary{padding:0;line-height:1.6}
+    #zlm-overlay .zlm-panel h2{line-height:1.4}
+    #zlm-overlay .zlm-panel h3{line-height:1.5}
+    #zlm-overlay .zlm-panel p{line-height:1.7}
+    #zlm-overlay .zlm-panel>.zlm-panel{margin:16px 0 0;padding:0;border:0;background:transparent}
+    #zlm-overlay .zlm-grid,#zlm-overlay .zlm-settings-content .zlm-grid{gap:var(--zlm-space-4);align-items:start}
+    #zlm-overlay .zlm-field{gap:var(--zlm-space-2);line-height:1.45;align-content:start}
+    #zlm-overlay .zlm-field>span:first-child{min-width:0;overflow-wrap:anywhere}
+    #zlm-overlay :is(.zlm-btn,.zlm-head-btn,.zlm-eye){min-height:var(--zlm-control-height);padding:8px 14px;line-height:1.4;border-radius:8px}
+    #zlm-overlay .zlm-close{min-height:var(--zlm-control-height);min-width:var(--zlm-control-height);padding:4px}
+    #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay select{
+      min-height:var(--zlm-control-height);padding:9px 12px;line-height:1.45;border:1px solid #dedede;border-radius:8px;background-color:#fff;
+    }
+    #zlm-overlay select{width:100%;min-width:0}
+    #zlm-overlay textarea{padding:12px 14px;border-radius:8px;line-height:1.7}
+    #zlm-overlay .zlm-check{min-height:var(--zlm-control-height);gap:10px;line-height:1.5}
+    #zlm-overlay .zlm-secret-row{gap:8px}
+    #zlm-overlay .zlm-eye{flex-basis:var(--zlm-control-height);padding:6px}
+    #zlm-overlay .zlm-actions,#zlm-overlay .zlm-setting-group .zlm-actions{gap:8px;margin:16px 0 0}
+    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:12px 16px;margin:12px 0 0;border-radius:8px;line-height:1.65;font-size:13px}
+    #zlm-overlay .zlm-tab-page .zlm-health{gap:12px;margin:20px 0}
+    #zlm-overlay .zlm-health-card{padding:16px;border-radius:10px;min-width:0}
+    #zlm-overlay .zlm-health-card strong{line-height:1.25;margin:0 0 8px;font-size:26px}
+    #zlm-overlay .zlm-health-card span{display:block;line-height:1.5;font-size:12px;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-home-next h3,#zlm-overlay .zlm-build-method h3{margin:0 0 8px;font-size:16px}
+    #zlm-overlay .zlm-home-next p,#zlm-overlay .zlm-build-method p{margin:0 0 16px;line-height:1.7}
+    #zlm-overlay .zlm-build-methods{gap:16px;align-items:stretch}
+    #zlm-overlay .zlm-build-method{padding:var(--zlm-panel-inset);border-radius:var(--zlm-card-radius)}
+    #zlm-overlay .zlm-home-next .zlm-actions{margin:0}
+    #zlm-overlay .zlm-build-method>.zlm-actions,#zlm-overlay .zlm-build-method>button{margin-top:auto}
+    #zlm-overlay .zlm-library-filters{gap:12px;align-items:end;margin:0 0 16px}
+    #zlm-overlay .zlm-library-toolbar{margin:16px 0 0}
+    #zlm-overlay #zlm-library-advanced{margin:12px 0 0!important}
+    #zlm-overlay .zlm-compact-details{padding:12px 16px;border-radius:10px;margin:16px 0 0}
+    #zlm-overlay .zlm-compact-details>summary{padding:0;line-height:1.6}
+    #zlm-overlay .zlm-compact-details[open]>summary{margin-bottom:16px}
+    #zlm-overlay #zlm-card-editor,#zlm-overlay #zlm-card-draft-box{padding:var(--zlm-panel-inset);border-radius:var(--zlm-card-radius);margin:16px 0 0}
+    #zlm-overlay #zlm-card-editor>summary,#zlm-overlay #zlm-card-draft-box>summary{padding:0;line-height:1.6}
+    #zlm-overlay #zlm-card-editor[open]>summary,#zlm-overlay #zlm-card-draft-box[open]>summary{margin-bottom:20px}
+    #zlm-overlay #zlm-card-editor .zlm-editor-expert{padding-top:12px;margin-top:0}
+    #zlm-overlay #zlm-card-extra>.zlm-grid{margin-top:12px}
+    #zlm-overlay #zlm-card-editor [data-action="save-card"]+button{margin:12px 0 0 8px}
+    #zlm-overlay #zlm-card-count{margin:24px 0 12px;font-size:12px;line-height:1.5}
+    #zlm-overlay #zlm-card-list.zlm-readable-cards{gap:16px;margin:0}
+    #zlm-overlay .zlm-readable-card{padding:var(--zlm-panel-inset);gap:12px;border-radius:var(--zlm-card-radius)}
+    #zlm-overlay .zlm-readable-head{gap:8px;line-height:1.5}
+    #zlm-overlay .zlm-card-mode{padding:4px 8px;border-radius:6px}
+    #zlm-overlay .zlm-card-title-text{margin:0;font-size:16px;line-height:1.45}
+    #zlm-overlay .zlm-card-readable-text{font-size:14px;line-height:1.75}
+    #zlm-overlay .zlm-card-sub,#zlm-overlay .zlm-card-keywords{margin:0;font-size:12px;line-height:1.6}
+    #zlm-overlay .zlm-card-expand{padding:6px 0;min-height:28px;line-height:1.4}
+    #zlm-overlay .zlm-card-footer{padding-top:12px;gap:12px;flex-wrap:wrap}
+    #zlm-overlay .zlm-card-footer .zlm-btn{min-height:36px}
+    #zlm-overlay .zlm-card-source{font-size:12px;min-width:0;flex:1;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-card-options>summary{font-size:12px!important;line-height:1.5;padding:4px 0}
+    #zlm-overlay .zlm-card-options[open]>summary{margin-bottom:8px}
+    #zlm-overlay .zlm-card-options .zlm-actions{margin-top:12px}
+    #zlm-overlay .zlm-more-cards{margin:16px 0 0}
+    #zlm-overlay .zlm-card-empty{padding:24px 16px;margin:0}
+    #zlm-overlay .zlm-memory-blocks,#zlm-overlay #zlm-turn-list{gap:16px}
+    #zlm-overlay .zlm-memory-block,#zlm-overlay .zlm-turn{padding:var(--zlm-panel-inset);border-radius:var(--zlm-card-radius);line-height:1.75}
+    #zlm-overlay .zlm-memory-block h3{margin:0 0 12px}
+    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{margin:16px 0 24px;line-height:1.85}
+    #zlm-overlay [data-archive-page=engine] .zlm-panel>details{margin:16px 0 0}
+    #zlm-overlay [data-archive-page=engine] .zlm-panel>details[open]{padding-bottom:8px}
+    #zlm-overlay #zlm-injection-report{padding:16px;margin:16px 0 0;line-height:1.75}
+    #zlm-overlay .zlm-settings-content{gap:var(--zlm-section-gap)}
+    #zlm-overlay .zlm-settings-content>.zlm-panel{padding:var(--zlm-panel-inset);border-radius:var(--zlm-card-radius)}
+    #zlm-overlay .zlm-setting-group h2{font-size:16px;margin:0 0 20px;line-height:1.4}
+    #zlm-overlay .zlm-setting-group h3{margin:0 0 12px}
+    #zlm-overlay .zlm-setting-row{padding:16px 0;gap:16px}
+    #zlm-overlay .zlm-setting-row p{margin:4px 0 0;line-height:1.65}
+    #zlm-overlay .zlm-setting-hint{margin:8px 0 16px;line-height:1.65}
+    #zlm-overlay .zlm-setting-group>.zlm-field{margin:16px 0 0!important}
+    #zlm-overlay .zlm-setting-group>h2+.zlm-field{margin-top:0!important}
+    #zlm-overlay .zlm-setting-group>details{margin:16px 0 0;padding-top:12px;border-top:1px solid #eee}
+    #zlm-overlay .zlm-setting-group>details>summary{padding:0;line-height:1.6}
+    #zlm-overlay .zlm-setting-group>details[open]>summary{margin-bottom:16px}
+    #zlm-overlay .zlm-setting-group>details .zlm-field{margin:12px 0}
+    #zlm-overlay .zlm-ooc-list{gap:12px;margin:0}
+    #zlm-overlay .zlm-ooc-entry{border-radius:var(--zlm-card-radius)}
+    #zlm-overlay #zlm-card-list .zlm-ooc-title{padding:16px 20px;gap:12px;margin:0;line-height:1.5}
+    #zlm-overlay .zlm-ooc-chat{padding:20px;gap:20px}
+    #zlm-overlay .zlm-ooc-line{gap:8px}
+    #zlm-overlay .zlm-ooc-bubble{padding:12px 16px;line-height:1.75}
+    #zlm-overlay .zlm-ooc-entry>.zlm-actions{padding:0 16px 16px}
+    #zlm-overlay .zlm-ooc-edit{gap:16px}
+    #zlm-overlay #zlm-status:not(:empty){padding:10px 16px;max-height:72px;line-height:1.5}
+    #zlm-overlay :is(button,summary,[role=tab]):focus-visible{outline:2px solid #777!important;outline-offset:2px!important}
+    #zlm-overlay :is(input,textarea,select):focus-visible{border-color:#999;box-shadow:0 0 0 2px #e7e7e7!important}
+    @media(min-width:900px){
+      #zlm-overlay .zlm-shell{width:min(1184px,calc(100vw - 48px));height:min(800px,calc(100dvh - 64px))}
+      #zlm-overlay .zlm-tab-workspace{grid-template-columns:184px minmax(0,1fr)}
+    }
+    @media(max-width:899px){
+      #zlm-overlay{--zlm-page-inset:20px;--zlm-panel-inset:16px;--zlm-section-gap:20px;--zlm-control-height:42px}
+      #zlm-overlay .zlm-head{min-height:60px;padding:10px 16px}
+      #zlm-overlay .zlm-tab-nav{padding:8px 12px!important;gap:8px;scrollbar-width:none}
+      #zlm-overlay .zlm-tab-nav::-webkit-scrollbar{display:none}
+      #zlm-overlay .zlm-tab-nav .zlm-tab{flex:0 0 auto;padding:9px 13px;font-size:13px}
+    }
+    @media(max-width:700px){
+      #zlm-overlay .zlm-library-filters{gap:12px}
+      #zlm-overlay #zlm-card-list.zlm-readable-cards,#zlm-overlay .zlm-build-methods{grid-template-columns:minmax(0,1fr)}
+      #zlm-overlay #zlm-memory-blocks{grid-template-columns:minmax(0,1fr)}
+    }
+    @media(max-width:540px){
+      #zlm-overlay{--zlm-page-inset:16px;--zlm-panel-inset:16px;--zlm-section-gap:20px;--zlm-control-height:44px}
+      #zlm-overlay .zlm-head{padding:10px 16px;min-height:60px;gap:8px}
+      #zlm-overlay .zlm-head h1{font-size:18px}
+      #zlm-overlay .zlm-head-actions{gap:4px}
+      #zlm-overlay .zlm-tab-page>h2{font-size:20px}
+      #zlm-overlay .zlm-tab-page .zlm-health{gap:8px;margin:16px 0}
+      #zlm-overlay .zlm-health-card{padding:12px}
+      #zlm-overlay .zlm-health-card strong{font-size:22px}
+      #zlm-overlay .zlm-health-card span{font-size:11px}
+      #zlm-overlay .zlm-grid{gap:16px}
+      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]),select),#zlm-overlay :is(textarea,select){font-size:16px}
+      #zlm-overlay .zlm-card-footer .zlm-btn{min-height:40px}
+      #zlm-overlay #zlm-card-list .zlm-ooc-title{padding:16px}
+      #zlm-overlay .zlm-ooc-chat{padding:16px}
+      #zlm-overlay .zlm-setting-row{gap:12px}
     }
   `);
 
