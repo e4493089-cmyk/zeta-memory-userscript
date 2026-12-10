@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.18
+// @version      1.8.19
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.18";
+  const ZEROBOOK_VERSION="1.8.19";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2346,7 +2346,7 @@
       .field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500}
       button,select,textarea{font-family:inherit;color:var(--text);-webkit-tap-highlight-color:transparent}
       select{appearance:none;-webkit-appearance:none;width:100%;height:34px;min-height:34px;line-height:32px;margin:0;padding:0 34px 0 11px;border:1px solid var(--border);border-radius:8px;font-size:12px;font-weight:400;background:#F2F5F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23637887' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;background-size:14px;cursor:pointer}
-      textarea{display:block;width:100%;min-height:92px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px;font-weight:400;line-height:1.65;resize:vertical}
+      textarea{display:block;width:100%;min-height:92px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;font-weight:400;line-height:1.65;resize:vertical}
       textarea::placeholder{color:#82919B;opacity:1}
       select:focus,textarea:focus,button:focus,summary:focus{outline:none;box-shadow:none}
       select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #B6C3CB;outline-offset:2px}
@@ -2364,7 +2364,7 @@
       button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
       button.primary:hover:not(:disabled){background:#3B5263;border-color:#3B5263}
       button:disabled{opacity:.55;cursor:default}
-      @media(max-width:540px){section{padding:16px;gap:12px}select,button{min-height:36px}select{height:36px;line-height:34px}textarea{font-size:16px}}
+      @media(max-width:540px){section{padding:16px;gap:12px}select,button{min-height:36px}select{height:36px;line-height:34px}textarea{font-size:12px}}
     `;
     box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","zlm-report-title");
     const header=document.createElement("header"),title=document.createElement("h2");title.id="zlm-report-title";title.textContent="제로북 오류 제보";
@@ -3032,7 +3032,7 @@
     #zlm-overlay #zlm-card-list>[data-source-view]{grid-column:1/-1;min-width:0}
     #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{font-family:inherit;font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none!important;overflow:visible!important;background:#fff;color:#383838}
     #zlm-overlay #zlm-draft-review-box textarea{min-height:150px}
-    #zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:16px}
+    #zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:12px}
     @media(max-width:700px){
       #zlm-overlay #zlm-card-list.zlm-readable-cards,#zlm-overlay .zlm-build-methods{grid-template-columns:minmax(0,1fr)}
       #zlm-overlay .zlm-library-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
@@ -3190,7 +3190,7 @@
       #zlm-overlay .zlm-health-card strong{font-size:22px}
       #zlm-overlay .zlm-health-card span{font-size:11px}
       #zlm-overlay .zlm-grid{gap:16px}
-      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]),select),#zlm-overlay :is(textarea,select){font-size:16px}
+      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]),select),#zlm-overlay :is(textarea,select){font-size:12px}
       #zlm-overlay .zlm-card-footer .zlm-btn{min-height:40px}
       #zlm-overlay #zlm-card-list .zlm-ooc-title{padding:16px}
       #zlm-overlay .zlm-ooc-chat{padding:16px}
@@ -3356,7 +3356,7 @@
     @media(max-width:540px){
       #zlm-overlay .zlm-head h1{font-size:16px}
       #zlm-overlay .zlm-tab-page>h2{font-size:17px}
-      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay :is(textarea,select),#zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:16px}
+      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay :is(textarea,select),#zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:12px}
       #zlm-overlay .zlm-card-footer .zlm-btn{min-height:36px}
       #zlm-overlay .zlm-library-tools{padding:12px}
       #zlm-overlay [data-archive-page=library]>.zlm-library-disclosures{grid-template-columns:minmax(0,1fr);gap:8px}
@@ -3402,7 +3402,7 @@
     #zlm-overlay #zlm-legacy-ooc-link[hidden],#zlm-overlay #zlm-legacy-ooc-back[hidden]{display:none!important}
     #zlm-overlay #zlm-legacy-ooc-back{margin:0 0 12px}
     @media(max-width:899px){#zlm-overlay select,#zlm-overlay .zlm-field select{height:36px!important;min-height:36px!important;max-height:36px!important;line-height:34px!important}}
-    @media(max-width:540px){#zlm-overlay #zlm-user-note{font-size:16px;min-height:240px}#zlm-overlay .zlm-usernote-panel{padding:16px}}
+    @media(max-width:540px){#zlm-overlay #zlm-user-note{font-size:12px;min-height:240px}#zlm-overlay .zlm-usernote-panel{padding:16px}}
   `);
 
 
@@ -3518,12 +3518,14 @@
     #zlm-overlay .zlm-tab-page .zlm-grid,#zlm-overlay .zlm-settings-content .zlm-grid{gap:var(--zlm-field-gap);align-items:start}
     #zlm-overlay .zlm-field{gap:var(--zlm-label-gap);line-height:1.45;min-width:0}
     #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay select{
-      min-height:var(--zlm-input-height);font-size:13px;line-height:1.45;box-sizing:border-box
+      min-height:var(--zlm-input-height);font-size:12px;line-height:1.45;box-sizing:border-box
     }
     #zlm-overlay select,#zlm-overlay .zlm-field select{height:var(--zlm-input-height)!important;min-height:var(--zlm-input-height)!important;max-height:var(--zlm-input-height)!important;line-height:calc(var(--zlm-input-height) - 2px)!important;padding:0 36px 0 12px!important}
     #zlm-overlay .zlm-field input:not([type=checkbox]):not([type=radio]):not([type=file]){padding:7px 12px}
     #zlm-overlay #zlm-card-search{padding-left:32px!important}
-    #zlm-overlay textarea{display:block;padding:12px;font-size:13px;line-height:1.65}
+    #zlm-overlay textarea{display:block;padding:12px;font-size:12px;line-height:1.65}
+    /* Match the 12px label typography, including standalone and dynamically created controls. */
+    #zlm-overlay :is(select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden])),#zlm-overlay :is(select,textarea,input)::placeholder{font-size:12px!important}
     #zlm-overlay .zlm-check{gap:8px;min-height:var(--zlm-control-height)}
     #zlm-overlay .zlm-secret-row{gap:8px}
     #zlm-overlay .zlm-actions,#zlm-overlay .zlm-setting-group .zlm-actions{gap:8px;margin:12px 0 0}
@@ -3639,7 +3641,7 @@
       #zlm-overlay{--zlm-page-inset:16px;--zlm-card-pad:12px;--zlm-major-gap:20px;--zlm-field-gap:12px}
       #zlm-overlay .zlm-tab-page>.zlm-page-intro{padding-bottom:12px!important}
       #zlm-overlay .zlm-page-intro>h2{font-size:17px!important}
-      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay textarea{font-size:16px}
+      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay textarea{font-size:12px}
     }
   `);
 
