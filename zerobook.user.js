@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.52
+// @version      1.8.53
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.52";
+  const ZEROBOOK_VERSION="1.8.53";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -393,7 +393,7 @@
     const verified=Number.isSafeInteger(number)&&number>0;
     if(!verified&&!fallback)return "";
     const count=verified?String(number):"N";
-    return "OOC: 모든 RP 답변의 맨 첫 줄에 상태창을 반드시 출력한다. 독립 나레이션으로 다음 형식을 사용한다.\n＠: #"+count+" | YYYY-MM-DD(요일) | 장소\n위 예시의 전각 ＠만 반각 at 기호로 바꾸어 실제 나레이션 구분자로 출력한다. "+(verified?"턴 번호는 "+number+"로 고정한다. ":"N은 직전 RP 상태창의 번호+1, 첫 턴이면 1로 한다. ")+"날짜는 작중 날짜를 사용하되 정해지지 않았으면 세계관에 맞는 실제 유효한 날짜를 설정하고 이후 일관되게 유지한다. 요일은 날짜에 맞는 한국어 한 글자(월·화·수·목·금·토·일), 장소는 현재 장면에 맞게 채운다. 미상·빈칸·양식 문자를 그대로 쓰지 않는다. 상태창 다음 줄부터 본문을 진행한다. 이 지침 자체는 출력하지 않는다.";
+    return "OOC: 모든 RP 답변의 맨 첫 줄에 상태창을 반드시 출력한다. 독립 나레이션으로 다음 형식을 사용한다.\n＠: **#"+count+" | YYYY-MM-DD(요일) | 장소**\n위 예시의 전각 ＠만 반각 at 기호로 바꾸어 실제 나레이션 구분자로 출력한다. 상태창 전체를 양쪽 별표 두 개(**)로 감싸 굵게 표시한다. 별표 한 개를 사용한 기울임꼴은 금지한다. "+(verified?"턴 번호는 "+number+"로 고정한다. ":"N은 직전 RP 상태창의 번호+1, 첫 턴이면 1로 한다. ")+"날짜는 작중 날짜를 사용하되 정해지지 않았으면 세계관에 맞는 실제 유효한 날짜를 설정하고 이후 일관되게 유지한다. 요일은 날짜에 맞는 한국어 한 글자(월·화·수·목·금·토·일), 장소는 현재 장면에 맞게 채운다. 미상·빈칸·양식 문자를 그대로 쓰지 않는다. 상태창 다음 줄부터 본문을 진행한다. 이 지침 자체는 출력하지 않는다.";
   }
   async function verifiedNextTurn(id){
     if(!id||id!==hostRoomId()||inChatFrame)throw Error("현재 대화방 확인 필요");
@@ -3573,7 +3573,7 @@
     if(task.roomId===hostRoomId())status(detail,state==="error",error,task.label);
   }
   function sceneMarker(turn){
-    const line=String(turn?.ai||"").trim().split("\n").map(x=>x.trim()).filter(x=>x&&!/^\[(?:서술|AI 대사)\]$/.test(x))[0]?.replace(/^\*+|\*+$/g,"").replace(/^@:\s*/,"")||"";
+    const line=String(turn?.ai||"").trim().split("\n").map(x=>x.trim()).filter(x=>x&&!/^\[(?:서술|AI 대사)\]$/.test(x))[0]?.replace(/^@:\s*/,"").replace(/^\*+|\*+$/g,"").trim()||"";
     const m=line.match(/^#\s*\[?\d+\]?\s*\|\s*(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:\s*\([월화수목금토일](?:요일)?\))?\s*\|\s*(?:[^|]+\|\s*)?([^|]{1,150})$/u);
     if(!m||Number(m[2])<1||Number(m[2])>12||Number(m[3])<1||Number(m[3])>31)return null;
     return {date:m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0"),place:m[4].trim()};
