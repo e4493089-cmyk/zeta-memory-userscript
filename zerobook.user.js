@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.8
+// @version      1.8.9
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.8";
+  const ZEROBOOK_VERSION="1.8.9";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3360,6 +3360,8 @@
     #zlm-overlay .zlm-tab-nav .zlm-tab{min-height:var(--zlm-control-height);padding:7px 12px}
     #zlm-overlay .zlm-tab-content{padding:var(--zlm-page-inset)!important;background:#fff}
     #zlm-overlay .zlm-tab-page{display:flex;flex-direction:column;align-items:stretch;gap:var(--zlm-card-gap);padding:0 0 var(--zlm-major-gap)!important;min-width:0}
+    #zlm-overlay [data-archive-page=settings]{max-width:1050px}
+    #zlm-overlay .zlm-setting-group>.zlm-field+#zlm-api-fields{margin-top:0!important}
     #zlm-overlay .zlm-tab-page[hidden],#zlm-overlay [hidden]{display:none!important}
     #zlm-overlay .zlm-tab-page>.zlm-page-intro{display:flex;flex-direction:column;gap:4px;margin:0 0 4px!important;padding:0 0 16px!important;border:0;border-bottom:1px solid var(--za-border);background:transparent}
     #zlm-overlay .zlm-page-intro>h2{font-size:18px!important;font-weight:650;line-height:1.4;letter-spacing:-.25px;margin:0!important}
@@ -3397,6 +3399,7 @@
     #zlm-overlay .zlm-setting-group>.zlm-btn{align-self:flex-start}
     #zlm-overlay .zlm-setting-group>.zlm-setting-hint:not(:first-child),
     #zlm-overlay #zlm-api-fields>.zlm-setting-hint{margin-top:-4px!important}
+    #zlm-overlay .zlm-setting-group>.zlm-field+.zlm-field{margin-top:4px!important}
     #zlm-overlay .zlm-setting-row .zlm-check{margin:0!important}
     #zlm-overlay .zlm-setting-row p{margin:4px 0 0!important}
     #zlm-overlay .zlm-tab-page>.zlm-home-next,
@@ -3431,6 +3434,11 @@
     #zlm-overlay .zlm-setting-hint{font-size:11px;line-height:1.65;margin:8px 0 0}
     #zlm-overlay :is(.zlm-actions,.zlm-btn,.zlm-field,textarea)+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p){margin-top:8px!important}
     #zlm-overlay :is(.zlm-meta,.zlm-setting-hint,p)+:is(.zlm-actions,.zlm-field,.zlm-btn,textarea){margin-top:12px}
+    /* Flex stacks already supply their gaps; avoid adding sibling margins a second time. */
+    #zlm-overlay :is(.zlm-setting-group,#zlm-api-fields,.zlm-usernote-panel) > :is(.zlm-actions,.zlm-note,.zlm-meta,.zlm-check,.zlm-btn,.zlm-grid,textarea){margin:0!important}
+    #zlm-overlay :is(.zlm-setting-group,#zlm-api-fields) > .zlm-setting-hint{margin:-4px 0 0!important}
+    #zlm-overlay :is(.zlm-setting-group,#zlm-api-fields) > .zlm-field{margin:0!important}
+    #zlm-overlay :is(.zlm-setting-group,#zlm-api-fields) > .zlm-field+.zlm-field{margin-top:4px!important}
     #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:12px;margin:0!important;line-height:1.65}
     #zlm-overlay .zlm-tab-page .zlm-health{gap:var(--zlm-card-gap);margin:0!important}
     #zlm-overlay .zlm-health-card{padding:12px;box-shadow:none;border-radius:8px}
@@ -3441,9 +3449,12 @@
     #zlm-overlay .zlm-library-filters>label:has(#zlm-card-search){grid-column:2;grid-row:1}
     #zlm-overlay .zlm-library-filters>label:has(#zlm-card-sort){grid-column:3;grid-row:1}
     #zlm-overlay .zlm-library-filters>#zlm-people-filter-row{grid-column:1/-1;grid-row:2}
+    #zlm-overlay .zlm-library-filters:has(>label:has(#zlm-card-filter)[hidden])>label:has(#zlm-card-search){grid-column:1/-1;grid-row:1}
     #zlm-overlay .zlm-library-command-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
     #zlm-overlay .zlm-library-tools .zlm-library-toolbar,#zlm-overlay .zlm-library-command-row>.zlm-actions{margin:0!important}
     #zlm-overlay #zlm-batch-controls>.zlm-actions{margin:0!important}
+    #zlm-overlay #zlm-batch-controls:not(:has(#zlm-batch-form:not([hidden]),#zlm-similar-results:not(:empty))){display:none!important}
+    #zlm-overlay #zlm-batch-controls>#zlm-batch-form:first-child{margin-top:0!important}
     #zlm-overlay #zlm-batch-form{margin:12px 0 0!important;padding:12px 0 0!important}
     #zlm-overlay #zlm-batch-form>.zlm-actions:first-child{margin:0!important}
     #zlm-overlay #zlm-batch-form .zlm-grid{margin:12px 0 0!important}
@@ -3467,7 +3478,7 @@
     #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary{margin:0 calc(-1 * var(--zlm-card-pad))!important;border-bottom:1px solid var(--za-border)!important}
     #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:not(summary):not([hidden]){margin-top:12px!important;margin-bottom:0!important}
     #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:is(.zlm-setting-hint,.zlm-meta){margin-top:8px!important}
-    #zlm-overlay :is(.zlm-compact-details,.zlm-setting-group)>details+details{margin-top:12px!important}
+    #zlm-overlay .zlm-compact-details>details+details{margin-top:12px!important}
     #zlm-overlay #zlm-card-editor .zlm-editor-expert{margin:0!important;padding-top:12px}
     #zlm-overlay #zlm-card-editor [data-action="save-card"]+button{margin:12px 0 0 8px}
     #zlm-overlay #zlm-card-extra>.zlm-grid{margin-top:12px}
