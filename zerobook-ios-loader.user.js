@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader
-// @version      1.1.0
+// @version      1.1.1
 // @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html
@@ -152,6 +152,7 @@
         port.onmessage=e=>{
           const m=e.data;
           if(m?.type==="go")void forward(m.body,true);
+          else if(m?.type==="bypass")void forward(undefined,false);
           else if(m?.type==="stop"){stopped=true;try{void reader?.cancel().catch(()=>{});}catch(_){}}
         };
         try{window.postMessage({protocol,token,type:"request",url,method,body,headers,credentials,mode},origin,[channel.port2]);}
@@ -176,12 +177,12 @@
       // Auxiliary carrier requests use ordinary browser fetch, not privileged GM requests.
       return nativeFetch(input,init);
     }};
-    let installed=false,active=false,resolveReady,healthFailed=false;
+    let installed=false,active=false,resolveReady,healthFailed=false,healthTimer;
     const ready=new Promise(r=>{resolveReady=r;});
     const post=type=>window.postMessage({protocol,token,type},origin);
     const announce=ok=>{
       if(ok||healthFailed)return;
-      healthFailed=true;active=false;
+      healthFailed=true;active=false;clearTimeout(healthTimer);
       try{post("disable");}catch(_){}
       // Never report an isolated-world hook as a working page hook.
       relayPage.__zetaLongMemoryFetchHook=false;
@@ -192,10 +193,10 @@
       const m=e.data;
       if(e.source!==window||e.origin!==origin||m?.protocol!==protocol||m.token!==token)return;
       if(m.type==="installed"&&m.ok===true){installed=true;resolveReady(true);return;}
-      if(m.type==="health"){if(active)announce(m.ok===true);return;}
+      if(m.type==="health"){clearTimeout(healthTimer);if(active)announce(m.ok===true);return;}
       if(m.type!=="request")return;
       const port=e.ports?.[0];if(!port)return;
-      const failOpen=()=>{try{port.postMessage({type:"go"});port.close();}catch(_){}};
+      const failOpen=()=>{try{port.postMessage({type:"bypass"});port.close();}catch(_){}};
       if(!active||!relayRoute(m.url,m.method)||!Array.isArray(m.headers)||m.headers.length>80||
         !m.headers.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==="string"&&x[0].length<=256&&typeof x[1]==="string"&&x[1].length<=16384)||
         (m.body!==undefined&&(typeof m.body!=="string"||m.body.length>262144))){failOpen();return;}
@@ -263,13 +264,18 @@
       if(!installed){relayPage.fetch=undefined;return false;}
       active=typeof relayPage.fetch==="function"&&relayPage.__zetaLongMemoryFetchHook===true;
       if(!active)return false;
-      post("ready");
-      const probe=()=>{if(active)post("probe");};
+      const check=type=>{
+        if(!active)return;
+        clearTimeout(healthTimer);healthTimer=setTimeout(()=>announce(false),3000);
+        try{post(type);}catch(_){announce(false);}
+      };
+      check("ready");
+      const probe=()=>check("probe");
       window.addEventListener("pageshow",probe);
       document.addEventListener("visibilitychange",()=>{if(!document.hidden)probe();});
       setTimeout(probe,1500);setTimeout(probe,5000);
       return true;
-    },manual(){active=false;relayPage.fetch=undefined;}};
+    },manual(){active=false;clearTimeout(healthTimer);relayPage.fetch=undefined;}};
   }
 
   // GM capabilities stay in the manager's isolated world.
