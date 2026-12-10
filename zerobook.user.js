@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.74
+// @version      1.8.75
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.74";
+  const ZEROBOOK_VERSION="1.8.75";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -376,6 +376,62 @@
       at=value.indexOf(USER_OOC_START,begin);
     }
     return value;
+  }
+  // Only complete, bounded internal blocks are removed from copy arguments.
+  // Preserve normal whitespace, ordinary OOC, and unmatched marker text.
+  function cleanCopiedText(value){
+    if(typeof value!=="string")return value;
+    if(!value.includes("ZETA_USER_OOC_V1")&&!value.includes("ZETA_LOCAL_MEMORY_")&&!value.includes("ZETA_MEMORY_CONTEXT_V2"))return value;
+    const start=/\[ZETA_USER_OOC_V1\]|\[ZETA_MEMORY_CONTEXT_V2\]|(?:<!--[ \t]*|&lt;!--[ \t]*)?ZETA_LOCAL_MEMORY_V1\b/g;
+    const all=[...value.matchAll(start)],ranges=[];
+    for(let i=0;i<all.length;i++){
+      const m=all[i],body=m.index+m[0].length,user=m[0]==="[ZETA_USER_OOC_V1]",legacy=m[0]==="[ZETA_MEMORY_CONTEXT_V2]";
+      const end=user?/\[\/ZETA_USER_OOC_V1\]/g:legacy?/\[\/ZETA_MEMORY_CONTEXT_V2\]/g:/ZETA_LOCAL_MEMORY_END\b(?:[ \t]*(?:-->|--&gt;))?/g;
+      end.lastIndex=body;const e=end.exec(value);
+      if(!e||e.index+e[0].length-m.index>(user?5000:55000)||all[i+1]&&all[i+1].index<e.index)continue;
+      let begin=m.index;
+      if(value.slice(Math.max(0,begin-4),begin)==="\r\n\r\n")begin-=4;
+      else if(value.slice(Math.max(0,begin-2),begin)==="\n\n")begin-=2;
+      ranges.push([begin,e.index+e[0].length]);
+    }
+    if(!ranges.length)return value;
+    let result="",at=0;
+    for(const [begin,end] of ranges){result+=value.slice(at,Math.max(at,begin));at=end;}
+    return result+value.slice(at);
+  }
+  function installClipboardCleaner(target,cleaner,exporter){
+    try{
+      const clipboard=target.navigator?.clipboard;
+      if(!clipboard||typeof clipboard.writeText!=="function")return false;
+      const original=clipboard.writeText;
+      if(original.__zerobookCopyClean)return true;
+      const wrapped=function(...args){
+        if(typeof args[0]==="string")try{args[0]=cleaner(args[0]);}catch(_){}
+        // Keep transient user activation and native promise / error behavior.
+        return original.apply(this,args);
+      };
+      const hook=typeof exporter==="function"?exporter(wrapped,target):wrapped;
+      try{Object.defineProperty(hook,"__zerobookCopyClean",{value:true});}catch(_){}
+      try{Object.defineProperty(clipboard,"writeText",{configurable:true,writable:true,value:hook});}
+      catch(_){Object.defineProperty(Object.getPrototypeOf(clipboard),"writeText",{configurable:true,writable:true,value:hook});}
+      return clipboard.writeText===hook||clipboard.writeText.__zerobookCopyClean===true;
+    }catch(_){return false;}
+  }
+  function installCopyFilter(){
+    // Stay/Tampermonkey can access the page directly. The iOS isolated relay
+    // exposes only fetch/document/location, so install a tiny page-only hook.
+    if(installClipboardCleaner(W,cleanCopiedText,typeof exportFunction==="function"?exportFunction:undefined))return;
+    const attach=()=>{
+      const root=document.head||document.documentElement;if(!root)return false;
+      const script=document.createElement("script"),nonce=document.querySelector("script[nonce]")?.nonce;
+      if(nonce)script.nonce=nonce;
+      script.textContent="("+installClipboardCleaner.toString()+")(window,("+cleanCopiedText.toString()+"));";
+      try{root.appendChild(script);return true;}catch(_){return false;}finally{script.remove();}
+    };
+    if(!attach()){
+      const observer=new MutationObserver(()=>{if(attach())observer.disconnect();});
+      observer.observe(document,{childList:true,subtree:true});setTimeout(()=>observer.disconnect(),2500);
+    }
   }
   function displayMode(options){
     if(options?.displayMode==="none")return "none";
@@ -6698,7 +6754,7 @@
   `);
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { cleanCopiedText, installClipboardCleaner, statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
@@ -6707,6 +6763,7 @@
   if (!inChatFrame) {
     try{diagStage="menu";GM_registerMenuCommand("제로북 열기", openPanel);GM_registerMenuCommand("제로북 상세 오류 진단",()=>void openDiagnosticReport());GM_registerMenuCommand("제로북 이전 GM 저장본 복구",()=>{resetToLegacyStorage().then(changed=>{if(changed)location.reload();}).catch(e=>status(e.message,true,e,"이전 저장본 복구"));});runtimeStage("menu","menu-ready");}catch(e){runtimeDiag("own-script-error",{stage:"menu",reason:diagReason(e)});reportFallbackButton(true);}
   }
+  installCopyFilter();
   diagStage="mask";startOocMask();runtimeStage("mask","ooc-mask-start");
   if(inChatFrame){frameReady=true;diagCoreReady=true;startFrameLauncher();return;}
   runtimeStage("migration","migration-start");let migrated=false;
