@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.31
+// @version      1.8.32
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.31";
+  const ZEROBOOK_VERSION="1.8.32";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -1054,7 +1054,7 @@
     if (!user && !aiText) return;
     const state = await getState();
     const room = state.rooms[roomId] ||= normalizeRoom({}, roomId);
-    const identity=currentRoomIdentity(roomId);room.roomTitle=identity.title||room.roomTitle;room.participantNames=roomParticipantList(room.participantNames,identity.names,replySpeakerNames(event?.replyMessage));
+    const identity=currentRoomIdentity(roomId);room.roomTitle=identity.title||room.roomTitle;if(identity.names.length)room.participantNames=identity.names;
     room.roomName = room.roomName || room.participantNames.join(" · ");
     room.url = roomUrl(roomId);
     const responseId = event?.replyMessage?.id;
@@ -2077,59 +2077,85 @@
   }
   function namesFromRoomEntity(entity){
     if(!entity||typeof entity!=="object")return [];
-    const sources=[entity,entity.plot,entity.about,entity.draft,entity.plot?.about,entity.plot?.draft,entity.draft?.about,entity.plot?.draft?.about];
-    return roomParticipantList(sources.flatMap(p=>p?[p.firstCharacterName,p.characterName,...["characters","characterProfiles","chatProfiles","plotCharacters","participants"].flatMap(key=>Array.isArray(p[key])?p[key].map(c=>typeof c==="string"?c:c?.name||c?.nickname||c?.displayName||c?.display_name||c?.characterName||c?.character?.name):[])]:[]));
+    // Only registered plot profiles. Never read message speakers, participants, or user profiles.
+    const plot=entity.plot&&typeof entity.plot==="object"?entity.plot:entity;
+    const sources=[plot,plot.about,plot.draft,plot.draft?.about];
+    const names=roomParticipantList(sources.flatMap(p=>p?["characters","characterProfiles","chatProfiles","plotCharacters"].flatMap(key=>Array.isArray(p[key])?p[key].filter(c=>!c||typeof c!=="object"||!(c.isUser===true||c.isNarrator===true||["USER","NARRATOR","RIGHT","CENTER"].includes(String(c.role||c.position||"").toUpperCase()))).map(c=>typeof c==="string"?c:c?.name||c?.nickname||c?.displayName||c?.display_name||c?.characterName||c?.character?.name):[]):[]));
+    return names.length?names:roomParticipantList([plot.firstCharacterName,plot.characterName]);
   }
   function currentRoomIdentity(id){
-    const info={title:"",names:[]};
+    const info={title:"",names:[],plotId:""};
     if(!id||id!==roomIdFromUrl())return info;
     const d=W.document,header=d.querySelector('[data-testid="chat-header-profile"]');
-    if(header){
-      const title=header.querySelector("span");
-      info.title=String(title?.dataset?.zrmOriginal||title?.textContent||header.textContent||"").replace(/\s+/g," ").trim();
-    }
+    let fallbackTitle="";
+    if(header){const t=header.querySelector("span");fallbackTitle=String(t?.dataset?.zrmOriginal||t?.textContent||header.textContent||"").replace(/\s+/g," ").trim();}
     const anchors=[header,...d.querySelectorAll('iframe'),d.querySelector('[data-sentry-component="ChatRoomSceneRun"],[data-sentry-component="WebviewChatRoom"],main#contents')].filter(Boolean);
     const seen=new Set();
+    const take=(entity)=>{
+      if(!entity||typeof entity!=="object"||!(entity.id===id||entity.roomId===id))return;
+      const plot=entity.plot&&typeof entity.plot==="object"?entity.plot:null;
+      const pid=String(plot?.id||plot?.plotId||entity.plotId||"");
+      if(/^[A-Za-z0-9_-]{1,100}$/.test(pid)&&(!info.plotId||info.plotId===pid))info.plotId=pid;
+      if(plot&&(!pid||!info.plotId||info.plotId===pid)){
+        const title=String(plot.name||plot.title||"").trim();
+        if(title)info.title=title;
+        const names=namesFromRoomEntity(plot);
+        if(names.length>info.names.length)info.names=names;
+      }
+      if(!info.title)info.title=String(entity.roomName||entity.title||entity.name||"").trim();
+    };
     for(const anchor of anchors){
       if(anchor.tagName==="IFRAME"&&!isVersionedSceneUrl(anchor.src))continue;
       const key=Object.keys(anchor).find(k=>k.startsWith("__reactFiber$"));
       for(let fiber=key&&anchor[key],depth=0;fiber&&depth<40;fiber=fiber.return,depth++){
         if(seen.has(fiber))break;seen.add(fiber);
-        const p=fiber.memoizedProps;
-        if(!p||typeof p!=="object")continue;
-        const candidates=[p,p.room,p.initialRoom,p.data?.room,p.roomData,p.data,...Object.values(p).filter(v=>v&&typeof v==="object"&&!Array.isArray(v)&&(v.id===id||v.roomId===id))];
-        for(const e of candidates){
-          if(!e||typeof e!=="object"||!(e.id===id||e.roomId===id))continue;
-          info.names=roomParticipantList(info.names,namesFromRoomEntity(e));
-          if(!info.title)info.title=String(e.roomName||e.title||e.name||e.plot?.title||e.plot?.name||"").trim();
-          // Scene props may carry the matching room ID and plot separately.
-          if(p.roomId===id)info.names=roomParticipantList(info.names,namesFromRoomEntity(p));
+        for(const p of [fiber.memoizedProps,fiber.pendingProps]){
+          if(!p||typeof p!=="object")continue;
+          for(const e of [p,p.room,p.initialRoom,p.data?.room,p.roomData,p.data,...Object.values(p).filter(v=>v&&typeof v==="object"&&!Array.isArray(v)&&(v.id===id||v.roomId===id))])take(e);
         }
       }
     }
-    if(!inChatFrame&&!info.title){
-      const title=String(d.title||"").replace(/\s*[-–|]\s*제타.*$/i,"").trim();
-      if(title&&!/^(제타|zeta|zeta ai)$/i.test(title))info.title=title;
-    }
-    const visible=[...d.querySelectorAll('[data-sentry-component="LeftTextContent"] .caption1,[data-sentry-component="LeftProfile"] img[alt]')].map(e=>String(e.getAttribute("alt")||e.textContent||"").replace(/^@+/,"").replace(/[:：]+$/,"").trim());
-    info.names=roomParticipantList(info.names,visible);
+    if(!info.title&&!inChatFrame){const title=String(d.title||"").replace(/\s*[-–|]\s*제타.*$/i,"").trim();if(title&&!/^(제타|zeta|zeta ai)$/i.test(title))info.title=title;}
+    if(!info.title)info.title=fallbackTitle;
     return info;
+  }
+  const roomPlotIdentityCache=new Map();
+  async function requestPlotIdentity(id,plotId){
+    if(inChatFrame||id!==hostRoomId()||!/^[A-Za-z0-9_-]{1,100}$/.test(plotId||""))return null;
+    const key=id+"|"+plotId,prior=roomPlotIdentityCache.get(key);
+    if(prior&&Date.now()-prior.at<60000)return prior.promise;
+    const promise=(async()=>{
+      const controller=new AbortController();let timer;
+      try{
+        const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("플롯 정보 조회 시간 초과"));},3500);});
+        const request=findSceneRequest(id);
+        const response=await Promise.race([request({path:"/v1/plots/"+encodeURIComponent(plotId),method:"GET",headers:{Accept:"application/json"}},{signal:controller.signal,redirect:"error"}),deadline]);
+        if(!response.ok||id!==hostRoomId())return null;
+        const raw=await Promise.race([response.json(),deadline]),plot=raw?.data?.plot||raw?.plot||raw?.data||raw;
+        if(!plot||typeof plot!=="object"||Array.isArray(plot)||String(plot.id||plot.plotId||plotId)!==plotId)return null;
+        const names=namesFromRoomEntity(plot),title=String(plot.name||plot.title||"").trim();
+        return {title,names,plotId,verified:true};
+      }catch(_){return null;}finally{clearTimeout(timer);}
+    })();
+    roomPlotIdentityCache.set(key,{at:Date.now(),promise});if(roomPlotIdentityCache.size>20)roomPlotIdentityCache.delete(roomPlotIdentityCache.keys().next().value);
+    return promise;
   }
   async function frameRoomIdentity(id){
     const frame=activeChatFrame(id);if(!frame)return {title:"",names:[]};
     return new Promise(resolve=>{
       let timer,channel;const finish=value=>{clearTimeout(timer);channel?.port1.close();resolve(value);};
       try{channel=new MessageChannel();timer=setTimeout(()=>finish({title:"",names:[]}),600);
-        channel.port1.onmessage=e=>{const v=e.data;finish(id===hostRoomId()&&v?.roomId===id?{title:typeof v.title==="string"?v.title:"",names:roomParticipantList(v.names)}:{title:"",names:[]});};
+        channel.port1.onmessage=e=>{const v=e.data;finish(id===hostRoomId()&&v?.roomId===id?{title:typeof v.title==="string"?v.title:"",names:roomParticipantList(v.names),plotId:/^[A-Za-z0-9_-]{1,100}$/.test(v.plotId||"")?v.plotId:""}:{title:"",names:[]});};
         frame.contentWindow.postMessage({bridge:BRIDGE,type:"room-identity",roomId:id},FRAME_ORIGIN,[channel.port2]);
       }catch(_){finish({title:"",names:[]});}
     });
   }
   function roomDisplayName(room,id){
-    return room?.displayName||room?.roomTitle||roomParticipantList(room?.participantNames,ledgerParticipantNames(room)).join(" · ")||room?.roomName||"대화방 "+String(id||"").slice(-8);
+    return room?.displayName||room?.roomTitle||"대화방 "+String(id||"").slice(-8);
   }
-  function roomHeaderIdentity(room,id,local,remote){
-    return {title:local.title||remote.title||room?.roomTitle||"대화방 "+String(id||"").slice(-8),names:roomParticipantList(local.names,remote.names,room?.participantNames,ledgerParticipantNames(room))};
+  function roomHeaderIdentity(room,id,local,remote,api=null){
+    const metadata=local.plotId&&remote.plotId&&local.plotId!==remote.plotId?local:(local.names?.length>=remote.names?.length?local:remote);
+    return {title:api?.title||metadata.title||local.title||remote.title||room?.roomTitle||"대화방 "+String(id||"").slice(-8),names:roomParticipantList(api?.names?.length?api.names:metadata.names)};
   }
   async function renameCurrentRoom(){
     const id=hostRoomId();if(!id)return;
@@ -4360,12 +4386,14 @@
     const injection=roomId?await get(libraryReportKey(roomId),null):null;
     document.getElementById("zlm-injection-report").textContent=injection?new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자\n"+(injection.sections?"서사 요약 "+injection.sections.narrative+"자 · 고정 "+(injection.sections.fixed||0)+"자 · 현재 "+(injection.sections.state||0)+"자 · 분류형 "+(injection.sections.memory||0)+"자 · 로어북 "+injection.sections.lore+"자\n":"")+injection.picked.map(c=>c.title+" · "+c.reason+" · "+c.chars+"자").join("\n")+"\n제외: "+(injection.skipped||[]).map(x=>x.title+" ("+x.reason+")").join(", ")+"\n\n"+injection.text:"아직 주입 내역 없음";
     if(roomId!==hostRoomId())return;
-    const identity=roomId?roomHeaderIdentity(room,roomId,currentRoomIdentity(roomId),await frameRoomIdentity(roomId)):{title:"대화방에서 열어주세요.",names:[]};
+    const local=roomId?currentRoomIdentity(roomId):{title:"",names:[]},remote=roomId?await frameRoomIdentity(roomId):{title:"",names:[]};
+    const plotIdentity=roomId?await requestPlotIdentity(roomId,local.plotId||remote.plotId):null;
+    const identity=roomId?roomHeaderIdentity(room,roomId,local,remote,plotIdentity):{title:"대화방에서 열어주세요.",names:[]};
     if(roomId!==hostRoomId())return;
     const roomLabel=identity.title;
     document.getElementById("zlm-room-info").textContent = room?.displayName?roomLabel+" · "+room.displayName:roomLabel;
     const roomBadge=document.getElementById("zlm-current-room-name");roomBadge.textContent=roomLabel;roomBadge.title=roomLabel+(room?.displayName?" · 별명: "+room.displayName:"")+" · 클릭하여 이름 변경";roomBadge.disabled=!roomId;
-    const participants=document.getElementById("zlm-room-participants");participants.textContent=identity.names.length?identity.names.join(" · "):"참가자 정보 확인 중";participants.hidden=!roomId;
+    const participants=document.getElementById("zlm-room-participants");participants.textContent=identity.names.join(" · ");participants.hidden=!roomId||!identity.names.length;
     document.getElementById("zlm-room-info").title=roomId||"";
     document.getElementById("zlm-room-meta").textContent = room ? `마지막 변경 ${new Date(room.updatedAt || state.updatedAt).toLocaleString()}` : "아직 저장된 기억이 없습니다.";
     document.getElementById("zlm-memory").value = room?.longMemory.content || "";
@@ -4885,7 +4913,7 @@
     if(inChatFrame||!id||id!==hostRoomId())throw Error("현재 대화방 확인 필요");
     const started=Date.now(),readEpoch=archiveSourceEpoch;traceDiag(id,"archive-read-start",{fullRead:full,taskStage:"archive-read"});let ledger;try{ledger=await fetchArchiveLedger(id,full,onProgress);}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-read",reason:diagReason(e),elapsedMs:Date.now()-started});throw e;}traceDiag(id,"archive-read-end",{fullRead:full,rows:ledger.rows.length,elapsedMs:Date.now()-started,ok:true});
     const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),oldVerifiedAt=room.archiveLedger.verifiedAt,diff=invalidateArchive(room,ledger);
-    const identity=currentRoomIdentity(id);room.roomTitle=identity.title||room.roomTitle;room.participantNames=roomParticipantList(room.participantNames,identity.names,ledgerParticipantNames(room));
+    const identity=currentRoomIdentity(id);room.roomTitle=identity.title||room.roomTitle;if(identity.names.length)room.participantNames=identity.names;
     const completed=archiveTurns(ledger.rows),stamp=now(),previous=new Map(room.turns.map(t=>[t.turnId,t]));
     room.turns=completed.slice(-MAX_TURNS).map((t,i)=>({turnId:t.turnId,user:t.user,ai:t.ai,timestamp:previous.get(t.turnId)?.timestamp||stamp-MAX_TURNS+i,updatedAt:stamp}));
     room.seenTurnIds=[...new Set([...room.seenTurnIds,...room.turns.map(t=>t.turnId)])].slice(-5000);
