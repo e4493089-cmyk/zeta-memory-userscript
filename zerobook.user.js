@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.67
+// @version      1.8.68
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.67";
+  const ZEROBOOK_VERSION="1.8.68";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -4868,7 +4868,7 @@
     const manualBox=document.createElement("section");manualBox.className="zlm-build-method";manualBox.innerHTML='<h3>ChatGPT 등으로 직접 정리</h3><p>① TXT 자료 받기 → ② 외부 AI에 전달 → ③ JSON 가져오기</p>';const manualButtons=document.createElement("div");manualButtons.className="zlm-actions";manualButtons.id="zlm-manual-build-actions";const packet=homeActions.querySelector('[data-action="text-packet"]'),paste=homeActions.querySelector('[data-action="text-paste"]');packet.textContent="① TXT 자료 받기";paste.textContent="③ JSON 가져오기";manualButtons.append(packet,paste);manualBox.append(manualButtons);buildMethods.append(apiBox,manualBox);homeActions.before(buildMethods);
     const homeSummary=document.createElement("button");homeSummary.type="button";homeSummary.className="zlm-btn primary";homeSummary.id="zlm-home-summarize";homeSummary.dataset.action="generate-engine";homeSummary.textContent="지금 요약하기";quickActions.prepend(homeSummary);homeSummary.hidden=true;
     const history=recent;history.style.marginTop="12px";history.querySelector("summary").textContent="최근 대화 확인";
-    const report=injection;report.style.marginTop="12px";report.querySelector("summary").textContent="최근 기억 주입 확인";overview.append(history);const injectionPage=page("injection","주입 기록","최근 선택한 기억과 제외된 이유, 실제 주입 내용을 확인해요.");report.open=true;injectionPage.append(report);
+    const report=injection.querySelector("#zlm-injection-report");report.className="zlm-injection-report-flat";overview.append(history);const injectionPage=page("injection","주입 기록","최근 선택한 기억과 제외된 이유, 실제 주입 내용을 확인해요.");injectionPage.append(report);injection.remove();
     const exportPage=document.createElement("details");exportPage.className="zlm-panel";exportPage.style.marginTop="12px";exportPage.innerHTML="<summary>대화 원문 내보내기</summary>";
     exportPage.innerHTML+=`<div class="zlm-panel"><div class="zlm-grid"><label class="zlm-field">형식<select id="zlm-export-format"><option value="txt">TXT · 화자별</option><option value="md">Markdown</option><option value="json">JSON · 화자·역할 보존 (가져오기 권장)</option></select></label><label class="zlm-field">책갈피<button class="zlm-btn" data-action="export-bookmarks">불러오기</button></label><label class="zlm-field">시작<select id="zlm-export-start"><option value="">대화 시작부터</option></select></label><label class="zlm-field">끝<select id="zlm-export-end"><option value="">대화 끝까지</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="export-chat">대화 내보내기</button><button class="zlm-btn" data-action="pin-bookmark">책갈피 구간 기억 만들기</button></div></div>`;
     enginePage.append(exportPage);memory.removeAttribute("data-library-only");enginePage.append(memory);
@@ -5131,8 +5131,23 @@
     #zlm-overlay .zlm-story-records>p{margin:0!important;line-height:1.45}
     #zlm-overlay .zlm-episode-group{margin:6px 0 0;padding:8px 0 0}
     #zlm-overlay .zlm-episode-group h3{margin:0 0 6px!important}
-    #zlm-overlay #zlm-injection-report{display:flex;flex-direction:column;gap:8px}
-    #zlm-overlay #zlm-injection-report .zlm-record-text{margin:4px 0;line-height:1.5}
+    #zlm-overlay #zlm-injection-report.zlm-injection-report-flat{display:flex;flex-direction:column;gap:12px;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;margin:0!important}
+    #zlm-overlay #zlm-injection-report>.zlm-injection-report-meta{color:var(--za-sub);font-size:12px;line-height:1.5;margin:0!important}
+    #zlm-overlay #zlm-injection-report>.zlm-injection-selected{margin:0;padding:2px 0 0;border:0;background:transparent}
+    #zlm-overlay #zlm-injection-report .zlm-injection-selected>h3{font-size:13px;font-weight:600;margin:0 0 10px!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0!important;padding:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item{position:relative;display:grid;grid-template-columns:12px minmax(0,1fr);column-gap:10px;min-width:0;padding:0 0 13px!important;margin:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item:last-child{padding-bottom:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item:not(:last-child):before{content:"";position:absolute;left:5px;top:11px;bottom:-5px;width:1px;background:var(--za-border)}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-dot{position:relative;z-index:1;justify-self:center;width:7px;height:7px;border-radius:50%;margin-top:6px;background:#7896a8}
+    #zlm-overlay #zlm-injection-report .is-excluded .zlm-injection-timeline-dot{background:#b9c5cb}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-body{min-width:0}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.5}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>strong{font-weight:600;overflow-wrap:anywhere}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>.zlm-meta{flex:none;font-variant-numeric:tabular-nums}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-body>p{margin:2px 0 0!important;line-height:1.45}
+    #zlm-overlay #zlm-injection-report .zlm-injection-list-empty{margin:0!important;color:var(--za-sub);font-size:12px}
+    #zlm-overlay #zlm-injection-report .zlm-injection-raw-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:none;margin:0!important;padding:0!important;background:transparent;border:0;font:inherit;line-height:1.6}
     #zlm-overlay #zlm-recap>h3{margin:8px 0 4px!important}
     #zlm-overlay #zlm-recap>h3:first-child{margin-top:0!important}
     #zlm-overlay #zlm-recap>.zlm-record-text{margin:0!important;line-height:1.55}
@@ -5264,6 +5279,30 @@
     if(d.userKnown)for(const x of d.userSections)row(x.label,fmt(x.chars));
     content.append(mgEl("p","zlm-injection-note","유저노트·상태창은 별도 입력 5,000자 한도. 답변 저장·재조회 기준이며 모델의 실제 회상은 확인하지 못해요."));
   }
+  function renderInjectionReport(root,injection){
+    if(!root)return;
+    const wasExcludedOpen=root.querySelector("#zlm-injection-excluded")?.open||false,wasRawOpen=root.querySelector("#zlm-injection-raw")?.open||false;
+    root.replaceChildren();
+    if(!injection){root.append(mgEl("p","zlm-meta","아직 주입 내역 없음"));return;}
+    const picked=Array.isArray(injection.picked)?injection.picked:[],skipped=Array.isArray(injection.skipped)?injection.skipped:[];
+    const meta=mgEl("p","zlm-injection-report-meta",new Date(injection.at).toLocaleString()+" · "+(injection.method||"주입 기록")+" · "+Number(injection.chars||0).toLocaleString()+"자");root.append(meta);
+    function timeline(rows,excluded=false){
+      if(!rows.length)return mgEl("p","zlm-injection-list-empty",excluded?"제외된 기억 없음":"선정된 기억 없음");
+      const list=mgEl("ol","zlm-injection-timeline"+(excluded?" is-excluded":""));
+      for(const c of rows){
+        const row=mgEl("li","zlm-injection-timeline-item"),dot=mgEl("span","zlm-injection-timeline-dot"),body=mgEl("div","zlm-injection-timeline-body"),head=mgEl("div","zlm-injection-timeline-head");
+        dot.setAttribute("aria-hidden","true");
+        if(!excluded&&INJECTION_GROUPS[c.section])dot.style.background=INJECTION_GROUPS[c.section].color;
+        head.append(mgEl("strong","",c.title||c.id||"기억"));
+        if(typeof c.chars==="number")head.append(mgEl("span","zlm-meta",c.chars.toLocaleString()+"자"));
+        body.append(head,mgEl("p","zlm-meta",c.reason||""));row.append(dot,body);list.append(row);
+      }
+      return list;
+    }
+    const selected=mgEl("section","zlm-injection-selected");selected.append(mgEl("h3","","선정된 기억 · "+picked.length+"개"),timeline(picked));root.append(selected);
+    const excluded=mgEl("details","zlm-compact-details");excluded.id="zlm-injection-excluded";excluded.open=wasExcludedOpen;excluded.append(mgEl("summary","","제외된 기억 · "+skipped.length+"개"),timeline(skipped,true));root.append(excluded);
+    const raw=mgEl("details","zlm-compact-details");raw.id="zlm-injection-raw";raw.open=wasRawOpen;raw.append(mgEl("summary","","실제 주입 원문"),mgEl("pre","zlm-injection-raw-text",injection.text||""));root.append(raw);
+  }
   async function refreshPanel() {
     const [state, settings, secrets] = await Promise.all([getState(), getSettings(), getSecrets()]);
     const roomId = roomIdFromUrl(), room = state.rooms[roomId];
@@ -5277,11 +5316,7 @@
     renderCardLibrary(room);
     void refreshInjectionWidget(roomId,settings).catch(()=>{});
     const injection=roomId?await get(libraryReportKey(roomId),null):null;
-    const injectionRoot=document.getElementById("zlm-injection-report");injectionRoot.replaceChildren();
-    if(injection){injectionRoot.append(mgEl("p","zlm-meta",new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자"));const picked=injection.picked||[],skipped=injection.skipped||[];
-      for(const [title,rows,open] of [["선정된 기억",picked,true],["제외된 기억",skipped,false]]){const d=mgEl("details","zlm-compact-details");d.open=open;d.append(mgEl("summary","",title+" · "+rows.length+"개"));for(const c of rows){const row=mgEl("div","zlm-record-text");row.append(mgEl("strong","",c.title||c.id||"기억"),mgEl("p","zlm-meta",c.reason+(c.chars?" · "+c.chars+"자":"")));d.append(row);}injectionRoot.append(d);}
-      const raw=mgEl("details","zlm-compact-details");raw.append(mgEl("summary","","실제 주입 원문"),mgEl("pre","zlm-record-text",injection.text||""));injectionRoot.append(raw);
-    }else injectionRoot.textContent="아직 주입 내역 없음";
+    renderInjectionReport(document.getElementById("zlm-injection-report"),injection);
     if(roomId!==hostRoomId())return;
     const local=roomId?currentRoomIdentity(roomId):{title:"",names:[]},remote=roomId?await frameRoomIdentity(roomId):{title:"",names:[]};
     const plotIdentity=roomId?await requestPlotIdentity(roomId,local.plotId||remote.plotId):null;
