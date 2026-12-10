@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.7
+// @version      1.8.8
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.7";
+  const ZEROBOOK_VERSION="1.8.8";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3307,45 +3307,6 @@
   `);
 
 
-  // Disclosure headers: never stack full panel padding around a collapsed summary.
-  if(!inChatFrame) GM_addStyle(`
-    #zlm-overlay .zlm-tab-page>details:not(#zlm-card-editor):not(#zlm-card-draft-box){margin:10px 0 0!important;border-radius:8px}
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not([open]){
-      padding:0!important;box-sizing:border-box!important;height:44px!important;min-height:44px!important;max-height:44px!important;overflow:hidden;box-shadow:none
-    }
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)>summary{
-      box-sizing:border-box!important;height:42px!important;min-height:42px!important;max-height:42px!important;line-height:18px!important;padding:0 14px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px;margin:0!important;font-size:12px!important;font-weight:500!important
-    }
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]{height:auto!important;min-height:44px!important;max-height:none!important;overflow:visible;padding:0 14px 14px!important}
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary{margin:0 -14px 12px!important;border-bottom:1px solid var(--za-border)}
-    #zlm-overlay .zlm-tab-page>details[hidden],#zlm-overlay .zlm-library-disclosures>details[hidden]{display:none!important}
-  `);
-
-
-  // Keep help and progress text visually separate from adjacent controls.
-  if(!inChatFrame) GM_addStyle(`
-    #zlm-overlay .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p),
-    #zlm-overlay .zlm-setting-group .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p),
-    #zlm-overlay :is(.zlm-btn,.zlm-field)+:is(.zlm-meta,.zlm-setting-hint),
-    #zlm-overlay #zlm-text-build-state,#zlm-overlay #zlm-chat-import-state{margin-block-start:10px!important;line-height:1.65}
-    #zlm-overlay .zlm-actions+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p):empty,
-    #zlm-overlay :is(#zlm-text-build-state,#zlm-chat-import-state):empty{display:none!important}
-  `);
-
-
-  // User note: separate the page introduction from the editor.
-  if(!inChatFrame) GM_addStyle(`
-    #zlm-overlay [data-archive-page=usernote]>h2{font-size:18px;font-weight:650;line-height:1.4;margin:0 0 6px}
-    #zlm-overlay [data-archive-page=usernote]>p{margin:0 0 20px!important;padding:0 0 16px!important;border-bottom:1px solid var(--za-border);line-height:1.65}
-    #zlm-overlay [data-archive-page=usernote]>.zlm-usernote-panel{margin:0!important;padding:0!important;border:0;box-shadow:none;background:transparent}
-    #zlm-overlay [data-archive-page=usernote] .zlm-usernote-head{margin:0 0 10px}
-    @media(max-width:540px){
-      #zlm-overlay [data-archive-page=usernote]>h2{font-size:17px}
-      #zlm-overlay [data-archive-page=usernote]>p{margin-bottom:16px!important;padding-bottom:12px!important}
-    }
-  `);
-
-
   if(!inChatFrame) GM_addStyle(`
     #zlm-overlay [hidden]{display:none!important}
     #zlm-overlay #zlm-batch-controls>.zlm-actions{margin:10px 0 0}
@@ -3384,42 +3345,172 @@
   `);
 
 
-  // Flat pages: use rules and whitespace for hierarchy instead of stacked rounded panels.
+
+  // Final layout system. Major sections are flat; interactive cards retain borders.
+  // 4/8/12/16/24 rhythm: labels, hints, fields, cards, major sections.
   if(!inChatFrame) GM_addStyle(`
-    #zlm-overlay .zlm-tab-content{background:#fff}
-    #zlm-overlay .zlm-tab-page>.zlm-page-intro{display:block;margin:0 0 20px!important;padding:0 0 16px!important;border:0;border-bottom:1px solid var(--za-border);background:transparent}
-    #zlm-overlay .zlm-page-intro>h2{font-size:18px!important;line-height:1.4;font-weight:650;margin:0 0 6px!important;letter-spacing:-.25px}
-    #zlm-overlay .zlm-page-intro>p{font-size:12px;line-height:1.65;margin:0!important;color:var(--za-sub)}
-    #zlm-overlay .zlm-page-intro>#zlm-room-meta{margin:5px 0 0}
-    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details),
-    #zlm-overlay .zlm-tab-page>.zlm-home-next,
-    #zlm-overlay .zlm-library-tools{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;margin:0!important;padding:0 0 18px!important}
-    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details)+.zlm-panel:not(details),
-    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details)~.zlm-story-records{border-top:1px solid var(--za-border)!important;padding-top:18px!important;margin-top:4px!important}
-    #zlm-overlay .zlm-tab-page>.zlm-usernote-panel{padding:0!important;margin:0!important}
+    #zlm-overlay{
+      --zlm-unit:4px;--zlm-label-gap:8px;--zlm-field-gap:16px;
+      --zlm-card-gap:12px;--zlm-card-pad:16px;--zlm-major-gap:24px;
+      --zlm-page-inset:24px;--zlm-panel-inset:16px;--zlm-section-gap:24px;
+      --zlm-card-radius:10px;--zlm-control-height:32px;--zlm-input-height:34px;
+    }
+    #zlm-overlay .zlm-head{padding:10px 24px;min-height:52px;gap:12px}
+    #zlm-overlay .zlm-tab-nav{padding:16px 12px!important;gap:4px}
+    #zlm-overlay .zlm-tab-nav .zlm-tab{min-height:var(--zlm-control-height);padding:7px 12px}
+    #zlm-overlay .zlm-tab-content{padding:var(--zlm-page-inset)!important;background:#fff}
+    #zlm-overlay .zlm-tab-page{display:flex;flex-direction:column;align-items:stretch;gap:var(--zlm-card-gap);padding:0 0 var(--zlm-major-gap)!important;min-width:0}
+    #zlm-overlay .zlm-tab-page[hidden],#zlm-overlay [hidden]{display:none!important}
+    #zlm-overlay .zlm-tab-page>.zlm-page-intro{display:flex;flex-direction:column;gap:4px;margin:0 0 4px!important;padding:0 0 16px!important;border:0;border-bottom:1px solid var(--za-border);background:transparent}
+    #zlm-overlay .zlm-page-intro>h2{font-size:18px!important;font-weight:650;line-height:1.4;letter-spacing:-.25px;margin:0!important}
+    #zlm-overlay .zlm-page-intro>p{font-size:12px;line-height:1.65;color:var(--za-sub);margin:0!important}
+    #zlm-overlay .zlm-page-intro>#zlm-room-meta{margin:0!important}
+    #zlm-overlay .zlm-tab-page :is(h2,h3,p,pre){overflow-wrap:anywhere}
+    #zlm-overlay .zlm-panel h2,#zlm-overlay .zlm-setting-group h2{font-size:14px;line-height:1.45;font-weight:650}
+    #zlm-overlay .zlm-panel h3{font-size:13px;line-height:1.5;font-weight:600}
+    #zlm-overlay .zlm-tab-page p{line-height:1.65}
+    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details):not(.zlm-usernote-panel){
+      display:flex;flex-direction:column;align-items:stretch;gap:var(--zlm-card-gap);
+      border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+      margin:0!important;padding:0!important;min-width:0
+    }
+    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details):not(.zlm-usernote-panel)+.zlm-panel:not(details),
+    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details)~.zlm-story-records{
+      border-top:1px solid var(--za-border)!important;padding-top:var(--zlm-major-gap)!important;margin-top:var(--zlm-card-gap)!important
+    }
+    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details)>:is(h2,h3,p,pre,.zlm-grid,.zlm-actions,.zlm-note,.zlm-meta,.zlm-field){margin:0!important}
+    #zlm-overlay .zlm-tab-page>.zlm-panel:not(details)>.zlm-actions+.zlm-compact-details{margin-top:0!important}
     #zlm-overlay .zlm-settings-content{display:flex!important;flex-direction:column;gap:0!important;padding:0!important;width:100%;align-items:stretch}
-    #zlm-overlay .zlm-settings-content>.zlm-setting-group{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:20px 0!important;margin:0!important;width:100%;min-width:0}
+    #zlm-overlay .zlm-settings-content>.zlm-setting-group{
+      display:flex;flex-direction:column;align-items:stretch;gap:var(--zlm-card-gap);
+      border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+      padding:var(--zlm-major-gap) 0!important;margin:0!important;width:100%;min-width:0
+    }
     #zlm-overlay .zlm-settings-content>.zlm-setting-group:first-child{padding-top:0!important}
     #zlm-overlay .zlm-settings-content>.zlm-setting-group+.zlm-setting-group{border-top:1px solid var(--za-border)!important}
-    #zlm-overlay .zlm-tab-page>.zlm-build-methods{display:flex!important;flex-direction:column;gap:0!important;margin:12px 0 16px!important}
-    #zlm-overlay .zlm-build-method{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:16px 0!important}
-    #zlm-overlay .zlm-build-method+.zlm-build-method{border-top:1px solid var(--za-border)!important}
-    #zlm-overlay .zlm-build-method>.zlm-actions,#zlm-overlay .zlm-build-method>button{margin-top:6px!important}
-    #zlm-overlay .zlm-library-disclosures{display:flex!important;flex-direction:column;align-items:stretch!important;gap:0!important;margin:0!important}
-    #zlm-overlay .zlm-library-disclosures>details{width:100%}
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not(.zlm-compare-card){
-      border:0!important;border-top:1px solid var(--za-border)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;margin:0!important
+    #zlm-overlay [data-archive-page=settings] .zlm-setting-group>h2{margin:0 0 4px!important}
+    #zlm-overlay .zlm-setting-group>:is(.zlm-field,.zlm-actions,.zlm-note,.zlm-meta,.zlm-setting-hint,.zlm-check,.zlm-btn,.zlm-grid,.zlm-setting-row),
+    #zlm-overlay #zlm-api-fields>:is(.zlm-field,.zlm-setting-hint){margin:0!important}
+    #zlm-overlay #zlm-api-fields{display:flex;flex-direction:column;gap:var(--zlm-card-gap);min-width:0}
+    #zlm-overlay #zlm-status-fields{margin:0!important}
+    #zlm-overlay [data-archive-page=settings] .zlm-setting-row{padding:0!important;gap:12px;border:0}
+    #zlm-overlay .zlm-setting-group>.zlm-btn{align-self:flex-start}
+    #zlm-overlay .zlm-setting-group>.zlm-setting-hint:not(:first-child),
+    #zlm-overlay #zlm-api-fields>.zlm-setting-hint{margin-top:-4px!important}
+    #zlm-overlay .zlm-setting-row .zlm-check{margin:0!important}
+    #zlm-overlay .zlm-setting-row p{margin:4px 0 0!important}
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,
+    #zlm-overlay .zlm-tab-page>.zlm-usernote-panel,
+    #zlm-overlay .zlm-library-tools,
+    #zlm-overlay .zlm-build-method{
+      background:#fff;border:1px solid var(--za-border)!important;border-radius:var(--zlm-card-radius)!important;box-shadow:none!important;
+      padding:var(--zlm-card-pad)!important;margin:0!important;min-width:0
     }
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not(.zlm-compare-card)>summary{padding:0 2px!important;margin:0!important;border:0!important;height:43px!important;min-height:43px!important}
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not(.zlm-compare-card)[open]{padding:0 0 16px!important;min-height:44px!important}
-    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not(.zlm-compare-card)[open]>summary{margin:0 0 10px!important}
-    #zlm-overlay #zlm-card-list.zlm-readable-cards{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important}
-    #zlm-overlay #zlm-card-list .zlm-readable-card{border:0!important;border-top:1px solid var(--za-border)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:14px 0!important;margin:0!important}
-    #zlm-overlay .zlm-health-card{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
-    #zlm-overlay .zlm-health-card+.zlm-health-card{border-left:1px solid var(--za-border)!important}
-    #zlm-overlay .zlm-icon-credit{font-size:11px;color:var(--za-sub);padding:12px 0 0;border-top:1px solid var(--za-border)}
+    #zlm-overlay .zlm-tab-page>.zlm-home-next,#zlm-overlay .zlm-tab-page>.zlm-usernote-panel,#zlm-overlay .zlm-library-tools{
+      display:flex;flex-direction:column;gap:var(--zlm-card-gap);align-items:stretch
+    }
+    #zlm-overlay .zlm-home-next>:is(h3,p,.zlm-actions),#zlm-overlay .zlm-build-method>:is(h3,p,.zlm-actions){margin:0!important}
+    #zlm-overlay .zlm-tab-page>.zlm-build-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--zlm-card-gap);margin:0!important}
+    #zlm-overlay .zlm-build-method{gap:8px;align-items:flex-start}
+    #zlm-overlay .zlm-build-method>button,#zlm-overlay .zlm-build-method>.zlm-actions{margin-top:4px!important}
+    #zlm-overlay .zlm-tab-page .zlm-grid,#zlm-overlay .zlm-settings-content .zlm-grid{gap:var(--zlm-field-gap);align-items:start}
+    #zlm-overlay .zlm-field{gap:var(--zlm-label-gap);line-height:1.45;min-width:0}
+    #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay select{
+      min-height:var(--zlm-input-height);font-size:13px;line-height:1.45;box-sizing:border-box
+    }
+    #zlm-overlay select,#zlm-overlay .zlm-field select{height:var(--zlm-input-height)!important;min-height:var(--zlm-input-height)!important;max-height:var(--zlm-input-height)!important;line-height:calc(var(--zlm-input-height) - 2px)!important;padding:0 36px 0 12px!important}
+    #zlm-overlay .zlm-field input:not([type=checkbox]):not([type=radio]):not([type=file]){padding:7px 12px}
+    #zlm-overlay #zlm-card-search{padding-left:32px!important}
+    #zlm-overlay textarea{display:block;padding:12px;font-size:13px;line-height:1.65}
+    #zlm-overlay .zlm-check{gap:8px;min-height:var(--zlm-control-height)}
+    #zlm-overlay .zlm-secret-row{gap:8px}
+    #zlm-overlay .zlm-actions,#zlm-overlay .zlm-setting-group .zlm-actions{gap:8px;margin:12px 0 0}
+    #zlm-overlay :is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state):empty,
+    #zlm-overlay .zlm-actions:empty,#zlm-overlay #zlm-similar-results:empty,
+    #zlm-overlay :is(#zlm-story-preview,#zlm-draft-compare,#zlm-manual-compare):empty{display:none!important}
+    #zlm-overlay .zlm-setting-hint{font-size:11px;line-height:1.65;margin:8px 0 0}
+    #zlm-overlay :is(.zlm-actions,.zlm-btn,.zlm-field,textarea)+:is(.zlm-meta,.zlm-setting-hint,.zlm-note,.zlm-summary-state,p){margin-top:8px!important}
+    #zlm-overlay :is(.zlm-meta,.zlm-setting-hint,p)+:is(.zlm-actions,.zlm-field,.zlm-btn,textarea){margin-top:12px}
+    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:12px;margin:0!important;line-height:1.65}
+    #zlm-overlay .zlm-tab-page .zlm-health{gap:var(--zlm-card-gap);margin:0!important}
+    #zlm-overlay .zlm-health-card{padding:12px;box-shadow:none;border-radius:8px}
+    #zlm-overlay .zlm-health-card strong{margin-bottom:4px}
+    #zlm-overlay .zlm-tab-page>[data-action=collect-dialogue]{align-self:flex-start;margin:0!important}
+    #zlm-overlay .zlm-library-tools .zlm-library-filters{margin:0!important;gap:12px!important;grid-template-columns:minmax(100px,1fr) minmax(0,2fr) minmax(100px,1fr)!important;align-items:start}
+    #zlm-overlay .zlm-library-filters>label:has(#zlm-card-filter){grid-column:1;grid-row:1}
+    #zlm-overlay .zlm-library-filters>label:has(#zlm-card-search){grid-column:2;grid-row:1}
+    #zlm-overlay .zlm-library-filters>label:has(#zlm-card-sort){grid-column:3;grid-row:1}
+    #zlm-overlay .zlm-library-filters>#zlm-people-filter-row{grid-column:1/-1;grid-row:2}
+    #zlm-overlay .zlm-library-command-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+    #zlm-overlay .zlm-library-tools .zlm-library-toolbar,#zlm-overlay .zlm-library-command-row>.zlm-actions{margin:0!important}
+    #zlm-overlay #zlm-batch-controls>.zlm-actions{margin:0!important}
+    #zlm-overlay #zlm-batch-form{margin:12px 0 0!important;padding:12px 0 0!important}
+    #zlm-overlay #zlm-batch-form>.zlm-actions:first-child{margin:0!important}
+    #zlm-overlay #zlm-batch-form .zlm-grid{margin:12px 0 0!important}
+    #zlm-overlay #zlm-similar-results:not(:empty){margin-top:12px}
+    #zlm-overlay [data-archive-page=library]>.zlm-library-disclosures{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:var(--zlm-card-gap);margin:0!important}
+    #zlm-overlay .zlm-library-disclosures>details{width:100%;margin:0!important}
+    /* Collapsed and expanded disclosure cards share one 44px header and one padding rhythm. */
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert){
+      box-sizing:border-box;min-width:0;border:1px solid var(--za-border)!important;border-radius:var(--zlm-card-radius)!important;background:#fff!important;
+      box-shadow:none!important;margin:0!important;padding:0!important;overflow:hidden;height:auto;min-height:44px
+    }
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert):not([open]){height:44px!important;min-height:44px!important;max-height:44px!important}
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)>summary{
+      box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;
+      height:42px!important;min-height:42px!important;max-height:42px!important;line-height:18px!important;font-size:12px!important;font-weight:500!important;
+      padding:0 var(--zlm-card-pad)!important;margin:0!important;list-style:none;cursor:pointer
+    }
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]{
+      height:auto!important;max-height:none!important;padding:0 var(--zlm-card-pad) var(--zlm-card-pad)!important;overflow:visible
+    }
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary{margin:0 calc(-1 * var(--zlm-card-pad))!important;border-bottom:1px solid var(--za-border)!important}
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:not(summary):not([hidden]){margin-top:12px!important;margin-bottom:0!important}
+    #zlm-overlay :is(.zlm-library-disclosures>details,.zlm-tab-page>details,.zlm-setting-group>details,.zlm-panel>details,.zlm-compact-details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:is(.zlm-setting-hint,.zlm-meta){margin-top:8px!important}
+    #zlm-overlay :is(.zlm-compact-details,.zlm-setting-group)>details+details{margin-top:12px!important}
+    #zlm-overlay #zlm-card-editor .zlm-editor-expert{margin:0!important;padding-top:12px}
+    #zlm-overlay #zlm-card-editor [data-action="save-card"]+button{margin:12px 0 0 8px}
+    #zlm-overlay #zlm-card-extra>.zlm-grid{margin-top:12px}
+    #zlm-overlay #zlm-card-count{margin:4px 0 0!important}
+    #zlm-overlay #zlm-card-list.zlm-readable-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--zlm-card-gap)!important;margin:0!important;align-items:start}
+    #zlm-overlay #zlm-card-list .zlm-readable-card{border:1px solid var(--za-border)!important;border-radius:var(--zlm-card-radius)!important;box-shadow:none!important;padding:var(--zlm-card-pad)!important;gap:8px;margin:0!important}
+    #zlm-overlay .zlm-readable-card .zlm-card-footer{gap:8px;margin-top:4px;padding-top:12px}
+    #zlm-overlay .zlm-card-footer .zlm-actions{margin:0!important}
+    #zlm-overlay .zlm-card-empty{padding:20px 16px;margin:0!important}
+    #zlm-overlay .zlm-more-cards{margin:0!important}
+    #zlm-overlay #zlm-user-note{margin:0!important}
+    #zlm-overlay .zlm-usernote-head{margin:0!important}
+    #zlm-overlay #zlm-user-note-state,#zlm-overlay .zlm-usernote-panel>.zlm-setting-hint,#zlm-overlay .zlm-usernote-panel>.zlm-actions{margin:0!important}
+    #zlm-overlay .zlm-usernote-panel>.zlm-actions{align-self:flex-start}
+    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{margin:0!important}
+    #zlm-overlay .zlm-episode-group{margin:12px 0 0;padding:12px 0 0}
+    #zlm-overlay .zlm-person-row{gap:12px;padding:12px 0}
+    #zlm-overlay .zlm-person-content>p{margin:4px 0 0}
+    #zlm-overlay .zlm-compare-grid{gap:12px;margin:0 0 12px}
+    #zlm-overlay .zlm-review-row{gap:8px;margin:12px 0 0}
+    #zlm-overlay :is(.zlm-memory-blocks,#zlm-turn-list,.zlm-ooc-list){gap:12px}
+    #zlm-overlay .zlm-icon-credit{font-size:11px;color:var(--za-sub);padding:12px 0 0;border-top:1px solid var(--za-border);margin:0!important}
     #zlm-overlay .zlm-icon-credit a{color:inherit;text-decoration:underline}
-    @media(max-width:540px){#zlm-overlay .zlm-tab-page>.zlm-page-intro{padding-bottom:12px!important;margin-bottom:16px!important}#zlm-overlay .zlm-page-intro>h2{font-size:17px!important}#zlm-overlay .zlm-settings-content>.zlm-setting-group{padding:16px 0!important}}
+    @media(max-width:899px){
+      #zlm-overlay{--zlm-page-inset:20px;--zlm-card-pad:16px;--zlm-major-gap:20px;--zlm-control-height:36px;--zlm-input-height:36px}
+      #zlm-overlay .zlm-head{padding:9px 16px}
+      #zlm-overlay .zlm-tab-nav{padding:8px 12px!important;gap:4px}
+    }
+    @media(max-width:700px){
+      #zlm-overlay #zlm-card-list.zlm-readable-cards,#zlm-overlay .zlm-tab-page>.zlm-build-methods{grid-template-columns:minmax(0,1fr)}
+      #zlm-overlay .zlm-library-tools .zlm-library-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+      #zlm-overlay .zlm-library-filters>label:has(#zlm-card-search){grid-column:1/-1;grid-row:1}
+      #zlm-overlay .zlm-library-filters>label:has(#zlm-card-filter){grid-column:1;grid-row:2}
+      #zlm-overlay .zlm-library-filters>label:has(#zlm-card-sort){grid-column:2;grid-row:2}
+      #zlm-overlay .zlm-library-filters>#zlm-people-filter-row{grid-column:1/-1;grid-row:3}
+      #zlm-overlay .zlm-library-filters:has(>label:has(#zlm-card-filter)[hidden])>label:has(#zlm-card-search){grid-row:1}
+    }
+    @media(max-width:540px){
+      #zlm-overlay{--zlm-page-inset:16px;--zlm-card-pad:12px;--zlm-major-gap:20px;--zlm-field-gap:12px}
+      #zlm-overlay .zlm-tab-page>.zlm-page-intro{padding-bottom:12px!important}
+      #zlm-overlay .zlm-page-intro>h2{font-size:17px!important}
+      #zlm-overlay .zlm-field :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),#zlm-overlay textarea{font-size:16px}
+    }
   `);
 
   const archiveTabs=[["overview","홈"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["usernote","유저노트"],["settings","설정"]];
@@ -3473,7 +3564,7 @@
     const root=document.getElementById("zlm-batch-controls");if(!root)return;
     root.hidden=archiveTab==="ooc";root.querySelector("#zlm-batch-form").hidden=!batchEnabled;
     root.querySelector("#zlm-batch-count").textContent=batchSelection.size+" / "+batchVisible.length+"개 선택";
-    const toggle=root.querySelector('[data-action="batch-toggle"]');toggle.textContent=batchEnabled?"선택 종료":"일괄 선택";
+    const toggle=document.querySelector('#zlm-overlay [data-action="batch-toggle"]');toggle.textContent=batchEnabled?"선택 종료":"일괄 선택";toggle.parentElement.hidden=archiveTab==="ooc";
     for(const b of root.querySelectorAll('[data-action="batch-apply"],[data-action="batch-delete"]'))b.disabled=!batchSelection.size;
   }
   function renderSimilarPairs(){
@@ -3642,6 +3733,8 @@
     const cancel=document.createElement("button");cancel.type="button";cancel.className="zlm-btn";cancel.textContent="취소";cancel.onclick=()=>{resetCardEditor();editor.open=false;};editor.querySelector('[data-action="save-card"]').after(cancel);
     const toolsCard=document.createElement("section");toolsCard.className="zlm-library-tools";filters.before(toolsCard);toolsCard.append(filters,toolbar);
     const batch=document.createElement("div");batch.id="zlm-batch-controls";batch.innerHTML=`<div class="zlm-actions"><button class="zlm-btn" data-action="batch-toggle">일괄 선택</button><button class="zlm-btn" data-action="find-similar">유사 기억 찾기</button></div><div id="zlm-batch-form" hidden><div class="zlm-actions"><button class="zlm-btn" data-action="batch-all">검색 결과 전체 선택</button><button class="zlm-btn" data-action="batch-none">선택 해제</button><span id="zlm-batch-count" class="zlm-meta"></span></div><div class="zlm-grid"><label class="zlm-field">변경 항목<select id="zlm-batch-field"><option value="mode:off">주입 안 함</option><option value="mode:auto">자동 주입</option><option value="mode:always">상시 주입 (기억 노트)</option><option value="locked:true">잠금</option><option value="locked:false">잠금 해제</option><option value="importance:1">중요도 1</option><option value="importance:2">중요도 2</option><option value="importance:3">중요도 3</option><option value="importance:4">중요도 4</option><option value="importance:5">중요도 5</option><option value="retention:1">유지 1턴</option><option value="retention:5">유지 5턴</option><option value="retention:20">유지 20턴</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="batch-apply">선택 수정</button><button class="zlm-btn danger" data-action="batch-delete">선택 삭제</button></div></div><div id="zlm-similar-results"></div>`;toolsCard.append(batch);
+    const command=document.createElement("div");command.className="zlm-library-command-row";toolbar.before(command);command.append(toolbar,batch.querySelector(":scope > .zlm-actions"));
+    // The batch buttons remain in the visible command row; the conditional editor stays below it.
     const disclosures=document.createElement("div");disclosures.className="zlm-library-disclosures";toolsCard.after(disclosures);disclosures.append(advanced,editor);
     const memory=document.createElement("details");memory.className="zlm-panel";memory.dataset.libraryOnly="";memory.dataset.legacyMemory="";memory.style.marginTop="12px";memory.innerHTML="<summary>이전 요약문 확인 및 편집</summary>";
     const manualActions=document.createElement("div");manualActions.className="zlm-actions";
