@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.26
+// @version      1.8.27
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.26";
+  const ZEROBOOK_VERSION="1.8.27";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -359,7 +359,7 @@
   function statusInstruction(template){
     const t=String(template||"").trim();if(!t)return "";
     if(t.includes(USER_OOC_START)||t.includes(USER_OOC_END))throw Error("상태창에 내부 구분자를 넣을 수 없습니다.");
-    return "상태창 출력 지침: 기존 상태창을 대체하여 매 답변 마지막 요소인 독립된 나레이션(내레이터·중앙 지문)에 InfoBox 코드블록을 정확히 하나 작성한다. 캐릭터의 대사나 사용자 말풍선으로 출력하지 않고 화자 이름이나 따옴표를 붙이지 않는다. 아래 양식의 항목과 순서를 지키고 현재 장면에 맞는 실제 값으로 채운다. 중복 상태창을 만들지 않는다. 양식의 지시문 자체는 출력하지 않는다.\n"+t;
+    return "상태창 출력 지침: 기존 상태창을 대체하여 매 답변의 마지막 요소는 반드시 제타의 독립 나레이션 영역(NARRATOR)으로 출력한다. 제타의 화자 구분 문법에 따라 새 줄에서 @: 로 시작하고 그 뒤에 InfoBox 코드블록을 정확히 하나 작성한다. @캐릭터명: 형식의 말풍선(LEFT)이나 사용자 말풍선 안에 상태창을 넣지 않는다. @: 는 나레이션 구분자로 사용하며 코드블록 내부에 넣지 않는다. 화자 이름이나 따옴표를 붙이지 않는다. 아래 양식의 항목과 순서를 지키고 현재 장면에 맞는 실제 값으로 채운다. 중복 상태창을 만들지 않는다. 양식의 지시문 자체는 출력하지 않는다.\n"+t;
   }
   // Count completed RP turns from canonical server rows, not AI output or the 50-turn local cache.
   function completedRpTurnCount(rows){
@@ -373,7 +373,7 @@
   }
   function turnNumberInstruction(number){
     if(!Number.isSafeInteger(number)||number<1)return "";
-    return "상단 상태창 출력 지침: 이번 RP 답변의 확정 턴 번호는 "+number+"이다. 답변의 첫 요소로 독립된 나레이션(내레이터·중앙 지문) 한 줄에 #"+number+" | YYYY-MM-DD(요일) | 장소 형식의 상태창을 정확히 한 번 출력한다. 캐릭터의 대사나 사용자 말풍선으로 출력하지 않으며 화자 이름, 따옴표, 코드블록을 붙이지 않는다. 날짜와 장소는 현재 작중 장면을 기준으로 작성한다. 요일은 해당 작중 날짜에 맞는 한국어 한 글자(월·화·수·목·금·토·일)로 표기한다. 확인할 수 없는 날짜나 요일, 장소는 각각 미상으로 표시하고 임의로 지어내지 않는다. 현실의 오늘 날짜를 대신 사용하지 않는다. 턴 번호를 직접 계산하거나 변경하지 않는다. 상태창 이후 일반 대사와 지문을 진행한다. 별도의 하단 InfoBox나 중복 상태창을 추가하지 않는다." ;
+    return "상단 상태창 출력 지침: 이번 RP 답변의 확정 턴 번호는 "+number+"이다. 답변의 첫 요소는 반드시 제타의 독립 나레이션 영역(NARRATOR)으로 출력한다. 제타의 화자 구분 문법에 따라 새 줄에서 @: 로 시작하고 그 뒤 한 줄에 #"+number+" | YYYY-MM-DD(요일) | 장소 형식의 상태창을 정확히 한 번 출력한다. 출력 예시는 @: #"+number+" | YYYY-MM-DD(요일) | 장소 이다. @캐릭터명: 형식의 말풍선(LEFT)이나 사용자 말풍선 안에 상태창을 넣지 않는다. 화자 이름, 따옴표, 코드블록을 붙이지 않는다. 날짜와 장소는 현재 작중 장면을 기준으로 작성한다. 요일은 해당 작중 날짜에 맞는 한국어 한 글자(월·화·수·목·금·토·일)로 표기한다. 확인할 수 없는 날짜나 요일, 장소는 각각 미상으로 표시하고 임의로 지어내지 않는다. 현실의 오늘 날짜를 대신 사용하지 않는다. 턴 번호를 직접 계산하거나 변경하지 않는다. 상태창 이후 일반 대사와 지문을 진행한다. 별도의 하단 InfoBox나 중복 상태창을 추가하지 않는다." ;
   }
   async function verifiedNextTurn(id){
     if(!id||id!==hostRoomId()||inChatFrame)throw Error("현재 대화방 확인 필요");
@@ -4189,7 +4189,7 @@
   function updateDisplayMode(root=document){
     const mode=root.querySelector("#zlm-display-mode").value;
     root.querySelector("#zlm-status-fields").hidden=mode!=="status";
-    root.querySelector("#zlm-display-hint").textContent=mode==="turn"?"#128 | 2026-12-10(목) | 거실 · 나레이션 출력 예시":mode==="status"?"마지막 나레이션에 사용자 지정 InfoBox 출력":"";
+    root.querySelector("#zlm-display-hint").textContent=mode==="turn"?"@: #128 | 2026-12-10(목) | 거실 · 나레이션 출력 예시":mode==="status"?"마지막 독립 나레이션(@:)에 사용자 지정 InfoBox 출력":"";
   }
   let statusForm={roomId:null,dirty:false};
   function refreshStatusForm(roomId,options){
