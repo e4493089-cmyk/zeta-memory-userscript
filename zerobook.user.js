@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.69
+// @version      1.8.70
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.69";
+  const ZEROBOOK_VERSION="1.8.70";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -5103,8 +5103,11 @@
     #zlm-overlay{--zlm-card-gap:10px;--zlm-major-gap:20px}
     #zlm-overlay .zlm-tab-page :is(p,.zlm-meta,.zlm-setting-hint){line-height:1.45}
     #zlm-overlay .zlm-tab-page>.zlm-page-intro{padding-bottom:12px!important;margin-bottom:0!important}
+    /* Keep the first gap on the heading, not the body: local margin resets must not erase it. */
+    #zlm-overlay :is(.zlm-tab-page>details,.zlm-panel>details,.zlm-compact-details,.zlm-setting-group>details,.zlm-library-disclosures>details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary{margin-bottom:10px!important}
     #zlm-overlay :is(.zlm-tab-page>details,.zlm-panel>details,.zlm-compact-details,.zlm-setting-group>details,.zlm-library-disclosures>details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:not(summary):not([hidden]){margin-top:8px!important;margin-bottom:0!important}
     #zlm-overlay :is(.zlm-tab-page>details,.zlm-panel>details,.zlm-compact-details,.zlm-setting-group>details,.zlm-library-disclosures>details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>:is(.zlm-meta,.zlm-setting-hint,p){margin-top:5px!important}
+    #zlm-overlay :is(.zlm-tab-page>details,.zlm-panel>details,.zlm-compact-details,.zlm-setting-group>details,.zlm-library-disclosures>details):not(.zlm-card-options):not(.zlm-memory-editor):not(.zlm-editor-expert)[open]>summary+:not([hidden]){margin-top:0!important}
     #zlm-overlay .zlm-compact-details>details+details{margin-top:8px!important}
     #zlm-overlay .zlm-record-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
     #zlm-overlay .zlm-record-stack>.zlm-field{margin:0!important;gap:5px}
@@ -5144,7 +5147,8 @@
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item:last-child{padding-bottom:0!important}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-body{min-width:0}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.5}
-    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>strong{font-weight:600;overflow-wrap:anywhere}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>strong{font-weight:600;overflow-wrap:anywhere;min-width:0}
+    #zlm-overlay #zlm-injection-report .zlm-injection-highlight{color:inherit;background:linear-gradient(transparent 45%,var(--zlm-injection-highlight) 45%,var(--zlm-injection-highlight) 91%,transparent 91%);padding:0 2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>.zlm-meta{flex:none;font-variant-numeric:tabular-nums}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-body>p{margin:2px 0 0!important;line-height:1.45}
     #zlm-overlay #zlm-injection-report .zlm-injection-list-empty{margin:0!important;color:var(--za-sub);font-size:12px}
@@ -5293,7 +5297,11 @@
       const list=mgEl("ol","zlm-injection-timeline"+(excluded?" is-excluded":""));
       for(const c of rows){
         const row=mgEl("li","zlm-injection-timeline-item"),body=mgEl("div","zlm-injection-timeline-body"),head=mgEl("div","zlm-injection-timeline-head");
-        head.append(mgEl("strong","",c.title||c.id||"기억"));
+        const name=mgEl("strong","");
+        const tone=Object.hasOwn(INJECTION_GROUPS,c.section||"")?INJECTION_GROUPS[c.section].color:null;
+        if(!excluded&&tone){const mark=mgEl("span","zlm-injection-highlight",c.title||c.id||"기억");mark.style.setProperty("--zlm-injection-highlight",tone+"50");name.append(mark);}
+        else name.textContent=c.title||c.id||"기억";
+        head.append(name);
         if(typeof c.chars==="number")head.append(mgEl("span","zlm-meta",c.chars.toLocaleString()+"자"));
         body.append(head,mgEl("p","zlm-meta",c.reason||""));row.append(body);list.append(row);
       }
@@ -6567,6 +6575,7 @@
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor{box-sizing:border-box;width:min(100%,640px)!important;max-width:100%;min-height:0!important;padding:8px 12px!important;margin:8px 0!important;align-self:start}
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor:not([open]){width:max-content!important;max-width:100%;height:auto!important;min-height:32px!important}
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor>summary{margin:0!important;padding:0!important;min-height:0!important;font-size:12px;line-height:20px}
+    #zlm-overlay [data-legacy-memory]>.zlm-memory-editor[open]>summary{margin-bottom:10px!important}
     #zlm-overlay .zlm-actions:has(>button),#zlm-overlay .zlm-record-tools{display:flex;flex-wrap:nowrap!important;align-items:center;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;gap:6px}
     #zlm-overlay .zlm-actions>button,#zlm-overlay .zlm-record-tools>button{flex:0 0 auto!important;width:auto!important;white-space:nowrap}
   `);
