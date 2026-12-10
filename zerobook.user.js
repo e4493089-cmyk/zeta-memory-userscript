@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.2
+// @version      1.8.3
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -42,7 +42,7 @@
   if (!inChatFrame && window.top !== window.self) return;
   let frameRoomId = null;
   let frameReady = false;
-  const readyFrames = new WeakMap();
+  const readyFrames = new WeakMap(), launcherFrames = new WeakMap();
   const hostRoomId = () => location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1] || null;
   function isVersionedSceneUrl(raw) { try {const u=new URL(raw, location.href);return u.origin===FRAME_ORIGIN&&/^\/v\d+\/index\.html$/.test(u.pathname);}catch(_){return false;} }
   const chatFrames = () => [...document.querySelectorAll('iframe')].filter(f=>isVersionedSceneUrl(f.src));
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.2";
+  const ZEROBOOK_VERSION="1.8.3";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -113,7 +113,7 @@
     const ready=frames.filter(f=>{const p=readyFrames.get(f);return p&&Date.now()-p.at<5000;});
     let marker=false,hookPresent=false,fetchAvailable=false;try{marker=!!W.__zetaLongMemoryFetchHook;fetchAvailable=typeof W.fetch==="function";hookPresent=!!diagHookRef&&W.fetch===diagHookRef;}catch(_){}
     const g=typeof GM!=="undefined"?GM:null;
-    return diagnosticRecord({scriptVersion:ZEROBOOK_VERSION,frame:inChatFrame?"iframe":"parent",browserFamily:browser,browserVersion,osFamily:os,osVersion,manager,documentState:document.readyState,online:navigator.onLine!==false,documentHidden:!!document.hidden,viewportWidth:Math.round(innerWidth/10)*10,viewportHeight:Math.round((window.visualViewport?.height||innerHeight)/10)*10,unsafeWindowAvailable:typeof unsafeWindow!=="undefined",sameWindow:W===window,fetchAvailable,hookMarker:marker,hookPresent,frameReady,roomKnown:!!roomIdFromUrl(),inRoom:!!roomIdFromUrl(),frameCount:frames.length,visibleFrameCount:visible.length,readyFrameCount:ready.length,hasHostParam:!!new URLSearchParams(location.hash.slice(1)).get("host"),frameHostMatch:!inChatFrame||new URLSearchParams(location.hash.slice(1)).get("host")===HOST_ORIGIN,hasLog:!!document.querySelector('[role="log"]'),domRows:document.querySelectorAll('[role="log"] [data-index][data-key]').length,hasDock:!!document.querySelector('[data-testid="chat-bottom-dock"]'),hasInput:!!document.querySelector('[data-testid="composer-input-box"],textarea[aria-label="내용 입력하기"]'),hasButton:!!document.getElementById("zlm-button"),hasOverlay:!!document.getElementById("zlm-overlay"),hasStyle:!!document.querySelector('style[id^="zlm-"]')||!!document.getElementById("zlm-button")&&getComputedStyle(document.getElementById("zlm-button")).position==="fixed",gmGet:typeof GM_getValue==="function",gmSet:typeof GM_setValue==="function",gmDelete:typeof GM_deleteValue==="function",gmRequest:typeof GM_xmlhttpRequest==="function",gmStyle:typeof GM_addStyle==="function",gmMenu:typeof GM_registerMenuCommand==="function",gmModernGet:typeof g?.getValue==="function",gmModernSet:typeof g?.setValue==="function",gmModernRequest:typeof g?.xmlHttpRequest==="function",gmModernStyle:typeof g?.addStyle==="function",gmModernMenu:typeof g?.registerMenuCommand==="function",idbAvailable:typeof indexedDB!=="undefined",cryptoAvailable:!!window.crypto?.subtle,gzipAvailable:typeof CompressionStream==="function",messageChannelAvailable:typeof MessageChannel==="function",stage:diagStage});
+    return diagnosticRecord({scriptVersion:ZEROBOOK_VERSION,frame:inChatFrame?"iframe":"parent",browserFamily:browser,browserVersion,osFamily:os,osVersion,manager,documentState:document.readyState,online:navigator.onLine!==false,documentHidden:!!document.hidden,viewportWidth:Math.round(innerWidth/10)*10,viewportHeight:Math.round((window.visualViewport?.height||innerHeight)/10)*10,unsafeWindowAvailable:typeof unsafeWindow!=="undefined",sameWindow:W===window,fetchAvailable,hookMarker:marker,hookPresent,frameReady,roomKnown:!!roomIdFromUrl(),inRoom:!!roomIdFromUrl(),frameCount:frames.length,visibleFrameCount:visible.length,readyFrameCount:ready.length,hasHostParam:!!new URLSearchParams(location.hash.slice(1)).get("host"),frameHostMatch:!inChatFrame||new URLSearchParams(location.hash.slice(1)).get("host")===HOST_ORIGIN,hasLog:!!document.querySelector('[role="log"]'),domRows:document.querySelectorAll('[role="log"] [data-index][data-key]').length,hasDock:!!document.querySelector('[data-testid="chat-bottom-dock"]'),hasInput:!!document.querySelector('[data-testid="composer-input-box"],textarea[aria-label="내용 입력하기"]'),hasButton:!!document.getElementById("zlm-button"),hasOverlay:!!document.getElementById("zlm-overlay"),hasStyle:!!document.querySelector('style[id^="zlm-"]')||!!document.getElementById("zlm-button")&&!!document.getElementById("zlm-button").shadowRoot?.querySelector("button"),gmGet:typeof GM_getValue==="function",gmSet:typeof GM_setValue==="function",gmDelete:typeof GM_deleteValue==="function",gmRequest:typeof GM_xmlhttpRequest==="function",gmStyle:typeof GM_addStyle==="function",gmMenu:typeof GM_registerMenuCommand==="function",gmModernGet:typeof g?.getValue==="function",gmModernSet:typeof g?.setValue==="function",gmModernRequest:typeof g?.xmlHttpRequest==="function",gmModernStyle:typeof g?.addStyle==="function",gmModernMenu:typeof g?.registerMenuCommand==="function",idbAvailable:typeof indexedDB!=="undefined",cryptoAvailable:!!window.crypto?.subtle,gzipAvailable:typeof CompressionStream==="function",messageChannelAvailable:typeof MessageChannel==="function",stage:diagStage});
   }
   function diagnosticErrorName(error){
     const name=String(error?.name||"");
@@ -177,7 +177,7 @@
       window.addEventListener("message",async event=>{
         if(event.origin!==HOST_ORIGIN||event.source!==window.parent||event.data?.bridge!==BRIDGE)return;
         const data=event.data;
-        if(data.type==="room"){const before=frameRoomId;frameRoomId=/^[A-Za-z0-9_-]{1,100}$/.test(data.roomId||"")?data.roomId:null;if(before!==frameRoomId)runtimeDiag("bridge-room",{roomKnown:!!frameRoomId,frameReady});return;}
+        if(data.type==="room"){const before=frameRoomId;frameRoomId=/^[A-Za-z0-9_-]{1,100}$/.test(data.roomId||"")?data.roomId:null;if(before!==frameRoomId){runtimeDiag("bridge-room",{roomKnown:!!frameRoomId,frameReady});if(frameReady)ensureButton();}return;}
         if(data.type==="diagnostic-probe"&&event.ports[0]){const p=event.ports[0];try{p.postMessage({environment:diagnosticEnvironment(),metrics:diagnosticRecord(diagMetrics),runtime:diagnosticEntries(diagRuntime,80)});}catch(_){}finally{p.close();}return;}
         if(data.type!=="collect-dom"||!frameReady||data.roomId!==frameRoomId||!event.ports[0])return;
         const port=event.ports[0],kind=data.kind;
@@ -190,7 +190,7 @@
         }catch(e){runtimeDiag("frame-collect-error",{kind,reason:diagReason(e),elapsedMs:Date.now()-diagStarted});port.postMessage({type:"error",error:String(e.message||"대화 수집 실패")});}
         finally{frameCollectionBusy=false;port.close();}
       });
-      const request=()=>window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady},HOST_ORIGIN);
+      const request=()=>{const ui=ensureButton();window.parent.postMessage({bridge:BRIDGE,type:"room-request",ready:frameReady,launcherRoomId:frameRoomId,docked:ui.docked,capturing:ui.capturing},HOST_ORIGIN);};
       setInterval(request,1000);request();
     }else{
       window.addEventListener("message",async event=>{
@@ -200,8 +200,10 @@
         const data=event.data,roomId=hostRoomId();
         if(data.type==="room-request"){
           if(data.ready&&roomId){const prior=readyFrames.get(frame);if(!prior||prior.roomId!==roomId||Date.now()-prior.at>5000)runtimeDiag("bridge-room",{frameReady:true,roomKnown:true});readyFrames.set(frame,{roomId,at:Date.now()});}
-          event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);return;
+          if(data.ready&&roomId&&data.launcherRoomId===roomId)launcherFrames.set(frame,{roomId,at:Date.now(),docked:data.docked===true,capturing:data.capturing===true});else launcherFrames.delete(frame);
+          event.source.postMessage({bridge:BRIDGE,type:"room",roomId},FRAME_ORIGIN);if(frameReady)ensureButton();return;
         }
+        if(data.type==="open-zerobook"){const ready=readyFrames.get(frame);if(roomId&&data.roomId===roomId&&ready?.roomId===roomId&&Date.now()-ready.at<5000&&frame.getClientRects().length&&!launcherCaptureMode()&&!frameLauncherStatus(roomId).capturing)try{await openPanel();}catch(e){runtimeDiag("ui-error",{reason:diagReason(e)});showToast(e.message||"제로북 열기 실패",true);}return;}
         if(data.type==="ooc-warning"&&data.roomId===roomId){showToast("입력 5,000자 한도 때문에 이번 OOC는 생략되었습니다.",true);return;}
         if(data.type==="next-rp-turn"&&event.ports[0]){const port=event.ports[0];try{if(!roomId||data.roomId!==roomId)throw Error("대화방 변경");const cfg=carrierOptions(await getSettings(),roomId);if(!cfg.enabled||!cfg.turnEnabled)throw Error("턴 번호 사용 안 함");const number=await verifiedNextTurn(roomId);port.postMessage({ok:true,number});}catch(_){port.postMessage({ok:false});}finally{port.close();}return;}
         if(data.type==="lifecycle-refresh"&&data.roomId===roomId){scheduleArchiveRefresh(roomId,true);return;}
@@ -2611,7 +2613,7 @@
       }
     }
   }
-  const ZEROBOOK_UI_SELECTOR="#zlm-overlay,#zlm-button,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
+  const ZEROBOOK_UI_SELECTOR="#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
   function isZerobookUiNode(node){const e=node?.nodeType===1?node:node?.parentElement;return !!e?.closest?.(ZEROBOOK_UI_SELECTOR);}
   function isZerobookUiMutation(record){if(isZerobookUiNode(record.target))return true;const nodes=[...record.addedNodes,...record.removedNodes];return nodes.length>0&&nodes.every(isZerobookUiNode);}
   function startOocMask(){
@@ -2754,10 +2756,68 @@
 
   if(!inChatFrame) GM_addStyle("#zlm-overlay [data-archive-page=settings]{max-width:720px}\n#zlm-overlay .zlm-setting-group h2{font-size:15px;font-weight:700;margin:0 0 12px}\n#zlm-overlay .zlm-setting-group h3{font-size:13px;font-weight:600;margin:0 0 8px}\n#zlm-overlay .zlm-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n#zlm-overlay .zlm-stage{display:flex;flex-direction:column;gap:8px;min-width:0}\n#zlm-overlay .zlm-api-keys{display:grid;gap:8px;margin-top:14px}\n#zlm-overlay .zlm-setting-hint{font-size:12px;color:#777;line-height:1.5;margin:8px 0}\n#zlm-overlay .zlm-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #eee}\n#zlm-overlay .zlm-setting-row strong{font-size:13px;font-weight:600}\n#zlm-overlay .zlm-setting-row p{margin:3px 0 0;font-size:12px;color:#777}\n#zlm-overlay .zlm-setting-row input[type=number]{width:100px;flex:none}\n#zlm-overlay .zlm-setting-group .zlm-actions{margin:10px 0 0;gap:6px}\n#zlm-overlay .zlm-advanced>summary{font-size:13px;font-weight:600;cursor:pointer}\n#zlm-overlay .zlm-advanced[open]>summary{margin-bottom:12px}\n#zlm-overlay .zlm-advanced .zlm-field{margin:10px 0}\n@media(max-width:540px){#zlm-overlay .zlm-stage-grid{grid-template-columns:minmax(0,1fr)}}");
   if(!inChatFrame) GM_addStyle("#zlm-overlay .zlm-ooc-list{display:flex;flex-direction:column;gap:6px}\n#zlm-overlay .zlm-ooc-entry{border:1px solid #e4e4e4;background:#fff;border-radius:8px;overflow:hidden;padding:0}\n#zlm-overlay .zlm-ooc-title{display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 15px;list-style:none;font-size:14px;font-weight:600;line-height:1.5}\n#zlm-overlay .zlm-ooc-title::-webkit-details-marker{display:none}\n#zlm-overlay .zlm-ooc-title:after{content:\"\";width:7px;height:7px;border-right:1.5px solid #888;border-bottom:1.5px solid #888;transform:rotate(45deg);margin:0 3px 3px 4px;flex:none}\n#zlm-overlay .zlm-ooc-entry[open]>.zlm-ooc-title:after{transform:rotate(225deg);margin-bottom:-3px}\n#zlm-overlay .zlm-ooc-title>span{min-width:0;flex:1;overflow-wrap:anywhere}\n#zlm-overlay .zlm-ooc-title>small{flex:none;font-size:11px;font-weight:400;color:#888}\n#zlm-overlay .zlm-ooc-chat{display:flex;flex-direction:column;gap:18px;background:#fafafa;border-top:1px solid #eee;padding:18px 16px}\n#zlm-overlay .zlm-ooc-line{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}\n#zlm-overlay .zlm-ooc-line.user{align-items:flex-end}\n#zlm-overlay .zlm-ooc-speaker{font-size:11px;color:#888;padding:0 3px}\n#zlm-overlay .zlm-ooc-bubble{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;background:#ededee;color:#242424;border-radius:4px 14px 14px 14px;padding:11px 14px;font-size:14px;line-height:1.7;text-align:left;box-sizing:border-box}\n#zlm-overlay .zlm-ooc-line.user .zlm-ooc-bubble{background:#ecdfe0;border-radius:14px 4px 14px 14px}\n#zlm-overlay .zlm-ooc-line.legacy .zlm-ooc-bubble{background:#fff;border:1px solid #e5e5e5;max-width:100%;border-radius:10px}\n#zlm-overlay .zlm-ooc-entry>.zlm-actions{padding:0 12px 10px;justify-content:flex-end}\n#zlm-overlay .zlm-ooc-edit{display:grid;gap:10px}\n#zlm-overlay .zlm-ooc-edit textarea{min-height:110px}\n#zlm-overlay .zlm-ooc-edit #zlm-ooc-reply{min-height:180px}\n@media(max-width:540px){#zlm-overlay .zlm-ooc-chat{padding:14px 10px}#zlm-overlay .zlm-ooc-bubble{max-width:93%}}");
-  function ensureButton() {
-    if (inChatFrame || !roomIdFromUrl()) { document.getElementById("zlm-button")?.remove(); document.getElementById("zlm-overlay")?.setAttribute("hidden",""); return; }
-    if (!document.body || document.getElementById("zlm-button")) return;
-    const button = document.createElement("button"); button.id = "zlm-button"; button.type = "button"; button.textContent = "제로북"; button.onclick = openPanel; document.body.append(button);runtimeDiag("ui-ready",{hasButton:true});reportFallbackButton();
+
+  // A self-contained header launcher. Only the parent owns the memory editor.
+  let launcherParent=null;
+  const launcherVisible=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=="hidden";
+  function launcherCaptureMode(){
+    const marked='[data-zts-capture-header],[data-capture-page],[data-sentry-component="CapturePreview"],[data-sentry-component="CaptureModeHeader"],[data-testid="capture-mode-header-back"],header:has([data-testid^="capture-mode-header-"])';
+    if([...document.querySelectorAll(marked)].some(launcherVisible))return true;
+    return [...document.querySelectorAll('header,h1,h2,h3,[role="heading"]')].some(e=>e.textContent.trim().replace(/\s/g,"")==="대화캡처"&&launcherVisible(e));
+  }
+  function frameLauncherStatus(roomId){
+    const result={docked:false,capturing:false};
+    if(inChatFrame||!roomId)return result;
+    for(const f of chatFrames()){const state=launcherFrames.get(f);if(!state||state.roomId!==roomId||Date.now()-state.at>=5000||!launcherVisible(f))continue;result.docked||=state.docked;result.capturing||=state.capturing;}
+    return result;
+  }
+  function setLauncherParent(parent){
+    if(launcherParent===parent)return;
+    launcherParent?.removeAttribute("data-zlm-model-actions");launcherParent=parent;
+    if(parent){parent.setAttribute("data-zlm-model-actions","");if(!document.getElementById("zlm-launcher-style")){const style=document.createElement("style");style.id="zlm-launcher-style";style.textContent='[data-zlm-model-actions]{display:inline-flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;width:auto!important;min-width:0!important;max-width:none!important;gap:6px!important}[data-zlm-model-actions]>[data-testid="chat-header-model"]{flex-shrink:0!important}';(document.head||document.documentElement).append(style);}}
+  }
+  function createMemoryLauncher(){
+    const host=document.createElement("span");host.id="zlm-button";
+    const root=host.attachShadow({mode:"open"});
+    root.innerHTML='<style>:host{display:inline-flex}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:30px;height:30px;border:1px solid #dedfe3;border-radius:50%;background:#f7f7f8;color:#53565c;cursor:pointer;-webkit-tap-highlight-color:transparent}button:hover,button:focus-visible{background:#ececef;color:#424b54}button:focus{outline:0;box-shadow:none}svg{display:block;width:16px;height:16px;pointer-events:none}</style><button type="button" title="제로북" aria-label="제로북 열기"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 11a8.5 8.5 0 0 1-8.5 8.5H9L4 22v-6.1A8.5 8.5 0 1 1 21 11Z"/><path d="M12.5 15 8.8 11.4a2.45 2.45 0 0 1 3.7-3.2 2.45 2.45 0 0 1 3.7 3.2Z"/></svg></button>';
+    root.querySelector("button").onclick=()=>{if(launcherCaptureMode())return;if(inChatFrame){if(frameRoomId)window.parent.postMessage({bridge:BRIDGE,type:"open-zerobook",roomId:frameRoomId},HOST_ORIGIN);}else if(!frameLauncherStatus(hostRoomId()).capturing)void openPanel().catch(e=>{runtimeDiag("ui-error",{reason:diagReason(e)});showToast(e.message||"제로북 열기 실패",true);});};
+    return host;
+  }
+  function placeMemoryLauncher(host,model,placement){
+    if(host.dataset.placement!==placement){
+      host.dataset.placement=placement;
+      host.style.cssText="all:initial!important;box-sizing:border-box!important;display:"+(placement==="hidden"?"none":"inline-flex")+"!important;align-items:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;min-width:30px!important;max-width:30px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:"+(placement==="floating"?"fixed":"relative")+"!important;right:"+(placement==="floating"?"16px":"auto")+"!important;bottom:"+(placement==="floating"?"82px":"auto")+"!important;z-index:"+(placement==="floating"?"2147483000":"auto")+"!important;vertical-align:middle!important;";
+    }
+    if(model){
+      const parent=model.parentElement;setLauncherParent(parent.matches("header,nav")?null:parent);
+      const studio=[...parent.children].find(e=>e.id==="zts-header-control");
+      // Old Studio insists on being directly after the model; coexist without moving it.
+      // Updated Studio accepts Zerobook before it and advertises that slot.
+      const anchor=studio&&studio.dataset.zlmBefore!=="true"?studio:model;
+      if(host.previousElementSibling!==anchor||host.parentElement!==parent)anchor.insertAdjacentElement("afterend",host);
+    }else{
+      setLauncherParent(null);if(host.parentElement!==document.body)document.body.append(host);
+    }
+  }
+  function ensureButton(){
+    const id=roomIdFromUrl(),existing=document.getElementById("zlm-button"),none={docked:false,capturing:false};
+    if(!document.body||!id){setLauncherParent(null);existing?.remove();if(!inChatFrame)document.getElementById("zlm-overlay")?.setAttribute("hidden","");return none;}
+    const remote=frameLauncherStatus(id),capturing=launcherCaptureMode()||remote.capturing;
+    const candidate=document.querySelector('[data-testid="chat-header-model"]'),model=!capturing&&!remote.docked&&launcherVisible(candidate)?candidate:null;
+    if(inChatFrame&&!model){setLauncherParent(null);existing?.remove();return {docked:false,capturing};}
+    const placement=capturing||remote.docked?"hidden":model?"header":"floating";
+    const host=existing?.shadowRoot?existing:createMemoryLauncher();
+    if(existing&&existing!==host)existing.remove();
+    placeMemoryLauncher(host,model,placement);
+    if(!inChatFrame){if(capturing)document.getElementById("zlm-overlay")?.setAttribute("hidden","");if(!existing){runtimeDiag("ui-ready",{hasButton:true});reportFallbackButton();}}
+    return {docked:placement==="header",capturing};
+  }
+  function startFrameLauncher(){
+    let queued=false;
+    const update=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;ensureButton();});};
+    const observer=new MutationObserver(records=>{if(records.some(r=>!isZerobookUiMutation(r)))update();});
+    observer.observe(document.documentElement,{childList:true,subtree:true});
+    window.addEventListener("pageshow",update);document.addEventListener("visibilitychange",()=>{if(!document.hidden)update();});update();
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
   function showToast(message, error = false) {
@@ -4676,7 +4736,7 @@
     try{diagStage="menu";GM_registerMenuCommand("제로북 열기", openPanel);GM_registerMenuCommand("제로북 상세 오류 진단",()=>void openDiagnosticReport());GM_registerMenuCommand("제로북 이전 GM 저장본 복구",()=>{resetToLegacyStorage().then(changed=>{if(changed)location.reload();}).catch(e=>alert(e.message));});runtimeStage("menu","menu-ready");}catch(e){runtimeDiag("own-script-error",{stage:"menu",reason:diagReason(e)});reportFallbackButton(true);}
   }
   diagStage="mask";startOocMask();runtimeStage("mask","ooc-mask-start");
-  if(inChatFrame){frameReady=true;diagCoreReady=true;return;}
+  if(inChatFrame){frameReady=true;diagCoreReady=true;startFrameLauncher();return;}
   runtimeStage("migration","migration-start");let migrated=false;
   migrateLegacy().then(()=>{migrated=true;runtimeDiag("migration-ok",{ok:true});}).catch(error=>{runtimeDiag("migration-error",{reason:diagReason(error)});console.error("[제로북] 초기화 실패",error);}).finally(()=>{frameReady=true;diagCoreReady=migrated;runtimeStage("dom","dom-start");startDom();if(!migrated)reportFallbackButton(true);});
 })();
