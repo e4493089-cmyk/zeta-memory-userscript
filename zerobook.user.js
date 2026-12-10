@@ -1748,7 +1748,7 @@
   function memoryCardDisplay(c,room,valid){
     const stale=c.stale||!!(valid&&c.sourceRefs?.some(ref=>!valid.has(ref)))||!!(room.archiveLegacyStale&&["legacy","manual-legacy"].includes(c.source));
     const mode=stale?"원문 변경 · 제외":c.mode==="off"?"주입 안 함":noteKind(c)?c.mode==="always"?"상시 주입":c.mode==="auto"?"관련 장면에서 주입":"주입 안 함":loreTerms(c.keywords).length?"키워드 발동":"키워드 없음";
-    return {stale:!!stale,mode,locked:isLocked(c),source:c.source==="memory-ai"||c.source==="lore-ai"?"AI 생성":c.source==="import-ai"?"가져온 기억":c.source==="legacy"?"이전 기억":"직접 작성",life:({planned:"예정",pending:"결과 대기",resolved:"해결됨",cancelled:"취소됨",historical:"과거 기록"})[c.life]||""};
+    return {stale:!!stale,mode,locked:isLocked(c),source:c.source==="memory-ai"||c.source==="lore-ai"?"AI 생성":["import-ai","import"].includes(c.source)?"가져온 기억":["legacy","manual-legacy"].includes(c.source)?"이전 기억":"직접 작성",life:({planned:"예정",pending:"결과 대기",resolved:"해결됨",cancelled:"취소됨",historical:"과거 기록"})[c.life]||""};
   }
   function renderReadableMemoryCard(c,room,valid){
     const data=memoryCardDisplay(c,room,valid),item=document.createElement("article");item.className="zlm-readable-card";item.dataset.cardViewId=c.id;
@@ -1760,7 +1760,7 @@
     const metadata=[c.date,data.life,memoryNames(c.people).join(", ")].filter(Boolean);if(metadata.length)item.append(el("p","zlm-card-sub",metadata.join(" · ")));
     const text=knowledgeText(c),preview=el("div","zlm-card-readable-text");const long=text.length>220||text.split("\n").length>5;
     const expanded=cardExpanded.has(c.id);
-    const short=text.length>220?text.slice(0,220).replace(/[\uD800-\uDBFF]$/,""):text.split("\n").slice(0,5).join("\n");
+    const short=text.split("\n").slice(0,5).join("\n").slice(0,220).replace(/[\uD800-\uDBFF]$/,"");
     preview.textContent=long&&!expanded?short+"…":text;item.append(preview);
     if(long){const expand=el("button","zlm-card-expand",expanded?"접기":"내용 전체 보기");expand.type="button";expand.setAttribute("aria-expanded",String(expanded));expand.onclick=()=>{const on=!cardExpanded.has(c.id);if(on)cardExpanded.add(c.id);else cardExpanded.delete(c.id);preview.textContent=on?text:short+"…";expand.textContent=on?"접기":"내용 전체 보기";expand.setAttribute("aria-expanded",String(on));};item.append(expand);}
     if(c.keywords)item.append(el("p","zlm-card-keywords",(noteKind(c)?"검색어: ":"발동어: ")+c.keywords));
@@ -2663,7 +2663,7 @@
     #zlm-overlay .zlm-card-empty{grid-column:1/-1;padding:18px 12px;border:1px dashed #ddd;border-radius:9px;color:#777;text-align:center;font-size:13px}
     #zlm-overlay .zlm-more-cards{display:block;width:100%;margin:8px 0 15px}
     #zlm-overlay #zlm-card-list>[data-source-view]{grid-column:1/-1;min-width:0}
-    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{font:14px/1.8 inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none!important;overflow:visible!important;background:#fff;color:#383838}
+    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{font-family:inherit;font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none!important;overflow:visible!important;background:#fff;color:#383838}
     #zlm-overlay #zlm-draft-review-box textarea{min-height:150px}
     #zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:16px}
     @media(max-width:700px){
@@ -2981,7 +2981,8 @@
     if(build)importNode.textContent="전체 구축 · "+(build.mode==="manual"?"수동":"API")+" · "+build.next+"/"+build.parts.length+"구간 저장 · "+build.parts.slice(0,build.next).flat().length+"/"+build.parts.flat().length+"턴";
     document.getElementById("zlm-cancel-build").hidden=!build;
     document.getElementById("zlm-full-import").textContent = build?.mode==="api"?"기억 만들기 이어서":fullImport.completedAt?"전체 기억 다시 만들기":"전체 기억 만들기";
-    document.getElementById("zlm-full-import").disabled=build?.mode==="manual";
+    document.getElementById("zlm-full-import").disabled=build?.mode==="manual"||!hasApi;
+    if(!hasApi&&build?.mode!=="manual")document.getElementById("zlm-full-import").textContent="API 연결 필요";
     const textDraft=room?.archiveDraft;document.getElementById("zlm-text-build-state").textContent=build?.mode==="manual"?"전체 구축 "+(build.next+1)+"/"+build.parts.length+"구간 · TXT 내보내기 → JSON 가져오기":textDraft?.format==="narrative-manual"?(textDraft.stale?"원문 변경 · 자료 다시 내보내기":"작업자료 "+textDraft.refs.length+"턴 · JSON 대기"):textDraft?.format==="text"?"이전 텍스트 작업자료 · 다시 내보내기 필요":"TXT 작업자료를 먼저 내보내세요.";
     const paste=document.getElementById("zlm-text-summary");if(paste.dataset.room!==roomId){paste.value="";paste.dataset.room=roomId||"";}
     const blockRoot = document.getElementById("zlm-memory-blocks"); blockRoot.replaceChildren();
