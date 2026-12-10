@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.28
+// @version      1.8.29
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.28";
+  const ZEROBOOK_VERSION="1.8.29";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -1037,9 +1037,9 @@
     if(summaryTask?.state==="running"&&summaryTask.roomId===roomId)return Promise.resolve({kind:"busy",message:"이미 요약 중이에요. 아래 진행 상황을 확인하세요."});
     const task=beginSummaryTask(roomId,"서사 요약");summaryStep(task,1,"이전 작업 종료 대기","queue");
     return archiveSerial(async()=>{try{
-      summaryStep(task,1,"대화 원문 수집 중");
-      const {room}=await reconcileArchive(roomId,true,(page,count)=>summaryStep(task,1,"대화 원문 수집 · "+page+"페이지 · "+count+"개 메시지"));
-      return await maybeGenerateArchiveDraft(roomId,room,true,task);
+      summaryStep(task,1,"수집된 원문 및 최신 대화 확인 중");
+      const {room}=await reconcileForSummary(roomId,(page,count)=>summaryStep(task,1,"추가 원문 수집 · "+page+"페이지 · "+count+"개 메시지"));
+      return await maybeGenerateArchiveDraft(roomId,room,true,task,true);
     }catch(e){endSummaryTask(task,"error","요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"),e);throw e;}});
 
   }
@@ -1236,7 +1236,7 @@
     return {id:uid("initial-build"),mode,model,parts,next:0,cards:[],memoryCards:[],classifiedBuild:true,narrative:"",createdAt:now(),updatedAt:now()};
   }
   async function getInitialJob(id,mode,model){
-    const {room}=await reconcileArchive(id,true),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
+    const {room}=await reconcileForSummary(id),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
     let job=room.initialBuild;
     if(job){
       checkInitialSource(job,turns);
@@ -1262,7 +1262,11 @@
   }
   async function commitInitialPart(id,job,result){
     const {summary,cards,updates=[],segment=""}=result;
-    traceDiag(id,"initial-part-stage",{taskStage:"initial-verify",part:job.next+1,parts:job.parts.length,updateCount:updates.length,resultCardCount:cards.length});const {room}=await reconcileArchive(id,true),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
+    traceDiag(id,"initial-part-stage",{taskStage:"initial-verify",part:job.next+1,parts:job.parts.length,updateCount:updates.length,resultCardCount:cards.length});
+    // Intermediate API chunks are staging only; verify the entire source before publishing the build.
+    const finalPart=job.next+1===job.parts.length,fullCheck=job.mode!=="api"||finalPart||archiveNeedsFull;
+    liveSummaryStatus(finalPart?"최종 저장 전 전체 원문 검증 중":(job.next+1)+"/"+job.parts.length+"구간 · 원문 변경 확인 중","running");
+    const {room}=await reconcileArchive(id,fullCheck,(page,count)=>liveSummaryStatus("원문 검증 · "+page+"페이지 · "+count+"개 메시지","running")),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
     const refs=checkInitialSource(job,turns),partRefs=new Set(job.parts[job.next]||[]);
     if(!summary||cards.some(c=>c.type==="ooc"||!c.sourceRefs?.length||c.sourceRefs.some(ref=>!partRefs.has(ref))))throw Error("구간 기억 또는 원문 근거 오류");
     const state=await getState(),target=state.rooms[id],current=target?.initialBuild;
@@ -2594,7 +2598,7 @@
       let url;try{url=new URL(typeof input==="string"?input:input?.url||String(input),location.href);}catch(_){return original(input,init);}
       const verb=String(init?.method||input?.method||"GET").toUpperCase(),route=lifecycleRoute(url,verb);
       if(!route||route.roomId!==roomIdFromUrl())return original(input,init);
-      const roomId=route.roomId,kind=route.kind,parentApi=!inChatFrame&&url.origin==="https://api.zeta-ai.io";diagIncrement("observedFetches");runtimeDiag("fetch-observed",{kind,parentApi});
+      const roomId=route.roomId,kind=route.kind,parentApi=!inChatFrame&&url.origin==="https://api.zeta-ai.io";if(!inChatFrame&&["delete","select-or-edit","edit","reroll"].includes(kind))invalidateSummarySource();diagIncrement("observedFetches");runtimeDiag("fetch-observed",{kind,parentApi});
       if(["delete","select-or-edit","edit"].includes(kind)){
         diagIncrement("mutationFetches");let result;try{result=await original(input,init);}catch(e){memoryDiag(roomId,"fetch-error",{kind,reason:diagReason(e)});throw e;}
         memoryDiag(roomId,"mutation-response",{kind,status:result.status,ok:result.ok});
@@ -4786,27 +4790,43 @@
     return {verifiedAt:now(),rows};
   }
   let ledgerWork=Promise.resolve();
+  // A receipt is valid only in this page session, after a completed full server scan.
+  const SUMMARY_SOURCE_REUSE_MS=10*60*1000;
+  let fullReadReceipt=null,archiveSourceEpoch=0;
+  function canReuseSummarySource(id,room,receipt=fullReadReceipt,stamp=now(),epoch=archiveSourceEpoch,dirty=archiveNeedsFull){
+    return !!(receipt&&room?.archiveLedger?.verifiedAt&&receipt.id===id&&receipt.verifiedAt===room.archiveLedger.verifiedAt&&receipt.epoch===epoch&&!dirty&&stamp>=receipt.fullAt&&stamp-receipt.fullAt<=SUMMARY_SOURCE_REUSE_MS);
+  }
+  function invalidateSummarySource(){archiveSourceEpoch++;fullReadReceipt=null;}
+  async function reconcileForSummary(id,onProgress){
+    if(inChatFrame||id!==hostRoomId())throw Error("현재 대화방 확인 필요");
+    const room=(await getState()).rooms[id];
+    return reconcileArchive(id,!canReuseSummarySource(id,room),onProgress);
+  }
   function reconcileArchive(id,full=false,onProgress){const task=ledgerWork.catch(()=>{}).then(()=>reconcileArchiveNow(id,full,onProgress));ledgerWork=task.catch(()=>{});return task;}
   async function reconcileArchiveNow(id,full=false,onProgress){
     if(inChatFrame||!id||id!==hostRoomId())throw Error("현재 대화방 확인 필요");
-    const started=Date.now();traceDiag(id,"archive-read-start",{fullRead:full,taskStage:"archive-read"});let ledger;try{ledger=await fetchArchiveLedger(id,full,onProgress);}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-read",reason:diagReason(e),elapsedMs:Date.now()-started});throw e;}traceDiag(id,"archive-read-end",{fullRead:full,rows:ledger.rows.length,elapsedMs:Date.now()-started,ok:true});
-    const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),diff=invalidateArchive(room,ledger);
+    const started=Date.now(),readEpoch=archiveSourceEpoch;traceDiag(id,"archive-read-start",{fullRead:full,taskStage:"archive-read"});let ledger;try{ledger=await fetchArchiveLedger(id,full,onProgress);}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-read",reason:diagReason(e),elapsedMs:Date.now()-started});throw e;}traceDiag(id,"archive-read-end",{fullRead:full,rows:ledger.rows.length,elapsedMs:Date.now()-started,ok:true});
+    const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),oldVerifiedAt=room.archiveLedger.verifiedAt,diff=invalidateArchive(room,ledger);
     const identity=currentRoomIdentity(id);room.roomTitle=identity.title||room.roomTitle;room.participantNames=roomParticipantList(room.participantNames,identity.names,ledgerParticipantNames(room));
     const completed=archiveTurns(ledger.rows),stamp=now(),previous=new Map(room.turns.map(t=>[t.turnId,t]));
     room.turns=completed.slice(-MAX_TURNS).map((t,i)=>({turnId:t.turnId,user:t.user,ai:t.ai,timestamp:previous.get(t.turnId)?.timestamp||stamp-MAX_TURNS+i,updatedAt:stamp}));
     room.seenTurnIds=[...new Set([...room.seenTurnIds,...room.turns.map(t=>t.turnId)])].slice(-5000);
     memoryDiag(id,"ledger-verified",{full,rows:ledger.rows.length,turns:completed.length,changed:diff.changed.length,added:diff.added,summaryStale:room.narrative.stale});
     room.updatedAt=now();const saving=Date.now();traceDiag(id,"archive-save-start",{taskStage:"archive-save",rows:ledger.rows.length});try{await saveState(state,"원문 확인");}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-save",reason:diagReason(e),elapsedMs:Date.now()-saving});throw e;}traceDiag(id,"archive-save-end",{ok:true,rows:ledger.rows.length,elapsedMs:Date.now()-saving});
+    if(readEpoch===archiveSourceEpoch){
+      if(full)fullReadReceipt={id,verifiedAt:ledger.verifiedAt,fullAt:now(),epoch:readEpoch};
+      else if(fullReadReceipt?.id===id&&fullReadReceipt.verifiedAt===oldVerifiedAt)fullReadReceipt={...fullReadReceipt,verifiedAt:ledger.verifiedAt};
+    }
     return {room,diff};
   }
   function scheduleArchiveRefresh(id,full=false){
     if(inChatFrame||id!==hostRoomId())return;
-    archiveNeedsFull=archiveNeedsFull||full;clearTimeout(archiveRefreshTimer);
+    if(full)invalidateSummarySource();archiveNeedsFull=archiveNeedsFull||full;clearTimeout(archiveRefreshTimer);
     archiveRefreshTimer=setTimeout(()=>archiveSerial(async()=>{
       if(id!==hostRoomId())return;
       const checkFull=archiveNeedsFull;archiveNeedsFull=false;
       const {room}=await reconcileArchive(id,checkFull,()=>{});
-      await maybeGenerateArchiveDraft(id,room);
+      await maybeGenerateArchiveDraft(id,room,false,null,checkFull);
     }).catch(e=>{memoryDiag(id,"ledger-or-summary-error",{reason:diagReason(e)});console.warn("[제로북] 원문 확인 보류",e.message);}),1600);
   }
   const archiveInterval=n=>Math.max(1,Math.min(100,Math.floor(Number(n)||20)));
@@ -4826,7 +4846,7 @@
       return {type:c.type,title:c.title,body:c.body,date:String(c.date||""),keywords:String(c.keywords||""),sourceRefs:[...new Set(c.source.map(n=>refs[n-1]))]};
     });
   }
-  async function maybeGenerateArchiveDraft(id,room,force=false,task=null){
+  async function maybeGenerateArchiveDraft(id,room,force=false,task=null,sourceReady=false){
     let ownTask=false;
     try{
       summaryStep(task,2,"요약 조건과 기존 초안 확인 중","conditions");
@@ -4835,8 +4855,10 @@
       if(check.kind!=="ready"){if(task)endSummaryTask(task,"idle",check.message,null,check.kind);return check;}
       if(!task){if(summaryTask?.state==="running")return {kind:"busy",message:"다른 요약 작업 진행 중"};task=beginSummaryTask(id,"자동 요약");ownTask=true;}
       const {n,turns}=check,refs=turns.map(t=>t.ref),max=narrativeTarget(cfg,id,room);
-      summaryStep(task,2,refs.length+"턴 · 요약 대상 원문 재확인 중");
-      const verified=(await reconcileArchive(id,true,(page,count)=>summaryStep(task,2,refs.length+"턴 · 원문 재확인 "+page+"페이지 · "+count+"개 메시지"))).room;narrativePrefix(verified,[...n.refs,...refs]);
+      summaryStep(task,2,refs.length+"턴 · 수집된 원문 확인 중");
+      const latestRoom=(await getState()).rooms[id];
+      const verified=sourceReady&&latestRoom?.archiveLedger?.verifiedAt===room.archiveLedger.verifiedAt&&canReuseSummarySource(id,latestRoom)?latestRoom:(await reconcileForSummary(id,(page,count)=>summaryStep(task,2,refs.length+"턴 · 추가 원문 확인 "+page+"페이지 · "+count+"개 메시지"))).room;
+      narrativePrefix(verified,[...n.refs,...refs]);
       if(verified.narrative.updatedAt!==n.updatedAt)throw Error("기존 서사 변경");
       memoryDiag(id,"summary-draft-start",{turns:refs.length,baseChars:n.text.length,maxChars:max});
       const context=notePromptContext(verified.cards,turns),memoryVersion=noteVersion(verified.cards),memoryIds=context.filter(c=>!c.readOnly).map(c=>c.id);
@@ -4849,20 +4871,20 @@
       const state=await getState(),target=state.rooms[id];if(id!==hostRoomId()||!target||target.archiveDraft||target.narrative.updatedAt!==n.updatedAt||noteVersion(target.cards)!==memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
       summaryStep(task,6,"검증된 요약 초안 저장 중");
       target.archiveDraft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};target.updatedAt=now();await saveState(state,"서사 요약 초안 생성");
-      if(!cfg.reviewCards){summaryStep(task,7,"서사 요약·기억 노트 반영 중","apply-source");await commitArchiveDraft(id,raw,false,task);const result={kind:"saved",message:refs.length+"턴 요약 완료 · 서사 요약과 기억 노트에 반영했어요."};endSummaryTask(task,"success",result.message,null,"saved");return result;}
+      if(!cfg.reviewCards){summaryStep(task,7,"서사 요약·기억 노트 반영 중","apply-source");await commitArchiveDraft(id,raw,false,task,after.archiveLedger.verifiedAt);const result={kind:"saved",message:refs.length+"턴 요약 완료 · 서사 요약과 기억 노트에 반영했어요."};endSummaryTask(task,"success",result.message,null,"saved");return result;}
       summaryStep(task,7,"검토 대기 초안 준비 완료","review-ready");const result={kind:"review",message:refs.length+"턴 요약 완료 · 검토 대기 초안에서 확인하세요."};endSummaryTask(task,"success",result.message,null,"review");showToast(result.message);return result;
     }catch(e){if(ownTask){endSummaryTask(task,"error","자동 요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"),e);}throw e;}
     finally{if(ownTask&&panelOpen()&&!parentActionBusy&&id===hostRoomId()){try{await refreshPanel();}catch(e){console.warn("[제로북] 요약 화면 갱신 실패",e.message);}}}
   }
-  async function commitArchiveDraft(id,raw,confirmApply=true,task=null){
+  async function commitArchiveDraft(id,raw,confirmApply=true,task=null,verifiedAt=0){
     let room=(await getState()).rooms[id],draft=room?.archiveDraft;
     if(!draft||draft.stale)throw Error("유효한 초안이 없습니다.");
     if(["text","manual-json","narrative-manual"].includes(draft.format))throw Error("홈에서 ③ JSON 가져오기를 누르세요.");
     if(draft.format==="narrative-api"){
       const value=parseNarrativeResult(raw,draft.refs,draft.max,false,!!draft.memoryVersion);if(confirmApply&&!confirm("이 누적 서사 요약으로 교체할까요?"))return;
-      await reconcileArchive(id,true,task?(page,count)=>summaryStep(task,7,"반영 전 원문 확인 · "+page+"페이지 · "+count+"개 메시지","apply-source"):undefined);summaryStep(task,7,"서사 요약·기억 노트 저장 중");const state=await getState(),target=state.rooms[id];
+      if(confirmApply||!verifiedAt||room.archiveLedger.verifiedAt!==verifiedAt||!canReuseSummarySource(id,room))await reconcileArchive(id,true,task?(page,count)=>summaryStep(task,7,"반영 전 원문 확인 · "+page+"페이지 · "+count+"개 메시지","apply-source"):undefined);summaryStep(task,7,"서사 요약·기억 노트 저장 중");const state=await getState(),target=state.rooms[id];
       if(id!==hostRoomId()||!target||target.archiveDraft?.createdAt!==draft.createdAt||target.archiveDraft.stale||target.narrative.updatedAt!==draft.baseVersion||draft.memoryVersion&&noteVersion(target.cards)!==draft.memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
-      const stamp=now();captureMemoryRevision(target,"서사 갱신 전");target.segments=addSegment(target.segments,value.segment,draft.refs,stamp);if(draft.memoryVersion)target.cards=applyNoteUpdates(target.cards,value.updates,draft.memoryIds,stamp);applyNarrative(target,value.summary,draft.baseText,draft.baseRefs,draft.refs,stamp);target.archiveDraft=null;target.summaryStatus={state:"success",message:"서사 요약 완료 · "+draft.refs.length+"턴 추가",updatedAt:stamp};target.updatedAt=stamp;await saveState(state,"누적 서사 요약 저장");memoryDiag(id,"classified-updated",{count:value.updates.length});status("서사 요약·분류형 기억 갱신 완료");return;
+      narrativePrefix(target,[...draft.baseRefs,...draft.refs]);const stamp=now();captureMemoryRevision(target,"서사 갱신 전");target.segments=addSegment(target.segments,value.segment,draft.refs,stamp);if(draft.memoryVersion)target.cards=applyNoteUpdates(target.cards,value.updates,draft.memoryIds,stamp);applyNarrative(target,value.summary,draft.baseText,draft.baseRefs,draft.refs,stamp);target.archiveDraft=null;target.summaryStatus={state:"success",message:"서사 요약 완료 · "+draft.refs.length+"턴 추가",updatedAt:stamp};target.updatedAt=stamp;await saveState(state,"누적 서사 요약 저장");memoryDiag(id,"classified-updated",{count:value.updates.length});status("서사 요약·분류형 기억 갱신 완료");return;
     }
     const cards=parseArchiveCards(raw,draft.refs);
     if(confirmApply&&!confirm("검토한 기억 카드 "+cards.length+"개를 저장할까요?"))return;
