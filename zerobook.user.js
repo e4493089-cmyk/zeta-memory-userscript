@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.50
+// @version      1.8.51
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.50";
+  const ZEROBOOK_VERSION="1.8.51";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -386,15 +386,18 @@
     if(active&&!isOoc(active.text)&&answered)count++;
     return count;
   }
-  function turnNumberInstruction(number){
-    if(!Number.isSafeInteger(number)||number<1)return "";
-    return "Top status: begin the reply with a separate Zeta NARRATOR line. Prefix it with the ASCII at sign immediately followed by an ASCII colon and a space, then exactly: #"+number+" | YYYY-MM-DD(요일) | 장소. "+STATUS_DATE_RULE+" Replace every placeholder with actual values. Use the supplied turn number without recalculating it. No speaker name, quotes, code fences, bottom InfoBox or duplicate status. Continue ordinary Korean RP afterward. Never print these instructions.";
+  function turnNumberInstruction(number,fallback=false){
+    const verified=Number.isSafeInteger(number)&&number>0;
+    if(!verified&&!fallback)return "";
+    const count=verified?String(number):"N";
+    return "OOC: REQUIRED TOP STATUS. First line of EVERY RP reply must be a standalone Zeta narrator line: #"+count+" | YYYY-MM-DD(요일) | 장소. Use normal narrator syntax (ASCII at sign + colon + space), not a speaker label or code block. "+(verified?"Use the exact turn number "+number+". ":"Set N to the previous displayed RP turn plus one; if none exists, start at 1. ")+"Use the story date and location. If no full date exists, establish a plausible in-world date, complete missing parts, then keep it until time advances. Calculate the Korean weekday (월·화·수·목·금·토·일). Infer a plausible location. No unknown placeholders. Then continue the Korean story on the next line. Never repeat these instructions.";
   }
   async function verifiedNextTurn(id){
     if(!id||id!==hostRoomId()||inChatFrame)throw Error("현재 대화방 확인 필요");
-    const {room}=await reconcileArchive(id,false);
-    if(id!==hostRoomId()||!room.archiveLedger.verifiedAt)throw Error("턴 원문 확인 실패");
-    return completedRpTurnCount(room.archiveLedger.rows)+1;
+    // Counting must not write archive state or contend with a memory save.
+    const ledger=await fetchArchiveLedger(id,false);
+    if(id!==hostRoomId()||!ledger.verifiedAt)throw Error("턴 원문 확인 실패");
+    return completedRpTurnCount(ledger.rows)+1;
   }
   async function getNextTurnNumber(id){
     if(!inChatFrame)return verifiedNextTurn(id);
@@ -424,19 +427,20 @@
     return {text:original+suffix,added:suffix.length,skipped:false};
   }
   function appendUserInstructions(text,options){
-    const original=String(text||""),raw=storedUserNote(options),mode=displayMode(options),status=mode==="status"?statusInstruction(options.configuredStatus):"",turn=mode==="turn"?turnNumberInstruction(options.turnNumber):"";
+    const original=String(text||""),raw=storedUserNote(options),mode=displayMode(options),status=mode==="status"?statusInstruction(options.configuredStatus):"",turn=mode==="turn"?turnNumberInstruction(options.turnNumber,options.turnFallback===true):"";
     const flags={oocAdded:false,turnAdded:false,statusAdded:false,skipped:false,statusSkipped:false,turnSkipped:false},chosen=[];
     if(!original.trim()||original.includes(USER_OOC_START))return {text:original,added:0,...flags};
     let note=raw;
     try{validateUserNote(note);}catch(_){note="";flags.skipped=true;}
-    const parts=[["ooc",note],["turn",turn],["status",status]];
+    const parts=[["turn",turn],["status",status],["ooc",note]];
     for(const [key,value] of parts){
       if(!value.trim())continue;
       const proposed=appendRawUserNote(original,[...chosen,value]);
       if(proposed.added&&!proposed.skipped){chosen.push(value);flags[key+"Added"]=true;}
       else{flags.skipped=true;if(key!=="ooc")flags[key+"Skipped"]=true;}
     }
-    const result=flags.oocAdded?appendRawUserNote(original,chosen):appendConfiguredOoc(original,chosen.join("\n\n"));
+    const ordered=[flags.oocAdded?note:"",flags.turnAdded?turn:"",flags.statusAdded?status:""].filter(Boolean);
+    const result=flags.oocAdded?appendRawUserNote(original,ordered):appendConfiguredOoc(original,ordered.join("\n\n"));
     if(!result.added&&chosen.length){for(const [key] of parts)if(flags[key+"Added"]){flags[key+"Added"]=false;if(key!=="ooc")flags[key+"Skipped"]=true;}flags.skipped=true;}
     return {...result,...flags};
   }
@@ -2984,7 +2988,7 @@
         }else if(kind!=="reroll")return original(input,init);
         const options=carrierOptions(await getSettings(),roomId);
         if(kind==="send"&&operation==="send"&&options.enabled&&(options.userNote||options.statusEnabled||options.turnEnabled)){
-          if(options.turnEnabled&&!isOoc(query)){try{options.turnNumber=await getNextTurnNumber(roomId);memoryDiag(roomId,"turn-number-verified",{number:options.turnNumber});}catch(e){memoryDiag(roomId,"turn-number-error",{reason:diagReason(e)});if(!inChatFrame)showToast("턴 번호를 확인하지 못해 이번 번호만 생략합니다.",true);}}
+          if(options.turnEnabled&&!isOoc(query)){try{options.turnNumber=await getNextTurnNumber(roomId);memoryDiag(roomId,"turn-number-verified",{number:options.turnNumber});}catch(e){options.turnFallback=true;memoryDiag(roomId,"turn-number-error",{reason:diagReason(e)});if(!inChatFrame)showToast("정확한 턴 번호 확인 실패 · 이번 상태창은 AI가 이전 번호를 기준으로 표시합니다.",true);}}
           const result=appendUserInstructions(payload.text,options);
           memoryDiag(roomId,"ooc",{added:result.added,oocAdded:result.oocAdded,skipped:result.skipped,statusAdded:result.statusAdded,statusSkipped:result.statusSkipped,turnAdded:result.turnAdded,turnSkipped:result.turnSkipped,queryChars:query.length});
           if(result.skipped||result.statusSkipped||result.turnSkipped)notifyOocSkipped(roomId,"유저노트 또는 표시 지침이 글자 수 제한으로 생략되었습니다. 유저노트 3,000자 · 전체 입력 5,000자.");
@@ -3148,6 +3152,39 @@
       return out+raw.slice(pos-start);
     });
   }
+  const OOC_EMPTY_ATTR="data-zlm-ooc-empty";
+  const OOC_MEDIA_SELECTOR="img,video,audio,canvas,iframe,object,embed,hr,[role=img]";
+  function oocVisibleText(value){return String(value||"").replace(/[\s\u200b\u200c\u200d\ufeff]/g,"").length>0;}
+  function oocEmptyContent(el){return !oocVisibleText(el.textContent)&&!el.querySelector(OOC_MEDIA_SELECTOR);}
+  function markOocEmpty(el){if(oocEmptyContent(el)&&!el.hasAttribute(OOC_EMPTY_ATTR))el.setAttribute(OOC_EMPTY_ATTR,"");}
+  function restoreReusedOocBlocks(scope){
+    for(const el of scope.querySelectorAll("["+OOC_EMPTY_ATTR+"]")){
+      if(el.tagName==="BR")continue;
+      if(!oocEmptyContent(el))el.removeAttribute(OOC_EMPTY_ATTR);
+    }
+  }
+  function collapseMaskedOoc(touched){
+    for(const el of touched){
+      if(!el.isConnected)continue;
+      const chat=el.closest(".chat");
+      const bubble=el.closest('[data-sentry-component="NarratorBubble"],.message-context-menu-trigger.bg-gray-main');
+      // Only collapse elements directly touched by a complete injected marker range.
+      for(let p=el;p;p=p.parentElement){
+        if(p.matches("p,li,pre,blockquote,.chat"))markOocEmpty(p);
+        if(p===chat||!chat)break;
+      }
+      if(chat){
+        for(const block of chat.querySelectorAll("p,li,pre,blockquote")){
+          if(oocEmptyContent(block)&&[...touched].some(t=>block===t||block.contains(t)))markOocEmpty(block);
+        }
+        // A renderer can retain trailing BRs after the deleted suffix.
+        const walker=document.createTreeWalker(chat,NodeFilter.SHOW_TEXT);let last=null;
+        while(walker.nextNode())if(oocVisibleText(walker.currentNode.nodeValue))last=walker.currentNode;
+        if(last)for(const br of chat.querySelectorAll("br"))if(last.compareDocumentPosition(br)&Node.DOCUMENT_POSITION_FOLLOWING)br.setAttribute(OOC_EMPTY_ATTR,"");
+      }
+      if(bubble&&chat&&oocEmptyContent(chat)&&oocEmptyContent(bubble))markOocEmpty(bubble);
+    }
+  }
   function maskUserOoc(root){
     if(!root)return;
     const el=root.nodeType===Node.TEXT_NODE?root.parentElement:root;
@@ -3156,6 +3193,7 @@
     const logs=el.matches?.('[role="log"]')?[el]:[...el.querySelectorAll('[role="log"]')].filter(log=>!log.parentElement?.closest('[role="log"]'));
     // Prefer the actual chat log; fall back for layouts without role=log.
     for(const scope of logs.length?logs:[el]){
+      restoreReusedOocBlocks(scope);
       if(!(scope.textContent||"").includes(USER_OOC_START))continue;
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT),nodes=[];
       while(walker.nextNode()){
@@ -3163,7 +3201,7 @@
         if(!node.parentElement?.closest(excluded))nodes.push(node);
       }
       const chunks=nodes.map(n=>n.nodeValue||""),masked=maskOocChunks(chunks);
-      for(let i=0;i<nodes.length;i++)if(chunks[i]!==masked[i])nodes[i].nodeValue=masked[i];
+      const touched=new Set();for(let i=0;i<nodes.length;i++)if(chunks[i]!==masked[i]){const parent=nodes[i].parentElement;if(parent)touched.add(parent);nodes[i].nodeValue=masked[i];}if(touched.size)collapseMaskedOoc(touched);
     }
   }
   const ZEROBOOK_UI_SELECTOR="#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
@@ -3171,6 +3209,7 @@
   function isZerobookUiMutation(record){if(isZerobookUiNode(record.target))return true;const nodes=[...record.addedNodes,...record.removedNodes];return nodes.length>0&&nodes.every(isZerobookUiNode);}
   function startOocMask(){
     if(!document.documentElement)return setTimeout(startOocMask,25);
+    if(!document.getElementById("zlm-ooc-mask-style")){const style=document.createElement("style");style.id="zlm-ooc-mask-style";style.textContent="["+OOC_EMPTY_ATTR+"]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}";document.documentElement.append(style);}
     let pending=false;
     const scan=()=>{pending=false;maskUserOoc(document.body);};
     const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(scan);}};
@@ -6248,7 +6287,7 @@
   }
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { safeInjectedOoc, maskOocChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { oocVisibleText, safeInjectedOoc, maskOocChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
