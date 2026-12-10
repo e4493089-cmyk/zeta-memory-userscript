@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.41
+// @version      1.8.42
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -323,6 +323,7 @@
     apiProvider:"none",
     apiModels:{openrouter:"google/gemini-3.5-flash-lite",gemini:"gemini-3.5-flash-lite",vertex:"gemini-3.5-flash-lite"},
     summaryInterval:20,
+    sceneSummary:false,
     narrativeMax:6000,
     summaryGuide:"",
     categoryGuides:{},summaryPresets:[],
@@ -1571,6 +1572,21 @@
 
   function retentionTurns(v){const n=Number(v);return Number.isInteger(n)?Math.max(1,Math.min(100,n)):1;}
   function memoryImportance(v){const n=Number(v);return Number.isInteger(n)?Math.max(1,Math.min(5,n)):3;}
+  function memoryAvailability(v){return ["active","archived","superseded"].includes(v)?v:"active";}
+  function loreRuleText(v){return String(v||"").trim().slice(0,500);}
+  function normalizeLoreRules(v){return {required:loreRuleText(v?.required),excluded:loreRuleText(v?.excluded),scan:Number(v?.scan)>0?3:0,all:v?.all===true};}
+  function loreActivation(c,q,context,held){
+    const rules=normalizeLoreRules(c.rules),terms=loreTerms(c.keywords);
+    const ctx=rules.scan?String(context||"").normalize("NFKC").toLowerCase():"",search=q+"\n"+ctx;
+    const blocked=loreTerms(rules.excluded).filter(k=>search.includes(k));
+    if(blocked.length)return {ok:false,reason:"제외 키워드 · "+blocked.join(", ")};
+    const missing=loreTerms(rules.required).filter(k=>!search.includes(k));
+    if(missing.length)return {ok:false,reason:"필수 키워드 부족 · "+missing.join(", ")};
+    const hit=terms.filter(k=>search.includes(k));
+    if(terms.length&&(rules.all?hit.length===terms.length:hit.length>0))return {ok:true,reason:"발동 키워드 · "+hit.join(", ")};
+    if(terms.length&&held)return {ok:true,reason:"연속 유지"};
+    return {ok:false,reason:rules.all?"전체 발동어 불충족":"발동 키워드 없음"};
+  }
   function memoryLife(v){return ["active","planned","pending","resolved","cancelled","historical"].includes(v)?v:"active";}
   function memoryNames(v){return [...new Set((Array.isArray(v)?v:typeof v==="string"?v.split(/[,，\n]/):[]).map(x=>String(x).trim()).filter(Boolean).map(x=>x.slice(0,100)))].slice(0,40);}
   const isLocked=c=>c?.locked===true||c?.source==="memory-manual";
@@ -1638,6 +1654,9 @@
     if(c.people?.length)extra.push("관련 인물: "+c.people.join(", "));
     if(c.knows?.length)extra.push("확인된 인지자: "+c.knows.join(", "));
     if(c.uncertain?.length)extra.push("인지 미확인·오해: "+c.uncertain.join(", "));
+    if(c.notKnows?.length)extra.push("명시적으로 모르는 인물: "+c.notKnows.join(", "));
+    if(c.knowledgeDetail)extra.push("인지 경위: "+c.knowledgeDetail);
+    if(memoryAvailability(c.availability)!=="active")extra.push("기억 보관 상태: "+(c.availability==="superseded"?"대체된 과거 사실":"보관됨"));
     if(c.life&&c.life!=="active")extra.push("상태: "+({planned:"예정",pending:"결과 대기",resolved:"해결됨",cancelled:"취소됨",historical:"과거 기록"}[c.life]||c.life));
     return extra.length?c.body+"\n("+extra.join(" · ")+")":c.body;
   }
@@ -1653,13 +1672,14 @@
       if(typeof patch.locked==="boolean")next.locked=patch.locked;
       if(patch.importance!==undefined)next.importance=memoryImportance(patch.importance);
       if(patch.retention!==undefined)next.retention=retentionTurns(patch.retention);
+      if(patch.availability!==undefined){next.availability=memoryAvailability(patch.availability);if(next.availability==="active")next.supersededBy="";}
       return next;
     }));
   }
   function similarityTokens(value){const text=String(value||"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");const chars=[...text].slice(0,1800),out=new Set();for(let i=0;i+1<chars.length;i++)out.add(chars[i]+chars[i+1]);return out;}
   function similarityScore(a,b){if(!a.size||!b.size)return 0;let hit=0;for(const k of a)if(b.has(k))hit++;return 2*hit/(a.size+b.size);}
   function mergeCompatible(a,b){
-    return a&&b&&a.id!==b.id&&!a.deleted&&!b.deleted&&!a.stale&&!b.stale&&!isLocked(a)&&!isLocked(b)&&a.type!=="ooc"&&a.type===b.type&&a.collection===b.collection&&a.importId===b.importId&&a.mode===b.mode&&a.life===b.life&&(!a.date||!b.date||a.date===b.date);
+    return a&&b&&a.id!==b.id&&!a.deleted&&!b.deleted&&!a.stale&&!b.stale&&!isLocked(a)&&!isLocked(b)&&a.type!=="ooc"&&a.type===b.type&&a.collection===b.collection&&a.importId===b.importId&&a.mode===b.mode&&a.life===b.life&&a.availability===b.availability&&JSON.stringify(a.rules)===JSON.stringify(b.rules)&&(!a.date||!b.date||a.date===b.date);
   }
   function similarMemoryPairs(cards,limit=40){
     const rows=normalizeCards(cards).filter(c=>!c.deleted&&!c.stale&&!isLocked(c)&&c.type!=="ooc"),groups=new Map(),out=[];
@@ -1733,16 +1753,16 @@
     return [...new Set([...memoryPeople(room?.cards||[]),...managementCards(room).filter(c=>noteKind(c)&&!c.stale).flatMap(c=>[...c.knows,...c.uncertain])])].sort((a,b)=>a.localeCompare(b,"ko"));
   }
   function knowledgeRows(room,name){
-    return managementCards(room).filter(c=>noteKind(c)&&!c.stale&&(c.type==="knowledge"||c.knows.length||c.uncertain.length)).map(c=>({card:c,state:c.knows.includes(name)&&c.uncertain.includes(name)?"conflict":c.knows.includes(name)?"known":c.uncertain.includes(name)?"uncertain":"unrecorded"}));
+    return managementCards(room).filter(c=>noteKind(c)&&!c.stale&&(c.type==="knowledge"||c.knows.length||c.uncertain.length||c.notKnows.length)).map(c=>({card:c,state:[c.knows,c.uncertain,c.notKnows].filter(a=>a.includes(name)).length>1?"conflict":c.knows.includes(name)?"known":c.notKnows.includes(name)?"unknown":c.uncertain.includes(name)?"uncertain":"unrecorded"}));
   }
   function changeKnowledge(cards,cardId,name,state,stamp){
-    if(!name||!["known","uncertain","unrecorded"].includes(state))throw Error("인지 상태 오류");
+    if(!name||!["known","unknown","uncertain","unrecorded"].includes(state))throw Error("인지 상태 오류");
     const rows=normalizeCards(cards),c=rows.find(x=>x.id===cardId);
     if(!c||c.deleted||c.stale||!noteKind(c))throw Error("인지 자료가 변경되었습니다.");
-    const knows=c.knows.filter(x=>x!==name),uncertain=c.uncertain.filter(x=>x!==name);
+    const knows=c.knows.filter(x=>x!==name),uncertain=c.uncertain.filter(x=>x!==name),notKnows=c.notKnows.filter(x=>x!==name);if(state==="unknown")notKnows.push(name);
     if(state==="known")knows.push(name);if(state==="uncertain")uncertain.push(name);
-    if(knows.length>40||uncertain.length>40)throw Error("인지 인물 한도 초과");
-    return normalizeCards(rows.map(x=>x.id===cardId?{...x,knows,uncertain,locked:true,updatedAt:Math.max(stamp,x.updatedAt+1)}:x));
+    if(knows.length>40||uncertain.length>40||notKnows.length>40)throw Error("인지 인물 한도 초과");
+    return normalizeCards(rows.map(x=>x.id===cardId?{...x,knows,uncertain,notKnows,locked:true,updatedAt:Math.max(stamp,x.updatedAt+1)}:x));
   }
   function selectedDraftRaw(raw,indexes){
     const v=JSON.parse(stripFence(raw));if(!Array.isArray(v.updates))throw Error("변경 목록 없음");const ids=new Set(indexes);v.updates=v.updates.filter((_,i)=>ids.has(i));return JSON.stringify(v);
@@ -1878,7 +1898,7 @@
     const byId=new Map();
     for(const c of Array.isArray(input)?input:[]){
       if(!c||typeof c!=="object"||typeof c.id!=="string"||!Object.hasOwn(CARD_TYPES,c.type))continue;
-      const next={id:c.id,type:c.type,locked:c.locked===true,retention:retentionTurns(c.retention),importance:memoryImportance(c.importance),life:memoryLife(c.life),people:memoryNames(c.people),knows:memoryNames(c.knows),uncertain:memoryNames(c.uncertain),collection:c.type==="ooc"?"ooc":c.collection==="memory"?"memory":"lore",title:String(c.title||"").slice(0,200),body:String(c.body||""),...(c.type==="ooc"&&c.oocChat&&typeof c.oocChat==="object"?{oocChat:{user:String(c.oocChat.user||""),reply:String(c.oocChat.reply||""),legacy:String(c.oocChat.legacy||"")}}:{}),date:String(c.date||"").slice(0,80),keywords:String(c.keywords||"").slice(0,500),mode:c.type==="ooc"?"off":Object.hasOwn(CARD_MODES,c.mode)?c.mode:"auto",source:String(c.source||"manual"),sourceRefs:Array.isArray(c.sourceRefs)?c.sourceRefs.filter(x=>typeof x==="string"):[],...(c.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),importId:typeof c.importId==="string"?c.importId:"",importRefs:Array.isArray(c.importRefs)?c.importRefs.filter(x=>typeof x==="string"):[],stale:c.stale===true,createdAt:Number(c.createdAt)||0,updatedAt:Number(c.updatedAt)||0,deleted:c.deleted===true};
+      const next={id:c.id,type:c.type,locked:c.locked===true,retention:retentionTurns(c.retention),importance:memoryImportance(c.importance),life:memoryLife(c.life),availability:memoryAvailability(c.availability),supersededBy:typeof c.supersededBy==="string"?c.supersededBy.slice(0,200):"",rules:normalizeLoreRules(c.rules),people:memoryNames(c.people),knows:memoryNames(c.knows),uncertain:memoryNames(c.uncertain),notKnows:memoryNames(c.notKnows),knowledgeDetail:String(c.knowledgeDetail||"").slice(0,2000),collection:c.type==="ooc"?"ooc":c.collection==="memory"?"memory":"lore",title:String(c.title||"").slice(0,200),body:String(c.body||""),...(c.type==="ooc"&&c.oocChat&&typeof c.oocChat==="object"?{oocChat:{user:String(c.oocChat.user||""),reply:String(c.oocChat.reply||""),legacy:String(c.oocChat.legacy||"")}}:{}),date:String(c.date||"").slice(0,80),keywords:String(c.keywords||"").slice(0,500),mode:c.type==="ooc"?"off":Object.hasOwn(CARD_MODES,c.mode)?c.mode:"auto",source:String(c.source||"manual"),sourceRefs:Array.isArray(c.sourceRefs)?c.sourceRefs.filter(x=>typeof x==="string"):[],...(c.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),importId:typeof c.importId==="string"?c.importId:"",importRefs:Array.isArray(c.importRefs)?c.importRefs.filter(x=>typeof x==="string"):[],stale:c.stale===true,createdAt:Number(c.createdAt)||0,updatedAt:Number(c.updatedAt)||0,deleted:c.deleted===true};
       const old=byId.get(next.id);
       if(!old||next.updatedAt>old.updatedAt||next.updatedAt===old.updatedAt&&next.deleted)byId.set(next.id,next);
     }
@@ -1913,7 +1933,7 @@
   function loreNameSet(room,extra=[]){
     const cards=[...(room?.cards||[]),...(extra||[])].filter(c=>c&&!c.deleted&&!c.stale),names=[...(room?.participantNames||[]),...ledgerParticipantNames(room)];
     for(const c of cards){
-      for(const field of ["people","knows","uncertain"])names.push(...memoryNames(c[field]));
+      for(const field of ["people","knows","uncertain","notKnows"])names.push(...memoryNames(c[field]));
       if(c.type==="character"&&c.title){
         names.push(c.title);
         const plain=String(c.title).replace(/\s*[（(][^()（）]*[)）]\s*$/,"").trim();if(plain)names.push(plain);
@@ -1931,7 +1951,8 @@
   function cleanLoreCard(c,names){
     if(!c||c.type==="ooc"||c.collection==="memory")return c;
     const keywords=stripLoreNameKeywords(c.keywords,names);
-    return {...c,keywords,...(!keywords?{mode:"off"}:{})};
+    const rules=normalizeLoreRules(c.rules);rules.required=stripLoreNameKeywords(rules.required,names);rules.excluded=stripLoreNameKeywords(rules.excluded,names);
+    return {...c,keywords,rules,...(!keywords?{mode:"off"}:{})};
   }
   function visibleCards(room){
     const saved=normalizeCards(room.cards),ids=new Set(saved.map(c=>c.id)),all=[...saved.filter(c=>!c.deleted),...legacyCards(room).filter(c=>!ids.has(c.id))],names=loreNameSet(room,all);
@@ -1971,7 +1992,7 @@
     const rows=normalizeCards(cards).filter(c=>noteKind(c)&&!c.deleted&&!c.stale),query=turns.map(t=>t.user+"\n"+t.ai).join("\n"),rank=noteRank(rows,query,""),chosen=[];
     let chars=2;
     for(const {c} of rank.sort((a,b)=>Number(["fixed","state"].includes(b.c.type))-Number(["fixed","state"].includes(a.c.type))||b.score-a.score||b.c.updatedAt-a.c.updatedAt)){
-      const v={id:c.id,type:c.type,title:c.title,body:c.body,date:c.date,keywords:c.keywords,readOnly:c.source!=="memory-ai"||isLocked(c),...(c.people.length?{people:c.people}:{}),...(c.knows.length?{knows:c.knows}:{}),...(c.uncertain.length?{uncertain:c.uncertain}:{}),...(c.life!=="active"?{life:c.life}:{})};
+      const v={id:c.id,type:c.type,title:c.title,body:c.body,date:c.date,keywords:c.keywords,readOnly:c.source!=="memory-ai"||isLocked(c)||memoryAvailability(c.availability)!=="active",availability:memoryAvailability(c.availability),notKnows:c.notKnows,knowledgeDetail:c.knowledgeDetail,...(c.people.length?{people:c.people}:{}),...(c.knows.length?{knows:c.knows}:{}),...(c.uncertain.length?{uncertain:c.uncertain}:{}),...(c.life!=="active"?{life:c.life}:{})};
       const size=JSON.stringify(v).length+1;if(chars+size>28000)continue;chars+=size;chosen.push(v);
     }
     return chosen;
@@ -1999,7 +2020,7 @@
       let old=u.id?byId.get(u.id):null;
       if(u.id){
         if(!old)validationFailure("updates",index+1,"id","기존 기억에 없는 ID입니다. 새 기억은 id를 빈 문자열로 작성하세요.");
-        if(!noteKind(old)||old.deleted||old.stale)validationFailure("updates",index+1,"id","수정할 수 없는 기억 ID입니다. 삭제·비활성 기억을 수정하지 마세요.");
+        if(!noteKind(old)||old.deleted||old.stale||memoryAvailability(old.availability)!=="active")validationFailure("updates",index+1,"id","수정할 수 없는 기억 ID입니다. 삭제·비활성 기억을 수정하지 마세요.");
         if(!allow.has(u.id))validationFailure("updates",index+1,"id","이번 요청에서 수정이 허용되지 않은 ID입니다. 제공된 수정 가능 ID만 사용하세요.");
         if(old.type!==u.type)validationFailure("updates",index+1,"type","기존 기억의 분류(type)를 바꾸지 마세요.");
       }
@@ -2014,8 +2035,8 @@
         }
       }
       if(u.type==="state"&&!old&&[...byId.values()].some(c=>noteKind(c)&&c.type==="state"&&!c.deleted&&!c.stale&&isLocked(c)))continue;
-      const next={...u,id:old?.id||uid("memory"),collection:"memory",source:"memory-ai",locked:old?.locked||false,retention:old?.retention||1,importance:old?.importance??u.importance??3,people:u.people??old?.people??[],knows:u.knows??old?.knows??[],uncertain:u.uncertain??old?.uncertain??[],life:u.life??old?.life??"active",mode:old?.mode||noteDefaultMode(u.type),sourceRefs:[...new Set([...(old?.sourceRefs||[]),...u.sourceRefs])],...(old?.evidenceScope==="chunk"||u.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),createdAt:old?.createdAt||stamp,updatedAt:Math.max(stamp,(old?.updatedAt||0)+1),deleted:false,stale:false};
-      if(next.type==="state"){for(const c of byId.values())if(c.id!==next.id&&noteKind(c)&&c.type==="state"&&c.source==="memory-ai"&&!isLocked(c)&&!c.deleted&&!c.stale)byId.set(c.id,{...c,stale:true,updatedAt:stamp});}
+      const next={...old,...u,id:old?.id||uid("memory"),collection:"memory",source:"memory-ai",locked:old?.locked||false,retention:old?.retention||1,importance:old?.importance??u.importance??3,people:u.people??old?.people??[],knows:u.knows??old?.knows??[],uncertain:u.uncertain??old?.uncertain??[],life:u.life??old?.life??"active",mode:old?.mode||noteDefaultMode(u.type),sourceRefs:[...new Set([...(old?.sourceRefs||[]),...u.sourceRefs])],...(old?.evidenceScope==="chunk"||u.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),createdAt:old?.createdAt||stamp,updatedAt:Math.max(stamp,(old?.updatedAt||0)+1),deleted:false,stale:false};
+      if(next.type==="state"){for(const c of byId.values())if(c.id!==next.id&&noteKind(c)&&c.type==="state"&&c.source==="memory-ai"&&!isLocked(c)&&!c.deleted&&!c.stale&&memoryAvailability(c.availability)==="active")byId.set(c.id,{...c,availability:"superseded",supersededBy:next.id,updatedAt:Math.max(stamp,c.updatedAt+1)});}
       byId.set(next.id,next);byKey.set(noteKey(next),next);
     }
     return normalizeCards([...byId.values()]);
@@ -2085,7 +2106,7 @@
   }
   function currentStateCard(notes){
     const priority=c=>Number(!!(c.source!=="memory-ai"||isLocked(c)));
-    return notes.filter(c=>c.type==="state"&&!c.importId&&c.mode!=="off").sort((a,b)=>priority(b)-priority(a)||b.updatedAt-a.updatedAt)[0]||null;
+    return notes.filter(c=>c.type==="state"&&!c.importId&&c.mode!=="off"&&memoryAvailability(c.availability)==="active").sort((a,b)=>priority(b)-priority(a)||b.updatedAt-a.updatedAt)[0]||null;
   }
   function appendLoreCards(room,cards,stamp){
     const names=loreNameSet(room,cards),existing=new Set(visibleCards(room).filter(c=>!c.stale&&!noteKind(c)).map(loreSignature)),added=[];
@@ -2100,22 +2121,27 @@
     let used=0;const seen=new Set();
     const add=(group,c,reason)=>{
       const value=group==="narrative"?c.body:"### "+(noteKind(c)?"["+CARD_TYPES[c.type]+"] ":"")+c.title+(c.date?" · "+c.date:"")+"\n"+knowledgeText(c);
-      const sig=group+"|"+c.title+"|"+knowledgeText(c).trim();if(seen.has(sig))return false;
+      const sig=group+"|"+c.title+"|"+knowledgeText(c).trim();if(seen.has(sig)){skipped.push({id:c.id,title:c.title,reason:"동일 내용 중복"});return false;}
       const extra=value.length+(groups[group].length?2:headers[group].length+1+(used?2:0));
       if(used+extra>allowed){skipped.push({id:c.id,title:c.title,reason:"용량 초과"});return false;}
       used+=extra;seen.add(sig);groups[group].push(value);picked.push({id:c.id,title:c.title,type:c.type,section:group,chars:value.length,reason});return true;
     };
-    const active=visibleCards(room).filter(c=>c.type!=="ooc"&&!c.deleted&&!c.stale&&c.mode!=="off"&&(!valid||!c.sourceRefs?.some(ref=>!valid.has(ref)))&&!(room.archiveLegacyStale&&["legacy","manual-legacy"].includes(c.source)));
-    const activeNotes=active.filter(noteKind),currentState=currentStateCard(activeNotes),notes=activeNotes.filter(c=>c.type!=="state"||c.importId||c.id===currentState?.id),rank=noteRank(notes,q,context).map(x=>({...x,local:x.score,score:combineRecallScore(x.score,semantic[x.c.id])})).sort((a,b)=>b.score-a.score||memoryImportance(b.c.importance)-memoryImportance(a.c.importance));
-    const pinned=notes.filter(c=>c.mode==="always").sort((a,b)=>b.updatedAt-a.updatedAt);
+    const active=visibleCards(room).filter(c=>{
+      if(c.type==="ooc"||c.deleted)return false;
+      const reason=c.stale||valid&&c.sourceRefs?.some(ref=>!valid.has(ref))||room.archiveLegacyStale&&["legacy","manual-legacy"].includes(c.source)?"원문 변경 · 검증 필요":memoryAvailability(c.availability)!=="active"?(c.availability==="superseded"?"대체된 기억":"보관함"):c.mode==="off"?"주입 꺼짐":"";
+      if(reason){skipped.push({id:c.id,title:c.title,reason});return false;}return true;
+    });
+    const activeNotes=active.filter(noteKind),currentState=currentStateCard(activeNotes),notes=activeNotes.filter(c=>c.type!=="state"||c.importId||c.id===currentState?.id),rank=noteRank(notes,q,context).map(x=>({...x,local:x.score,score:combineRecallScore(x.score,semantic[x.c.id])>0?combineRecallScore(x.score,semantic[x.c.id])+(memoryImportance(x.c.importance)-1)*0.7+Number(x.c.type==="thread"&&["active","planned","pending"].includes(x.c.life))*1.5:0})).sort((a,b)=>b.score-a.score||memoryImportance(b.c.importance)-memoryImportance(a.c.importance));
+    const pinned=notes.filter(c=>c.mode==="always").sort((a,b)=>memoryImportance(b.importance)-memoryImportance(a.importance)||b.updatedAt-a.updatedAt);
+    for(const c of activeNotes.filter(c=>c.type==="state"&&!c.importId&&c.id!==currentState?.id))skipped.push({id:c.id,title:c.title,reason:"최신 현재 상태 우선"});
     for(const c of pinned.filter(c=>c.type==="fixed"))add("fixed",c,"상시");
     if(currentState?.mode==="always")add("state",currentState,"상시");
     for(const c of pinned.filter(c=>c.type==="state"&&c.importId))add("pinned",c,"상시 · 이전 대화");
     if(n.text&&!summary)skipped.push({title:"서사 요약",reason:"원문 변경 · 재구축 필요"});
     if(summary)add("narrative",{id:"narrative",title:"서사 요약",type:"narrative",body:summary},"상시");
     for(const c of pinned.filter(c=>!["fixed","state"].includes(c.type)))add("pinned",c,"상시");
-    for(const c of active.filter(c=>!noteKind(c)).sort((a,b)=>b.updatedAt-a.updatedAt)){
-      const terms=loreTerms(c.keywords),matched=terms.filter(k=>q.includes(k));if(matched.length)add("lore",c,"발동 키워드 · "+matched.join(", "));else if(terms.length&&Object.hasOwn(retained,c.id))add("lore",c,"연속 유지");else skipped.push({id:c.id,title:c.title,reason:"발동 키워드 없음"});
+    for(const c of active.filter(c=>!noteKind(c)).sort((a,b)=>memoryImportance(b.importance)-memoryImportance(a.importance)||b.updatedAt-a.updatedAt)){
+      const result=loreActivation(c,q,context,Object.hasOwn(retained,c.id));if(result.ok)add("lore",c,result.reason);else skipped.push({id:c.id,title:c.title,reason:result.reason});
     }
     for(const {c,score,local,hit} of rank)if(c.mode==="auto"){if(score>0)add("memory",c,local>0?"장면 관련 · "+(hit.join(", ")||"날짜"):"의미검색 · "+Number(semantic[c.id]).toFixed(2));else if(Object.hasOwn(retained,c.id))add("memory",c,"연속 유지");else skipped.push({id:c.id,title:c.title,reason:"관련성 부족"});}
     const validSegments=normalizeSegments(room.segments).filter(x=>!valid||x.refs.every(ref=>valid.has(ref)));
@@ -2131,6 +2157,7 @@
     const type=root.querySelector("#zlm-card-type"),mode=root.querySelector("#zlm-card-mode");if(!type||!mode)return;
     const ooc=type.value==="ooc",note=archiveTab==="classified",allowed=note?["auto","always","off"]:["auto","off"];mode.closest("label").hidden=ooc||!note;for(const opt of mode.options){opt.hidden=ooc?opt.value!=="off":!allowed.includes(opt.value);opt.disabled=opt.hidden;if(opt.value==="auto")opt.textContent=note?"관련 장면에서 주입":"키워드 발동";}if(!ooc&&!allowed.includes(mode.value))mode.value=note?noteDefaultMode(type.value):"auto";
     root.querySelector("#zlm-card-date").closest("label").hidden=ooc||!note;root.querySelector("#zlm-card-keywords").closest("label").hidden=ooc;const loreSwitch=root.querySelector("#zlm-lore-enabled");root.querySelector("#zlm-lore-switch-field").hidden=ooc||note;loreSwitch.checked=!ooc&&mode.value==="auto";root.querySelector("#zlm-lore-switch-label").textContent=loreSwitch.checked?"켜짐":"꺼짐";root.querySelector("#zlm-card-keywords").closest("label").querySelector("span").textContent=note?"검색어·별칭 (선택, 쉼표 구분)":"발동 키워드 (쉼표 구분)";
+    root.querySelector("#zlm-lore-rules").hidden=ooc||note;root.querySelector("#zlm-availability-field").hidden=ooc;
     const body=root.querySelector("#zlm-card-body"),legacy=body.value.trim();body.closest("label").hidden=ooc&&!legacy;root.querySelector("#zlm-card-body-label").textContent=ooc?"기존 보관 내용":"내용";
     root.querySelector("#zlm-ooc-fields").hidden=!ooc;root.querySelector("#zlm-card-extra").hidden=ooc;const expert=root.querySelector("[data-card-expert]");if(expert)expert.hidden=ooc;root.querySelector("#zlm-card-entity").hidden=!note||ooc;
     root.querySelector("#zlm-card-title").closest("label").classList.toggle("zlm-wide",!note||ooc);
@@ -2140,6 +2167,7 @@
   function resetCardEditor(){
     libraryEditing=null;const expert=document.querySelector("[data-card-expert]");if(expert)expert.open=false;
     for(const id of ["title","date","keywords","body","people","knows","uncertain"])document.getElementById("zlm-card-"+id).value="";
+    for(const key of ["required","excluded","not-knows","knowledge-detail"])document.getElementById("zlm-card-"+key).value="";document.getElementById("zlm-card-scan").checked=false;document.getElementById("zlm-card-all").checked=false;document.getElementById("zlm-card-availability").value="active";
     for(const id of ["zlm-ooc-user","zlm-ooc-reply"])document.getElementById(id).value="";
     const ooc=archiveTab==="ooc",note=archiveTab==="classified";document.getElementById("zlm-card-type").value=ooc?"ooc":note?"fixed":"lore";document.getElementById("zlm-card-mode").value=ooc?"off":note?"always":"auto";
     document.getElementById("zlm-card-lock").checked=false;document.getElementById("zlm-card-retention").value="1";document.getElementById("zlm-card-importance").value="3";document.getElementById("zlm-card-life").value="active";
@@ -2148,6 +2176,7 @@
   function fillCardEditor(c){
     libraryEditing={id:c.id,roomId:roomIdFromUrl(),source:c.source,createdAt:c.createdAt,sourceRefs:c.sourceRefs||[],evidenceScope:c.evidenceScope,importId:c.importId||"",importRefs:c.importRefs||[],stale:c.stale===true,updatedAt:c.updatedAt};
     for(const key of ["type","title","date","keywords","body","mode","retention","importance","life"])document.getElementById("zlm-card-"+key).value=c[key]??({retention:1,importance:3,life:"active"}[key]||"");
+    document.getElementById("zlm-card-availability").value=memoryAvailability(c.availability);const rules=normalizeLoreRules(c.rules);document.getElementById("zlm-card-required").value=rules.required;document.getElementById("zlm-card-excluded").value=rules.excluded;document.getElementById("zlm-card-scan").checked=!!rules.scan;document.getElementById("zlm-card-all").checked=rules.all;document.getElementById("zlm-card-not-knows").value=memoryNames(c.notKnows).join(", ");document.getElementById("zlm-card-knowledge-detail").value=c.knowledgeDetail||"";
     for(const key of ["people","knows","uncertain"])document.getElementById("zlm-card-"+key).value=memoryNames(c[key]).join(", ");document.getElementById("zlm-card-lock").checked=!!c.locked;
     document.getElementById("zlm-ooc-user").value=c.type==="ooc"?c.oocChat?.user||"":"";
     document.getElementById("zlm-ooc-reply").value=c.type==="ooc"?c.oocChat?.reply||"":"";
@@ -2166,7 +2195,7 @@
   }
   function memoryCardDisplay(c,room,valid){
     const stale=c.stale||!!(valid&&c.sourceRefs?.some(ref=>!valid.has(ref)))||!!(room.archiveLegacyStale&&["legacy","manual-legacy"].includes(c.source));
-    const mode=stale?"원문 변경 · 제외":c.mode==="off"?"주입 안 함":noteKind(c)?c.mode==="always"?"상시 주입":c.mode==="auto"?"관련 장면에서 주입":"주입 안 함":loreTerms(c.keywords).length?"키워드 발동":"키워드 없음";
+    const mode=stale?"원문 변경 · 제외":memoryAvailability(c.availability)!=="active"?(c.availability==="superseded"?"대체된 기억":"보관함"):c.mode==="off"?"주입 안 함":noteKind(c)?c.mode==="always"?"상시 주입":c.mode==="auto"?"관련 장면에서 주입":"주입 안 함":loreTerms(c.keywords).length?"키워드 발동":"키워드 없음";
     return {stale:!!stale,mode,locked:isLocked(c),source:c.source==="memory-ai"||c.source==="lore-ai"?"AI 생성":["import-ai","import"].includes(c.source)?"가져온 기억":["legacy","manual-legacy"].includes(c.source)?"이전 기억":"직접 작성",life:({planned:"예정",pending:"결과 대기",resolved:"해결됨",cancelled:"취소됨",historical:"과거 기록"})[c.life]||""};
   }
 
@@ -2215,6 +2244,7 @@
     preview.textContent=long&&!expanded?short+"…":text;item.append(preview);
     if(long){const expand=el("button","zlm-card-expand",expanded?"접기":"내용 전체 보기");expand.type="button";expand.setAttribute("aria-expanded",String(expanded));expand.onclick=()=>{const on=!cardExpanded.has(c.id);if(on)cardExpanded.add(c.id);else cardExpanded.delete(c.id);preview.textContent=on?text:short+"…";expand.textContent=on?"접기":"내용 전체 보기";expand.setAttribute("aria-expanded",String(on));};item.append(expand);}
     if(c.keywords)item.append(el("p","zlm-card-keywords",(noteKind(c)?"검색어: ":"발동어: ")+c.keywords));
+    if(!noteKind(c)){const rules=normalizeLoreRules(c.rules);const parts=[rules.required?"필수: "+rules.required:"",rules.excluded?"제외: "+rules.excluded:"",rules.scan?"최근 장면 포함":"",rules.all?"모든 발동어 일치":""].filter(Boolean);if(parts.length)item.append(el("p","zlm-card-sub",parts.join(" · ")));}
     const footer=el("div","zlm-card-footer");footer.append(el("span","zlm-card-source",data.source+((c.sourceRefs?.length||c.importRefs?.length)?(c.evidenceScope==="chunk"?" · 출처 구간 ":" · 근거 ")+(c.sourceRefs?.length||c.importRefs?.length)+"턴":"")),button("edit-card","편집"));item.append(footer);
     const more=el("details","zlm-card-options");more.open=cardMoreExpanded.has(c.id);more.addEventListener("toggle",()=>{if(more.open)cardMoreExpanded.add(c.id);else cardMoreExpanded.delete(c.id);});more.append(el("summary","","기타 관리"));
     const options=el("p","zlm-card-sub","중요도 "+memoryImportance(c.importance)+" · 연속 유지 "+retentionTurns(c.retention)+"턴");more.append(options);
@@ -2223,15 +2253,15 @@
 
   function renderCardLibrary(room){
     const root=document.getElementById("zlm-card-list");if(!root)return;archiveLibraryRoom=room||null;archiveLibraryRoomId=roomIdFromUrl();
-    const scope=JSON.stringify([archiveLibraryRoomId,archiveTab,document.getElementById("zlm-card-filter").value,document.getElementById("zlm-card-search").value,document.getElementById("zlm-people-filter").value,cardSortByTab[archiveTab]]);
+    const scope=JSON.stringify([archiveLibraryRoomId,archiveTab,document.getElementById("zlm-card-filter").value,document.getElementById("zlm-card-search").value,document.getElementById("zlm-people-filter").value,cardSortByTab[archiveTab],document.getElementById("zlm-availability-filter").value]);
     if(scope!==cardViewScope){cardViewScope=scope;cardViewLimit=30;cardExpanded.clear();cardMoreExpanded.clear();batchSelection.clear();batchEnabled=false;const panel=document.getElementById("zlm-similar-results");if(panel)panel.replaceChildren();}
     const nextBatchVersion=hashText(JSON.stringify(managementCards(room)));if(batchVersion&&batchVersion!==nextBatchVersion){batchSelection.clear();batchEnabled=false;document.getElementById("zlm-similar-results")?.replaceChildren();}batchVersion=nextBatchVersion;
     const openIds=new Set([...root.querySelectorAll("details[open][data-ooc-id]")].map(x=>x.dataset.oocId));root.replaceChildren();root.classList.toggle("zlm-ooc-list",archiveTab==="ooc");root.classList.toggle("zlm-readable-cards",archiveTab!=="ooc");
     document.getElementById("zlm-card-more")?.remove();
     if(!room){batchVisible=[];updateBatchControls();document.getElementById("zlm-card-count").textContent="0개";const empty=document.createElement("p");empty.className="zlm-card-empty";empty.textContent="아직 저장된 자료가 없어요.";root.append(empty);return;}
-    const type=document.getElementById("zlm-card-filter").value,q=document.getElementById("zlm-card-search").value.trim().toLowerCase();
+    const type=document.getElementById("zlm-card-filter").value,q=document.getElementById("zlm-card-search").value.trim().toLowerCase(),availability=document.getElementById("zlm-availability-filter").value;
     const personSelect=document.getElementById("zlm-people-filter"),prevPerson=personSelect.value;document.getElementById("zlm-people-filter-row").hidden=archiveTab!=="classified";personSelect.replaceChildren(new Option("전체 인물",""),...memoryPeople(room.cards).map(n=>new Option(n,n)));if([...personSelect.options].some(o=>o.value===prevPerson))personSelect.value=prevPerson;const person=archiveTab==="classified"?personSelect.value:"";
-    const cards=visibleCards(room).filter(c=>(archiveTab==="ooc"?c.type==="ooc":c.type!=="ooc"&&(archiveTab==="classified"?noteKind(c):!noteKind(c))&&(type==="all"||type==="narrative"&&memorySection(c.type)==="narrative"||type==="lorebook"&&memorySection(c.type)==="lore"||c.type===type||type==="events"&&["event","thread","quote"].includes(c.type)||type==="people"&&["character","relation"].includes(c.type)||type==="lore-group"&&["lore","item","keyword"].includes(c.type)))&&cardBelongsToPerson(c,person)&&(!q||(c.title+"\n"+c.body+"\n"+c.keywords+"\n"+memoryNames(c.people).join(" ")).toLowerCase().includes(q)));
+    const cards=visibleCards(room).filter(c=>(archiveTab==="ooc"||availability==="all"||memoryAvailability(c.availability)===availability)&&(archiveTab==="ooc"?c.type==="ooc":c.type!=="ooc"&&(archiveTab==="classified"?noteKind(c):!noteKind(c))&&(type==="all"||type==="narrative"&&memorySection(c.type)==="narrative"||type==="lorebook"&&memorySection(c.type)==="lore"||c.type===type||type==="events"&&["event","thread","quote"].includes(c.type)||type==="people"&&["character","relation"].includes(c.type)||type==="lore-group"&&["lore","item","keyword"].includes(c.type)))&&cardBelongsToPerson(c,person)&&(!q||(c.title+"\n"+c.body+"\n"+c.keywords+"\n"+memoryNames(c.people).join(" ")).toLowerCase().includes(q)));
     const order=chronologyOrder(room);cards.sort((a,b)=>compareMemoryCards(a,b,cardSortByTab[archiveTab]||"recent",order));
     batchVisible=archiveTab==="ooc"?[]:cards;batchSelection=new Set([...batchSelection].filter(id=>batchVisible.some(c=>c.id===id)));updateBatchControls();
     document.getElementById("zlm-card-count").textContent="총 "+cards.length+"개"+(cards.length>cardViewLimit?" · "+cardViewLimit+"개 표시":"");
@@ -2266,10 +2296,11 @@
     if(libraryEditing&&libraryEditing.roomId!==id)throw Error("편집 중 방이 변경되었습니다.");
     const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),value=k=>document.getElementById("zlm-card-"+k).value;
     const c={id:libraryEditing?.id||uid("card"),collection:archiveTab==="classified"?"memory":archiveTab==="ooc"?"ooc":"lore",source:libraryEditing?.source==="legacy"?"manual-legacy":libraryEditing?.source||"manual",sourceRefs:libraryEditing?.sourceRefs||[],...(libraryEditing?.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),importId:libraryEditing?.importId||"",importRefs:libraryEditing?.importRefs||[],stale:libraryEditing?.stale===true,createdAt:libraryEditing?.createdAt||now(),updatedAt:now(),deleted:false,type:value("type"),title:value("title").trim(),body:value("body").trim(),date:value("date").trim(),keywords:value("keywords").trim(),mode:value("mode"),locked:document.getElementById("zlm-card-lock").checked,retention:retentionTurns(value("retention")),importance:memoryImportance(value("importance")),life:memoryLife(value("life")),people:memoryNames(value("people")),knows:memoryNames(value("knows")),uncertain:memoryNames(value("uncertain"))};
+    c.availability=memoryAvailability(value("availability"));c.rules=normalizeLoreRules({required:value("required"),excluded:value("excluded"),scan:document.getElementById("zlm-card-scan").checked?3:0,all:document.getElementById("zlm-card-all").checked});c.notKnows=memoryNames(value("not-knows"));c.knowledgeDetail=value("knowledge-detail").trim().slice(0,2000);c.supersededBy=c.availability==="superseded"?(room.cards.find(x=>x.id===c.id)?.supersededBy||""):"";
     if(c.type==="ooc"){c.mode="off";c.source="manual";c.sourceRefs=[];c.stale=false;c.oocChat={user:document.getElementById("zlm-ooc-user").value.trim(),reply:document.getElementById("zlm-ooc-reply").value.trim(),legacy:c.body};c.body=[c.oocChat.legacy,c.oocChat.user,c.oocChat.reply].filter(Boolean).join("\n\n");}
     if(!c.title||!c.body)throw Error("제목과 내용을 입력하세요.");
     const edited=room.cards.find(x=>x.id===c.id);if(libraryEditing&&edited&&(edited.deleted||edited.updatedAt!==libraryEditing.updatedAt))throw Error("편집 중 기억이 변경되었습니다. 다시 열어 수정하세요.");
-    if(noteKind(c)){if(!NOTE_TYPES.includes(c.type))throw Error("기억 노트 분류 오류");c.mode=["always","auto","off"].includes(c.mode)?c.mode:noteDefaultMode(c.type);const prior=room.cards.find(x=>x.id===c.id);if(!prior||["type","title","body","date","people","knows","uncertain","life"].some(k=>JSON.stringify(prior[k])!==JSON.stringify(c[k]))){c.source="memory-manual";c.sourceRefs=[];c.importRefs=[];c.importId="";delete c.evidenceScope;c.stale=false;}}else if(c.type!=="ooc"){c.keywords=stripLoreNameKeywords(c.keywords,loreNameSet(room,[c]));c.mode=c.mode==="off"||!c.keywords?"off":"auto";if(edited&&["type","title","body","date"].some(k=>JSON.stringify(edited[k])!==JSON.stringify(c[k]))){c.source="manual";c.sourceRefs=[];c.importRefs=[];c.importId="";delete c.evidenceScope;c.stale=false;}}
+    if(noteKind(c)){if(!NOTE_TYPES.includes(c.type))throw Error("기억 노트 분류 오류");c.mode=["always","auto","off"].includes(c.mode)?c.mode:noteDefaultMode(c.type);const prior=room.cards.find(x=>x.id===c.id);if(!prior||["type","title","body","date","people","knows","uncertain","notKnows","knowledgeDetail","life"].some(k=>JSON.stringify(prior[k])!==JSON.stringify(c[k]))){c.source="memory-manual";c.sourceRefs=[];c.importRefs=[];c.importId="";delete c.evidenceScope;c.stale=false;}}else if(c.type!=="ooc"){const names=loreNameSet(room,[c]);c.keywords=stripLoreNameKeywords(c.keywords,names);c.rules.required=stripLoreNameKeywords(c.rules.required,names);c.rules.excluded=stripLoreNameKeywords(c.rules.excluded,names);c.mode=c.mode==="off"||!c.keywords?"off":"auto";if(edited&&["type","title","body","date"].some(k=>JSON.stringify(edited[k])!==JSON.stringify(c[k]))){c.source="manual";c.sourceRefs=[];c.importRefs=[];c.importId="";delete c.evidenceScope;c.stale=false;}}
     if(c.body.length>100000)throw Error("한 자료는 100,000자 이하로 저장하세요.");
     room.cards=normalizeCards([...room.cards,c]);room.updatedAt=now();await saveState(state,c.type==="ooc"?"OOC 보관":"개별 기억 저장");resetCardEditor();document.getElementById("zlm-card-editor").open=false;status("저장했어요.");
   }
@@ -3420,6 +3451,15 @@
     if(!task||summaryTask!==task)return;task.state=state;task.detail=detail;task.error=error;task.ended=Date.now();clearInterval(summaryTaskTimer);summaryTaskTimer=null;const fields={taskNumber:task.number,step:task.step,taskStage:task.traceStage,outcome,elapsedMs:task.ended-task.started,stageElapsedMs:task.ended-task.stageStarted,...(error?{reason:diagReason(error)}:{})};diagLastSummary={roomId:task.roomId,fields};traceDiag(task.roomId,"summary-task-end",fields);paintSummaryTask();
     if(task.roomId===hostRoomId())status(detail,state==="error",error,task.label);
   }
+  function sceneMarker(turn){
+    const line=String(turn?.ai||"").trim().split("\n")[0].replace(/^\*+|\*+$/g,"");
+    const m=line.match(/^#\s*\[?\d+\]?\s*\|\s*(\d{4}[-./]\d{1,2}[-./]\d{1,2})\s*\|\s*[^|]+\|\s*(.{1,150})$/u);
+    return m?{date:m[1].replace(/[./]/g,"-"),place:m[2].trim()}:null;
+  }
+  function sceneChanged(all,start,end){
+    if(end-start<2)return false;let previous=sceneMarker(all[start-1]);
+    for(const t of all.slice(start,end)){const current=sceneMarker(t);if(!current)continue;if(previous&&(current.date!==previous.date||current.place!==previous.place))return true;previous=current;}return false;
+  }
   function summaryEligibility(room,cfg,keys,force=false){
     if(room.initialBuild)return {kind:"blocked",blocker:"initial-in-progress",message:"기억 만들기 진행 중 · 홈에서 완료하거나 취소하세요."};
     if(room.archiveDraft){const d=room.archiveDraft;return {blocker:d.stale?"draft-stale":["narrative-manual","manual-json","text"].includes(d.format)?"draft-manual":"draft-review",kind:d.stale?"stale-draft":d.format==="narrative-manual"||d.format==="manual-json"||d.format==="text"?"manual-draft":"review",message:d.stale?"원문이 바뀐 초안이 있어요. 기존 초안을 먼저 처리하세요.":["narrative-manual","manual-json","text"].includes(d.format)?"수동 요약 결과 대기 중 · 홈에서 ③ JSON 가져오기를 이용하세요.":"검토 대기 초안이 있어요. 검증 및 저장 또는 초안 폐기를 선택하세요."};}
@@ -3431,7 +3471,7 @@
     const all=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));if(n.refs.some((ref,i)=>ref!==all[i]?.ref))return {kind:"blocked",blocker:"source-mismatch",message:"기존 요약의 원문이 달라졌어요. 전체 기억 다시 만들기가 필요해요."};
     const interval=archiveInterval(cfg.summaryInterval),turns=eligibleArchiveTurns(room,force,interval);
     if(!turns.length)return {kind:"idle",blocker:"no-new-turns",message:"새로 요약할 대화가 없어요."};
-    if(!force&&turns.length<interval)return {kind:"idle",blocker:"interval-not-reached",message:"자동 요약 대기 · "+turns.length+"/"+interval+"턴"};
+    if(!force&&turns.length<interval&&!(cfg.sceneSummary===true&&sceneChanged(all,n.refs.length,n.refs.length+turns.length)))return {kind:"idle",blocker:"interval-not-reached",message:"자동 요약 대기 · "+turns.length+"/"+interval+"턴"};
     return {kind:"ready",n,turns};
   }
   function liveSummaryStatus(message, state = "running") {
@@ -4143,7 +4183,7 @@
     }
   `);
 
-  const archiveTabs=[["overview","홈"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["usernote","유저노트"],["settings","설정"]];
+  const archiveTabs=[["overview","홈"],["engine","서사"],["classified","기억"],["people","인물"],["world","세계관"],["library","로어북"],["usernote","유저노트"],["injection","주입 기록"],["settings","설정"]];
   let archiveTab="overview",archiveLibraryRoom=null,archiveLibraryRoomId=null,archiveLibraryFilter="all",archiveLibrarySearch="",archiveOocSearch="",archiveNoteFilter="all",archiveNoteSearch="";
   let cardViewScope="",cardViewLimit=30,cardExpanded=new Set(),cardMoreExpanded=new Set();
   const cardSortByTab={classified:"category",library:"recent",ooc:"recent"};
@@ -4165,8 +4205,8 @@
       const disclosures=overlay.querySelector(".zlm-library-disclosures");if(disclosures)disclosures.dataset.mode=tab;
       overlay.querySelector("[data-archive-library-heading]").textContent=ooc?"OOC 보관함":note?"기억 노트":"로어북";
       overlay.querySelector("[data-archive-library-desc]").textContent=ooc?"사용했던 OOC와 답변을 따로 보관해요. 자동 주입하지 않아요.":note?"대화에서 정리한 기억이에요. 필요한 기억을 찾아 읽거나 편집하세요.":"내가 정한 발동어가 메시지에 나오면 관련 설정을 기억에 넣어요.";
-      const sort=overlay.querySelector("#zlm-card-sort");sort.value=cardSortByTab[tab]||"recent";sort.closest("label").hidden=ooc;
-      const advanced=overlay.querySelector("#zlm-library-advanced");advanced.hidden=ooc;advanced.querySelector("summary").textContent=note?"기억 관리":"로어북 관리";const peopleManager=overlay.querySelector("#zlm-people-manager");if(peopleManager)peopleManager.hidden=!note;
+      const sort=overlay.querySelector("#zlm-card-sort");sort.value=cardSortByTab[tab]||"recent";sort.closest("label").hidden=ooc;overlay.querySelector("#zlm-availability-filter").closest("label").hidden=ooc;
+      const advanced=overlay.querySelector("#zlm-library-advanced");advanced.hidden=ooc;advanced.querySelector("summary").textContent=note?"기억 관리":"로어북 관리";const peopleManager=overlay.querySelector("#zlm-people-manager");if(peopleManager)peopleManager.hidden=false;
       const people=overlay.querySelector("#zlm-people-filter-row");people.hidden=!note;
       filter.closest("label").hidden=ooc;
       const labels=note?NOTE_TYPES.map(k=>[k,CARD_TYPES[k]]):[["state","현재 상태"],["events","사건 로그"],["people","인물 정보"],["lore-group","설정집"]];
@@ -4287,6 +4327,10 @@
   function renderStoryRecords(room){
     const spine=document.getElementById("zlm-spine-list"),episodes=document.getElementById("zlm-episode-list");if(!spine||!episodes)return;
     recordList(spine,storyRecords(room,"spine"),"아직 핵심 서사 기록이 없어요. 다음 요약부터 생성되며 기존 원문을 분석할 수도 있어요.");
+    const active=managementCards(room).filter(c=>noteKind(c)&&!c.stale&&!c.deleted&&memoryAvailability(c.availability)==="active"),ordered=chronologyOrder(room);
+    const show=(id,types,empty)=>{const root=document.getElementById(id);if(root)recordList(root,active.filter(c=>types.includes(c.type)).sort((a,b)=>compareChronology(a,b,ordered)),empty);};show("zlm-person-records",["character","speech"],"인물 기록 없음");show("zlm-world-state",["state"],"현재 상태 기록 없음");show("zlm-world-places",["place","world"],"세계관 기록 없음");show("zlm-world-items",["item"],"물품 기록 없음");
+    const conflicts=document.getElementById("zlm-conflict-list");if(conflicts){const candidates=active.filter(c=>[...new Set([...c.knows,...c.uncertain,...c.notKnows])].some(n=>[c.knows,c.uncertain,c.notKnows].filter(a=>a.includes(n)).length>1));recordList(conflicts,candidates,"확인된 인지 상태 중복 없음 (서사 전체의 모순을 검증한 결과는 아님)");}
+    const threads=document.getElementById("zlm-open-threads");if(threads)recordList(threads,active.filter(c=>c.type==="thread"&&["active","planned","pending"].includes(c.life)).sort((a,b)=>memoryImportance(b.importance)-memoryImportance(a.importance)||compareChronology(a,b,ordered)),"미해결 떡밥 없음");
     episodes.replaceChildren();const groups=episodeGroups(room);
     if(!groups.length)episodes.append(mgEl("p","zlm-meta","아직 날짜별 에피소드가 없어요."));
     for(const [date,cards] of groups){const group=mgEl("section","zlm-episode-group");group.append(mgEl("h3","",date+" · "+cards.length+"개"));const body=mgEl("div");recordList(body,cards,"");group.append(body);episodes.append(group);}
@@ -4308,7 +4352,7 @@
     const root=document.getElementById("zlm-people-manager");if(!root)return;
     const names=knowledgePeople(room),sel=root.querySelector("select"),old=sel.value;sel.replaceChildren(new Option("전체 관계",""),...names.map(n=>new Option(n,n)));if(names.includes(old))sel.value=old;
     function paint(){const who=sel.value;drawRelationshipGraph(root.querySelector("#zlm-relation-graph"),room,who);const list=root.querySelector("#zlm-knowledge-list");list.replaceChildren();if(!who){list.append(mgEl("p","zlm-meta","인물을 선택하면 기록된 인지 정보를 확인·수정할 수 있어요."));return;}
-      for(const {card,state} of knowledgeRows(room,who)){const row=mgEl("div","zlm-person-row"),text=mgEl("div","zlm-person-content");text.append(mgEl("strong","",card.title),mgEl("p","zlm-record-text",card.body));const select=mgEl("select");select.setAttribute("aria-label",card.title+" 인지 상태");select.append(new Option("기록 없음","unrecorded"),new Option("인지 확인","known"),new Option("인지 미확인·오해","uncertain"));if(state==="conflict")select.append(new Option("기록 충돌","conflict"));select.value=state;const b=mgButton("저장","knowledge-save",card.id);b.dataset.person=who;b.dataset.version=hashText(JSON.stringify(managementCards(room)));row.append(text,select,b);list.append(row);}
+      for(const {card,state} of knowledgeRows(room,who)){const row=mgEl("div","zlm-person-row"),text=mgEl("div","zlm-person-content");text.append(mgEl("strong","",card.title),mgEl("p","zlm-record-text",knowledgeText(card)));const select=mgEl("select");select.setAttribute("aria-label",card.title+" 인지 상태");select.append(new Option("기록 없음","unrecorded"),new Option("인지 확인","known"),new Option("모르는 것으로 확인","unknown"),new Option("인지 미확인·오해","uncertain"));if(state==="conflict")select.append(new Option("기록 충돌","conflict"));select.value=state;const b=mgButton("저장","knowledge-save",card.id);b.dataset.person=who;b.dataset.version=hashText(JSON.stringify(managementCards(room)));row.append(text,select,b);list.append(row);}
       if(!list.children.length)list.append(mgEl("p","zlm-meta","인지 정보 없음"));}
     sel.onchange=paint;paint();
   }
@@ -4541,14 +4585,17 @@
     library.querySelector("h2").dataset.archiveLibraryHeading="";library.querySelector("p").dataset.archiveLibraryDesc="";
     const legacyBack=document.createElement("button");legacyBack.type="button";legacyBack.id="zlm-legacy-ooc-back";legacyBack.className="zlm-btn";legacyBack.textContent="유저노트로 돌아가기";legacyBack.hidden=true;legacyBack.onclick=()=>selectArchiveTab("usernote",overlay);library.querySelector("p").after(legacyBack);
     const filters=library.querySelector(".zlm-grid");filters.classList.add("zlm-library-filters");
-    const sortLabel=document.createElement("label");sortLabel.className="zlm-field";sortLabel.innerHTML='<span>정렬</span><select id="zlm-card-sort"><option value="category">분류별</option><option value="chronology">작중 날짜순</option><option value="recent">최근 수정순</option><option value="importance">중요도순</option><option value="title">제목순</option></select>';filters.append(sortLabel);
+    const sortLabel=document.createElement("label");sortLabel.className="zlm-field";sortLabel.innerHTML='<span>정렬</span><select id="zlm-card-sort"><option value="category">분류별</option><option value="chronology">작중 날짜순</option><option value="recent">최근 수정순</option><option value="importance">중요도순</option><option value="title">제목순</option></select>';filters.append(sortLabel);const availabilityLabel=document.createElement("label");availabilityLabel.className="zlm-field";availabilityLabel.innerHTML='<span>보관 상태</span><select id="zlm-availability-filter"><option value="all">전체</option><option value="active">사용 중</option><option value="archived">보관함</option><option value="superseded">대체된 기억</option></select>';filters.append(availabilityLabel);availabilityLabel.querySelector("select").onchange=()=>renderCardLibrary(archiveLibraryRoomId===roomIdFromUrl()?archiveLibraryRoom:null);
     sortLabel.querySelector("select").addEventListener("change",e=>{cardSortByTab[archiveTab]=e.target.value;renderCardLibrary(archiveLibraryRoomId===roomIdFromUrl()?archiveLibraryRoom:null);});
     const toolbar=library.querySelector('[data-action="new-card"]').parentElement;toolbar.classList.add("zlm-library-toolbar");library.querySelector('[data-action="new-card"]').classList.add("primary");
     const advanced=document.createElement("details");advanced.id="zlm-library-advanced";advanced.className="zlm-compact-details";advanced.innerHTML="<summary>기억 관리</summary>";const advancedActions=document.createElement("div");advancedActions.className="zlm-actions";for(const action of ["analyze-lore","organize-cards","compress-cards","merge-exact"])advancedActions.append(toolbar.querySelector('[data-action="'+action+'"]'));advanced.append(advancedActions);toolbar.after(advanced);
     const editor=library.querySelector("#zlm-card-editor"),extra=editor.querySelector("#zlm-card-extra");const expert=document.createElement("details");expert.className="zlm-editor-expert zlm-wide";expert.innerHTML="<summary>추가 설정 (잠금·중요도·인지 범위)</summary>";extra.before(expert);expert.append(extra);expert.dataset.cardExpert="";
+    const availability=document.createElement("label");availability.id="zlm-availability-field";availability.className="zlm-field";availability.innerHTML='<span>기억 유효성</span><select id="zlm-card-availability"><option value="active">사용 중</option><option value="archived">보관함 (주입 제외)</option><option value="superseded">대체된 과거 사실 (주입 제외)</option></select>';extra.prepend(availability);
+    const loreRules=document.createElement("div");loreRules.id="zlm-lore-rules";loreRules.className="zlm-grid";loreRules.innerHTML='<label class="zlm-field"><span>필수 키워드 (모두 필요)</span><input id="zlm-card-required" maxlength="500" placeholder="쉼표로 구분"></label><label class="zlm-field"><span>제외 키워드 (하나라도 일치 시 제외)</span><input id="zlm-card-excluded" maxlength="500" placeholder="쉼표로 구분"></label><label class="zlm-check"><input type="checkbox" id="zlm-card-all" role="switch">기본 발동어 모두 일치</label><label class="zlm-check"><input type="checkbox" id="zlm-card-scan" role="switch">최근 장면도 검색</label>';extra.append(loreRules);
+    extra.querySelector("#zlm-card-entity").insertAdjacentHTML("beforeend",'<label class="zlm-field"><span>명시적으로 모르는 인물</span><input id="zlm-card-not-knows" placeholder="쉼표로 구분"></label><label class="zlm-field zlm-wide"><span>인지 경위 · 전달자 · 시점</span><textarea id="zlm-card-knowledge-detail" maxlength="2000"></textarea></label>');
     const cancel=document.createElement("button");cancel.type="button";cancel.className="zlm-btn";cancel.textContent="취소";cancel.onclick=()=>{resetCardEditor();editor.open=false;};editor.querySelector('[data-action="save-card"]').after(cancel);
     const toolsCard=document.createElement("section");toolsCard.className="zlm-library-tools";filters.before(toolsCard);toolsCard.append(filters,toolbar);
-    const batch=document.createElement("div");batch.id="zlm-batch-controls";batch.innerHTML=`<div class="zlm-actions"><button class="zlm-btn" data-action="batch-toggle">일괄 선택</button><button class="zlm-btn" data-action="find-similar">유사 기억 찾기</button></div><div id="zlm-batch-form" hidden><div class="zlm-actions"><button class="zlm-btn" data-action="batch-all">검색 결과 전체 선택</button><button class="zlm-btn" data-action="batch-none">선택 해제</button><span id="zlm-batch-count" class="zlm-meta"></span></div><div class="zlm-grid"><label class="zlm-field">변경 항목<select id="zlm-batch-field"><option value="mode:off">주입 안 함</option><option value="mode:auto">자동 주입</option><option value="mode:always">상시 주입 (기억 노트)</option><option value="locked:true">잠금</option><option value="locked:false">잠금 해제</option><option value="importance:1">중요도 1</option><option value="importance:2">중요도 2</option><option value="importance:3">중요도 3</option><option value="importance:4">중요도 4</option><option value="importance:5">중요도 5</option><option value="retention:1">유지 1턴</option><option value="retention:5">유지 5턴</option><option value="retention:20">유지 20턴</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="batch-apply">선택 수정</button><button class="zlm-btn danger" data-action="batch-delete">선택 삭제</button></div></div><div id="zlm-similar-results"></div>`;toolsCard.append(batch);
+    const batch=document.createElement("div");batch.id="zlm-batch-controls";batch.innerHTML=`<div class="zlm-actions"><button class="zlm-btn" data-action="batch-toggle">일괄 선택</button><button class="zlm-btn" data-action="find-similar">유사 기억 찾기</button></div><div id="zlm-batch-form" hidden><div class="zlm-actions"><button class="zlm-btn" data-action="batch-all">검색 결과 전체 선택</button><button class="zlm-btn" data-action="batch-none">선택 해제</button><span id="zlm-batch-count" class="zlm-meta"></span></div><div class="zlm-grid"><label class="zlm-field">변경 항목<select id="zlm-batch-field"><option value="mode:off">주입 안 함</option><option value="availability:archived">보관함 이동</option><option value="availability:active">보관함 복원</option><option value="availability:superseded">대체된 기억</option><option value="mode:auto">자동 주입</option><option value="mode:always">상시 주입 (기억 노트)</option><option value="locked:true">잠금</option><option value="locked:false">잠금 해제</option><option value="importance:1">중요도 1</option><option value="importance:2">중요도 2</option><option value="importance:3">중요도 3</option><option value="importance:4">중요도 4</option><option value="importance:5">중요도 5</option><option value="retention:1">유지 1턴</option><option value="retention:5">유지 5턴</option><option value="retention:20">유지 20턴</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="batch-apply">선택 수정</button><button class="zlm-btn danger" data-action="batch-delete">선택 삭제</button></div></div><div id="zlm-similar-results"></div>`;toolsCard.append(batch);
     const command=document.createElement("div");command.className="zlm-library-command-row";toolbar.before(command);command.append(toolbar,batch.querySelector(":scope > .zlm-actions"));
     // The batch buttons remain in the visible command row; the conditional editor stays below it.
     const disclosures=document.createElement("div");disclosures.className="zlm-library-disclosures";toolsCard.after(disclosures);disclosures.append(advanced,editor);
@@ -4563,10 +4610,11 @@
     overview.querySelector("#zlm-text-summary").addEventListener("input",clearManualCompare);
     const engineControls=enginePage.querySelector("#zlm-engine-info").parentElement;
     const engineSettings=document.createElement("details");engineSettings.className="zlm-compact-details";engineSettings.innerHTML="<summary>자동 요약 설정</summary>";
-    const guide=engineControls.querySelector("#zlm-summary-guide").closest("label"),grid=engineControls.querySelector(".zlm-grid"),save=engineControls.querySelector('[data-action="save-engine"]');engineSettings.append(grid,guide,save);engineControls.append(engineSettings);
+    const guide=engineControls.querySelector("#zlm-summary-guide").closest("label"),grid=engineControls.querySelector(".zlm-grid"),save=engineControls.querySelector('[data-action="save-engine"]');const sceneControl=document.createElement("label");sceneControl.className="zlm-check";sceneControl.innerHTML='<input type="checkbox" id="zlm-scene-summary" role="switch">날짜·장소 전환 시 조기 요약 (상단 상태창 기준)';grid.append(sceneControl);engineSettings.append(grid,guide,save);engineControls.append(engineSettings);
     const guideManager=document.createElement("details");guideManager.id="zlm-guide-manager";guideManager.className="zlm-compact-details";guideManager.innerHTML=`<summary>분류별 요약 지침 · 프리셋</summary><label class="zlm-field">분류<select id="zlm-guide-type"></select></label><label class="zlm-field">추가 요약 지침 (1,500자)<textarea id="zlm-guide-text" maxlength="1500"></textarea></label><div class="zlm-actions"><button class="zlm-btn primary" data-action="guide-save">분류 지침 저장</button></div><label class="zlm-field">프리셋<select id="zlm-guide-preset"></select></label><label class="zlm-field">프리셋 이름<input id="zlm-guide-name" maxlength="60"></label><div class="zlm-actions"><button class="zlm-btn" data-action="guide-preset-save">현재 지침 저장</button><button class="zlm-btn" data-action="guide-preset-load">불러오기</button><button class="zlm-btn" data-action="guide-preset-delete">삭제</button></div><p class="zlm-setting-hint">공통 지침과 분류별 추가 지침은 해당 AI 요약·수동 TXT 작업자료에 반영됩니다.</p>`;engineControls.append(guideManager);
-    const records=document.createElement("section");records.className="zlm-panel zlm-story-records";records.innerHTML=`<h2>독립 서사 기록</h2><p>핵심 전환점과 날짜별 에피소드를 누적 서사와 별도로 저장해요.</p><div class="zlm-actions"><button class="zlm-btn" data-action="new-spine">핵심 기록 추가</button><button class="zlm-btn" data-action="new-episode">에피소드 추가</button><button class="zlm-btn" data-action="build-story-records">기존 원문 분석</button><button class="zlm-btn" id="zlm-aux-story-cancel" data-action="cancel-aux-story" hidden>분석 취소</button></div><details class="zlm-compact-details"><summary>핵심 서사 타임라인</summary><div id="zlm-spine-list"></div></details><details class="zlm-compact-details"><summary>날짜별 에피소드</summary><div id="zlm-episode-list"></div></details><div id="zlm-story-preview"></div>`;enginePage.append(records);
-    const peopleManager=document.createElement("details");peopleManager.id="zlm-people-manager";peopleManager.className="zlm-compact-details";peopleManager.innerHTML=`<summary>인물 관계도 · 인지 정보</summary><label class="zlm-field">인물<select id="zlm-person-manager-select"></select></label><h3>인물 관계도</h3><p>관계 카드에 명시된 두 당사자만 연결합니다.</p><div id="zlm-relation-graph"></div><h3>인물별 인지 정보</h3><div id="zlm-knowledge-list"></div>`;toolsCard.after(peopleManager);
+    const records=document.createElement("section");records.className="zlm-panel zlm-story-records";records.innerHTML=`<h2>독립 서사 기록</h2><p>핵심 전환점과 날짜별 에피소드를 누적 서사와 별도로 저장해요.</p><div class="zlm-actions"><button class="zlm-btn" data-action="new-spine">핵심 기록 추가</button><button class="zlm-btn" data-action="new-episode">에피소드 추가</button><button class="zlm-btn" data-action="build-story-records">기존 원문 분석</button><button class="zlm-btn" id="zlm-aux-story-cancel" data-action="cancel-aux-story" hidden>분석 취소</button></div><details class="zlm-compact-details"><summary>핵심 서사 타임라인</summary><div id="zlm-spine-list"></div></details><details class="zlm-compact-details"><summary>날짜별 에피소드</summary><div id="zlm-episode-list"></div></details><details class="zlm-compact-details" open><summary>미해결 떡밥 · 약속</summary><div id="zlm-open-threads"></div></details><details class="zlm-compact-details"><summary>기록 충돌 점검</summary><div id="zlm-conflict-list"></div></details><div id="zlm-story-preview"></div>`;enginePage.append(records);
+    const peopleManager=document.createElement("details");peopleManager.id="zlm-people-manager";peopleManager.className="zlm-compact-details";peopleManager.innerHTML=`<summary>인물 관계도 · 인지 정보</summary><label class="zlm-field">인물<select id="zlm-person-manager-select"></select></label><h3>인물 관계도</h3><p>관계 카드에 명시된 두 당사자만 연결합니다.</p><div id="zlm-relation-graph"></div><h3>인물별 인지 정보</h3><div id="zlm-knowledge-list"></div>`;const peoplePage=page("people","인물","인물별 설정, 관계도와 인지 정보를 확인해요.");peopleManager.open=true;peoplePage.append(peopleManager);const profiles=document.createElement("section");profiles.innerHTML='<h3>인물 카드 · 호칭</h3><div id="zlm-person-records"></div>';peoplePage.prepend(profiles);
+    const worldPage=page("world","세계관","장소·조직·소지품과 현재 상태를 한곳에서 확인해요.");worldPage.innerHTML+='<section><h3>현재 상태</h3><div id="zlm-world-state"></div><h3>장소 · 조직 · 세계관</h3><div id="zlm-world-places"></div><h3>중요 물품</h3><div id="zlm-world-items"></div></section>';
     const engineActions=engineControls.querySelector(".zlm-actions");engineActions.querySelector('[data-action="generate-engine"]').textContent="지금 요약하기";engineActions.querySelector('[data-action="generate-engine"]').classList.add("primary");engineActions.querySelector('[data-action="reconcile-engine"]').textContent="대화 수집";engineActions.querySelector('[data-action="redo-narrative"]').textContent="최근 구간 다시 요약 (TXT)";
     engineActions.prepend(engineActions.querySelector('[data-action="generate-engine"]'));
     const narrative=enginePage.querySelector("#zlm-narrative-view");narrative.classList.add("zlm-narrative-readable");const draftState=enginePage.querySelector("#zlm-engine-draft-state"),draftHeading=draftState.previousElementSibling;const draftBox=document.createElement("details");draftBox.id="zlm-draft-review-box";draftBox.className="zlm-compact-details";draftBox.innerHTML="<summary>검토 대기 초안</summary>";draftHeading.before(draftBox);draftHeading.remove();const draftText=enginePage.querySelector("#zlm-engine-draft"),draftActions=draftText.nextElementSibling;draftBox.append(draftState,draftText);const compare=document.createElement("div");compare.id="zlm-draft-compare";draftBox.append(compare,draftActions);draftText.addEventListener("input",()=>{draftPreviewKey="";compare.replaceChildren(mgEl("p","zlm-meta","JSON이 수정됐어요. 비교 갱신을 눌러 검토하세요."));});const compareButton=mgButton("비교 갱신","draft-compare");draftActions.prepend(compareButton);
@@ -4579,7 +4627,7 @@
     const manualBox=document.createElement("section");manualBox.className="zlm-build-method";manualBox.innerHTML='<h3>ChatGPT 등으로 직접 정리</h3><p>① TXT 자료 받기 → ② 외부 AI에 전달 → ③ JSON 가져오기</p>';const manualButtons=document.createElement("div");manualButtons.className="zlm-actions";manualButtons.id="zlm-manual-build-actions";const packet=homeActions.querySelector('[data-action="text-packet"]'),paste=homeActions.querySelector('[data-action="text-paste"]');packet.textContent="① TXT 자료 받기";paste.textContent="③ JSON 가져오기";manualButtons.append(packet,paste);manualBox.append(manualButtons);buildMethods.append(apiBox,manualBox);homeActions.before(buildMethods);
     const homeSummary=document.createElement("button");homeSummary.type="button";homeSummary.className="zlm-btn primary";homeSummary.id="zlm-home-summarize";homeSummary.dataset.action="generate-engine";homeSummary.textContent="지금 요약하기";quickActions.prepend(homeSummary);homeSummary.hidden=true;
     const history=recent;history.style.marginTop="12px";history.querySelector("summary").textContent="최근 대화 확인";
-    const report=injection;report.style.marginTop="12px";report.querySelector("summary").textContent="최근 기억 주입 확인";overview.append(history,report);
+    const report=injection;report.style.marginTop="12px";report.querySelector("summary").textContent="최근 기억 주입 확인";overview.append(history);const injectionPage=page("injection","주입 기록","최근 선택한 기억과 제외된 이유, 실제 주입 내용을 확인해요.");report.open=true;injectionPage.append(report);
     const exportPage=document.createElement("details");exportPage.className="zlm-panel";exportPage.style.marginTop="12px";exportPage.innerHTML="<summary>대화 원문 내보내기</summary>";
     exportPage.innerHTML+=`<div class="zlm-panel"><div class="zlm-grid"><label class="zlm-field">형식<select id="zlm-export-format"><option value="txt">TXT · 화자별</option><option value="md">Markdown</option><option value="json">JSON · 화자·역할 보존 (가져오기 권장)</option></select></label><label class="zlm-field">책갈피<button class="zlm-btn" data-action="export-bookmarks">불러오기</button></label><label class="zlm-field">시작<select id="zlm-export-start"><option value="">대화 시작부터</option></select></label><label class="zlm-field">끝<select id="zlm-export-end"><option value="">대화 끝까지</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="export-chat">대화 내보내기</button><button class="zlm-btn" data-action="pin-bookmark">책갈피 구간 기억 만들기</button></div></div>`;
     enginePage.append(exportPage);memory.removeAttribute("data-library-only");enginePage.append(memory);
@@ -4598,7 +4646,7 @@
     const userNotePage=page("usernote","유저노트","작성한 내용을 요약하거나 재분류하지 않고 매번 내 메시지 끝에 그대로 주입해요.");
     userNotePage.innerHTML+=`<section class="zlm-usernote-panel"><div class="zlm-usernote-head"><h2><label for="zlm-user-note">유저노트 입력</label></h2><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><div class="zlm-note-save-row"><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>표시 위치</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option><option value="status">본문 하단 (사용자 지정)</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>InfoBox 양식 및 지침</span><textarea id="zlm-status-template" placeholder="📅 날짜:&#10;⏰ 시간:&#10;📍 장소:&#10;[등장인물 이름]&#10;👔 착장:&#10;💭 속마음:" style="min-height:140px"></textarea></label></div><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
     const workspace=document.createElement("div");workspace.className="zlm-tab-workspace";
-        content.append(overview,enginePage,library,userNotePage,settingsPage);
+        content.append(overview,enginePage,library,peoplePage,worldPage,userNotePage,injectionPage,settingsPage);
     // A single introduction row on every tab, including the shared memory/lorebook page.
     for(const panel of content.querySelectorAll(":scope > .zlm-tab-page")){
       const title=panel.querySelector(":scope > h2"),description=panel.querySelector(":scope > p");
@@ -4837,7 +4885,11 @@
     if(libraryEditing&&libraryEditing.roomId!==roomId)resetCardEditor();
     renderCardLibrary(room);
     const injection=roomId?await get(libraryReportKey(roomId),null):null;
-    document.getElementById("zlm-injection-report").textContent=injection?new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자\n"+(injection.sections?"서사 요약 "+injection.sections.narrative+"자 · 고정 "+(injection.sections.fixed||0)+"자 · 현재 "+(injection.sections.state||0)+"자 · 분류형 "+(injection.sections.memory||0)+"자 · 로어북 "+injection.sections.lore+"자\n":"")+injection.picked.map(c=>c.title+" · "+c.reason+" · "+c.chars+"자").join("\n")+"\n제외: "+(injection.skipped||[]).map(x=>x.title+" ("+x.reason+")").join(", ")+"\n\n"+injection.text:"아직 주입 내역 없음";
+    const injectionRoot=document.getElementById("zlm-injection-report");injectionRoot.replaceChildren();
+    if(injection){injectionRoot.append(mgEl("p","zlm-meta",new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자"));const picked=injection.picked||[],skipped=injection.skipped||[];
+      for(const [title,rows,open] of [["선정된 기억",picked,true],["제외된 기억",skipped,false]]){const d=mgEl("details","zlm-compact-details");d.open=open;d.append(mgEl("summary","",title+" · "+rows.length+"개"));for(const c of rows){const row=mgEl("div","zlm-record-text");row.append(mgEl("strong","",c.title||c.id||"기억"),mgEl("p","zlm-meta",c.reason+(c.chars?" · "+c.chars+"자":"")));d.append(row);}injectionRoot.append(d);}
+      const raw=mgEl("details","zlm-compact-details");raw.append(mgEl("summary","","실제 주입 원문"),mgEl("pre","zlm-record-text",injection.text||""));injectionRoot.append(raw);
+    }else injectionRoot.textContent="아직 주입 내역 없음";
     if(roomId!==hostRoomId())return;
     const local=roomId?currentRoomIdentity(roomId):{title:"",names:[]},remote=roomId?await frameRoomIdentity(roomId):{title:"",names:[]};
     const plotIdentity=roomId?await requestPlotIdentity(roomId,local.plotId||remote.plotId):null;
@@ -4928,12 +4980,13 @@
       const journal=await get(carrierKey(id),null);
       if(id!==roomIdFromUrl())return;
       document.getElementById("zlm-carrier-status").textContent=journal?(options.enabled?"주입 확인":"원문 복원 대기")+" · "+journal.injected.length.toLocaleString()+"자 (원문 포함)":"주입 기록 없음";
+    }else if(field==="sceneSummary"){document.getElementById("zlm-scene-summary").checked=cfg.sceneSummary===true;
     }else if(field==="autoCards"||field==="reviewCards"){
       document.getElementById(field==="autoCards"?"zlm-auto-cards":"zlm-review-cards").checked=cfg[field]!==false;
     }
   }
   function bindQuickSettings(root){
-    for(const [id,field] of [["zlm-carrier-enabled","enabled"],["zlm-carrier-limit","limit"],["zlm-auto-cards","autoCards"],["zlm-review-cards","reviewCards"]]){
+    for(const [id,field] of [["zlm-carrier-enabled","enabled"],["zlm-carrier-limit","limit"],["zlm-auto-cards","autoCards"],["zlm-review-cards","reviewCards"],["zlm-scene-summary","sceneSummary"]]){
       const input=root.querySelector("#"+id);if(!input)continue;
       input.addEventListener("change",()=>{
         const roomId=roomIdFromUrl(),value=field==="limit"?Number(input.value):input.checked;
@@ -4944,7 +4997,7 @@
             else{const cfg=await getSettings();await set(STORE.settings,{...cfg,[field]:value});}
             await updateQuickSettingUI(roomId,field);
             if(roomId===roomIdFromUrl()){
-              const label={enabled:"자동 주입",limit:"주입 용량",autoCards:"자동 요약",reviewCards:"반영 전 검토"}[field];
+              const label={enabled:"자동 주입",limit:"주입 용량",autoCards:"자동 요약",reviewCards:"반영 전 검토",sceneSummary:"장면 전환 요약"}[field];
               if(field==="enabled"&&!value&&await get(carrierKey(roomId),null))status("자동 주입 OFF · 원문 복원 대기");
               else status(label+(field==="limit"?" 저장 완료":value?" ON":" OFF"));
             }
@@ -5810,7 +5863,7 @@
     const timeline=document.getElementById("zlm-timeline");timeline.replaceChildren();const events=timelineCards(room);for(const c of events.slice(-200)){const d=document.createElement("details"),h=document.createElement("summary"),p=document.createElement("pre");h.textContent=(c.date||"날짜 미확인")+" · ["+CARD_TYPES[c.type]+"] "+c.title;p.textContent=knowledgeText(c);p.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";d.append(h,p);timeline.append(d);}if(!events.length)timeline.textContent="분류형 사건 기억 없음";
     info.textContent=room?.archiveLedger?.verifiedAt?"원문 "+total+"턴 · 검증된 요약 "+done+"턴"+(room.archiveLegacyStale?" · 기존 요약 검토 필요":""):"아직 대화 원문을 확인하지 않았어요. 대화 수집을 누르세요.";
     document.getElementById("zlm-summary-interval").value=archiveInterval(settings.summaryInterval);document.getElementById("zlm-narrative-max").value=narrativeMax(settings.narrativeMax);
-    document.getElementById("zlm-auto-cards").checked=settings.autoCards!==false;
+    document.getElementById("zlm-auto-cards").checked=settings.autoCards!==false;document.getElementById("zlm-scene-summary").checked=settings.sceneSummary===true;
     document.getElementById("zlm-review-cards").checked=settings.reviewCards!==false;document.getElementById("zlm-summary-guide").value=summaryGuide(settings.summaryGuide);
     const draft=room?.archiveDraft;document.getElementById("zlm-engine-draft-state").textContent=draft?(draft.stale?"원문 변경 · 폐기 후 재생성 필요":"검토 대기 · "+draft.refs.length+"턴"):"검토할 초안 없음";
     document.getElementById("zlm-engine-draft").value=draft?.raw||"";const draftBox=document.getElementById("zlm-draft-review-box");if(draftBox){draftBox.hidden=!draft;if(draft&&!draft.stale)draftBox.open=true;}paintDraftCompare(room);
