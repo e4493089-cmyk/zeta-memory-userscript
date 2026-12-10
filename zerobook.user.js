@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.3
+// @version      1.8.4
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.3";
+  const ZEROBOOK_VERSION="1.8.4";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2277,25 +2277,58 @@
   async function openDiagnosticReport(){
     if(inChatFrame||reportOpen||!document.body)return;
     reportOpen=true;
-    const layer=document.createElement("div");layer.id="zerobook-diagnostic-modal";layer.style.cssText="position:fixed!important;inset:0!important;z-index:2147483647!important;background:#0007!important;display:grid!important;place-items:center!important;padding:12px!important;font:14px system-ui!important";
-    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section");box.style.cssText="box-sizing:border-box;width:min(640px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:#FFFFFF;color:#26343D;border-radius:12px;padding:20px;display:grid;gap:16px;color-scheme:light;box-shadow:0 12px 40px #26343D26;";
-    box.setAttribute("role","dialog");box.setAttribute("aria-label","제로북 오류 진단");
-    const title=document.createElement("h2");title.textContent="제로북 오류 제보";title.style.cssText="margin:0;font-size:16px;";
-    const hint=document.createElement("p");hint.textContent="실행 환경, 오류 코드, 단계별 처리 시간, 저장·주입·요약 상태와 개수만 수집합니다. 대화·기억·OOC 원문, 이름·ID, URL, 키·토큰, 원본 오류 메시지는 제외합니다. 오류 설명에는 개인정보를 적지 마세요. 오류 보내기를 누르면 진단 정보와 작성한 설명이 제작자에게 전달됩니다.";hint.style.cssText="margin:0;line-height:1.6;";
-    const manager=document.createElement("select");manager.setAttribute("aria-label","스크립트 관리자");for(const v of ["unknown","Userscripts","Stay","Tampermonkey","Violentmonkey","Greasemonkey","other"]){const o=document.createElement("option");o.value=v;o.textContent=v==="unknown"?"스크립트 관리자 선택 (모름)":v;manager.append(o);}
-    const note=document.createElement("textarea");note.placeholder="오류가 발생한 상황 (선택 · 최대 1,000자)";note.maxLength=1000;note.style.cssText="width:100%;min-height:68px;box-sizing:border-box;font:16px system-ui;border:1px solid #D8E1E5;border-radius:8px;padding:12px;background:#FFFFFF;color:#26343D;";
-    const preview=document.createElement("details");const summary=document.createElement("summary");summary.textContent="전송할 진단 정보 확인";const raw=document.createElement("pre");raw.style.cssText="max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px monospace;background:#EAF0F3;padding:12px;border-radius:8px;";preview.append(summary,raw);
-    const msg=document.createElement("p");msg.setAttribute("role","status");msg.style.cssText="margin:0;color:#555;font:13px system-ui;";msg.textContent="진단 수집 중…";
-    const actions=document.createElement("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px;";
-    const button=(text,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=text;b.style.cssText="background:#FFFFFF;color:#26343D;border:1px solid #D8E1E5;border-radius:8px;padding:10px 14px;min-height:40px;font:14px system-ui;cursor:pointer;";b.onclick=fn;actions.append(b);return b;};
+    const layer=document.createElement("div");layer.id="zerobook-diagnostic-modal";layer.style.cssText="position:fixed!important;inset:0!important;z-index:2147483647!important;background:rgba(38,52,61,.46)!important;display:grid!important;place-items:center!important;box-sizing:border-box!important;padding:16px!important;";
+    const shadow=layer.attachShadow({mode:"open"}),box=document.createElement("section"),style=document.createElement("style");
+    style.textContent=`
+      :host{font-family:"ZLM Pretendard Variable","ZLM Pretendard",PretendardVariable,Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color-scheme:light}
+      *,*::before,*::after{box-sizing:border-box}
+      section{--border:#D8E1E5;--text:#26343D;--sub:#637887;--accent:#4A6274;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--text);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 32px #26343D1A;padding:20px;font-size:12px;line-height:1.6;display:flex;flex-direction:column;gap:14px;text-align:left}
+      header{padding:0 0 12px;border-bottom:1px solid var(--border)}
+      h2{font-size:16px;line-height:1.4;font-weight:650;margin:0 0 6px}
+      p{margin:0}
+      .hint{font-size:11px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere}
+      .field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500}
+      button,select,textarea{font-family:inherit;color:var(--text);-webkit-tap-highlight-color:transparent}
+      select{appearance:none;-webkit-appearance:none;width:100%;height:34px;min-height:34px;line-height:32px;margin:0;padding:0 34px 0 11px;border:1px solid var(--border);border-radius:8px;font-size:12px;font-weight:400;background:#F2F5F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23637887' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;background-size:14px;cursor:pointer}
+      textarea{display:block;width:100%;min-height:92px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px;font-weight:400;line-height:1.65;resize:vertical}
+      textarea::placeholder{color:#82919B;opacity:1}
+      select:focus,textarea:focus,button:focus,summary:focus{outline:none;box-shadow:none}
+      select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #B6C3CB;outline-offset:2px}
+      details{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff}
+      summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;height:36px;font-size:12px;font-weight:500;cursor:pointer}
+      summary::-webkit-details-marker{display:none}
+      summary::after{content:"";width:14px;height:14px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23637887' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+      details[open]>summary::after{transform:rotate(180deg)}
+      details[open]>summary{border-bottom:1px solid var(--border)}
+      pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,monospace;background:#F2F5F6;padding:10px;margin:10px;border-radius:6px}
+      .status{font-size:11px;color:var(--sub);overflow-wrap:anywhere}
+      .actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--border);padding-top:12px}
+      button{border:1px solid var(--border);border-radius:7px;min-height:32px;padding:0 12px;background:#fff;font-size:12px;font-weight:500;line-height:1.4;cursor:pointer}
+      button:hover:not(:disabled){background:#F2F5F6}
+      button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+      button.primary:hover:not(:disabled){background:#3B5263;border-color:#3B5263}
+      button:disabled{opacity:.55;cursor:default}
+      @media(max-width:540px){section{padding:16px;gap:12px}select,button{min-height:36px}select{height:36px;line-height:34px}textarea{font-size:16px}}
+    `;
+    box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","zlm-report-title");
+    const header=document.createElement("header"),title=document.createElement("h2");title.id="zlm-report-title";title.textContent="제로북 오류 제보";
+    const hint=document.createElement("p");hint.className="hint";hint.textContent="실행 환경과 오류·처리 상태를 제작자에게 전송합니다. 대화·기억·유저노트 원문, 이름·ID, URL, 키·토큰, 원본 오류 메시지는 수집하지 않습니다. 오류 설명에는 개인정보를 적지 마세요.";header.append(title,hint);
+    const managerField=document.createElement("label");managerField.className="field";managerField.textContent="스크립트 관리자";
+    const manager=document.createElement("select");manager.setAttribute("aria-label","스크립트 관리자");for(const v of ["unknown","Userscripts","Stay","Tampermonkey","Violentmonkey","Greasemonkey","other"]){const o=document.createElement("option");o.value=v;o.textContent=v==="unknown"?"선택 안 함":v==="other"?"기타":v;manager.append(o);}managerField.append(manager);
+    const noteField=document.createElement("label");noteField.className="field";noteField.textContent="오류 상황 (선택)";
+    const note=document.createElement("textarea");note.placeholder="어떤 상황에서 오류가 발생했나요?";note.maxLength=1000;noteField.append(note);
+    const preview=document.createElement("details"),summary=document.createElement("summary");summary.textContent="전송할 진단 정보 확인";const raw=document.createElement("pre");preview.append(summary,raw);
+    const msg=document.createElement("p");msg.setAttribute("role","status");msg.className="status";msg.textContent="진단 수집 중…";
+    const actions=document.createElement("div");actions.className="actions";
+    const button=(text,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=fn;actions.append(b);return b;};
     let data=null;
     const current=()=>sanitizeDetailedReport({...data,environment:{...data.environment,manager:manager.value}});
     const update=()=>{if(data)raw.textContent=JSON.stringify(current(),null,2);};
     manager.onchange=update;
     const send=button("오류 보내기",async()=>{if(!data||reportBusy)return;reportBusy=true;send.disabled=true;msg.textContent="오류 보내는 중…";try{const detailed=await sendDiagnosticReport(current(),note.value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"").slice(0,1000));msg.textContent=detailed?"오류 제보가 접수되었습니다.":"오류 제보가 접수되었습니다. (요약 진단)";send.textContent="전송 완료";}catch(e){msg.textContent="오류 전송 실패 · "+(e?.message?.startsWith("진단 서버")||/^(사이트 접근|전송 제한|제작자 메일|메일 서버|전송 실패|전송 응답|메일 접수)/.test(e?.message||"")?e.message:"연결 또는 권한 확인");send.disabled=false;}finally{reportBusy=false;}});
-    send.style.background="#4A6274";send.style.borderColor="#4A6274";send.style.color="#fff";send.disabled=true;
+    send.className="primary";send.disabled=true;
     const close=button("닫기",()=>{if(reportBusy)return;layer.remove();reportOpen=false;});
-    box.append(title,hint,manager,note,preview,msg,actions);shadow.append(box);document.body.append(layer);
+    actions.insertBefore(close,send);box.append(header,managerField,noteField,preview,msg,actions);shadow.append(style,box);document.body.append(layer);
     try{data=await buildDetailedReport(hostRoomId());manager.value=data.environment.manager||"unknown";update();msg.textContent="진단 수집 완료. 오류 상황을 적고 보내 주세요.";send.disabled=false;}catch(e){runtimeDiag("report-probe-error",{reason:diagReason(e),stage:"report"});data=sanitizeDetailedReport({environment:{frame:"parent",stage:diagStage},metrics:diagMetrics,runtime:diagRuntime});update();msg.textContent="일부 진단 수집 실패 · 수집 가능한 정보만 전송합니다.";send.disabled=false;}
   }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply=""){
