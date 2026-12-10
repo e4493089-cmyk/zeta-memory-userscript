@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.7.43
+// @version      1.7.44
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -50,7 +50,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.7.43";
+  const ZEROBOOK_VERSION="1.7.44";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -1714,13 +1714,13 @@
     const ooc=type.value==="ooc",note=archiveTab==="classified",allowed=note?["auto","always","off"]:["auto","off"];mode.closest("label").hidden=ooc;for(const opt of mode.options){opt.hidden=ooc?opt.value!=="off":!allowed.includes(opt.value);opt.disabled=opt.hidden;if(opt.value==="auto")opt.textContent=note?"장면 자동 선정":"키워드 발동";}if(!ooc&&!allowed.includes(mode.value))mode.value=note?noteDefaultMode(type.value):"auto";
     for(const id of ["date","keywords"])root.querySelector("#zlm-card-"+id).closest("label").hidden=ooc;root.querySelector("#zlm-card-keywords").closest("label").querySelector("span").textContent=note?"검색어·별칭 (선택, 쉼표 구분)":"발동 키워드 (쉼표 구분)";
     const body=root.querySelector("#zlm-card-body"),legacy=body.value.trim();body.closest("label").hidden=ooc&&!legacy;root.querySelector("#zlm-card-body-label").textContent=ooc?"기존 보관 내용":"내용";
-    root.querySelector("#zlm-ooc-fields").hidden=!ooc;root.querySelector("#zlm-card-extra").hidden=ooc;root.querySelector("#zlm-card-entity").hidden=!note||ooc;
+    root.querySelector("#zlm-ooc-fields").hidden=!ooc;root.querySelector("#zlm-card-extra").hidden=ooc;const expert=root.querySelector("[data-card-expert]");if(expert)expert.hidden=ooc;root.querySelector("#zlm-card-entity").hidden=!note||ooc;
     root.querySelector("#zlm-card-title").closest("label").classList.toggle("zlm-wide",ooc);
     root.querySelector('[data-action="save-card"]').textContent=ooc?"OOC 저장":"자료 저장";
     if(ooc)mode.value="off";
   }
   function resetCardEditor(){
-    libraryEditing=null;
+    libraryEditing=null;const expert=document.querySelector("[data-card-expert]");if(expert)expert.open=false;
     for(const id of ["title","date","keywords","body","people","knows","uncertain"])document.getElementById("zlm-card-"+id).value="";
     for(const id of ["zlm-ooc-user","zlm-ooc-reply"])document.getElementById(id).value="";
     const ooc=archiveTab==="ooc",note=archiveTab==="classified";document.getElementById("zlm-card-type").value=ooc?"ooc":note?"fixed":"lore";document.getElementById("zlm-card-mode").value=ooc?"off":note?"always":"auto";
@@ -1734,20 +1734,59 @@
     document.getElementById("zlm-ooc-user").value=c.type==="ooc"?c.oocChat?.user||"":"";
     document.getElementById("zlm-ooc-reply").value=c.type==="ooc"?c.oocChat?.reply||"":"";
     if(c.type==="ooc")document.getElementById("zlm-card-body").value=c.oocChat?c.oocChat.legacy||"":c.body;
-    document.getElementById("zlm-card-editor-label").textContent=c.type==="ooc"?"OOC 편집":"자료 편집";updateOocEditorMode();
+    document.getElementById("zlm-card-editor-label").textContent=c.type==="ooc"?"OOC 편집":"편집 · "+c.title;updateOocEditorMode();const expert=document.querySelector("[data-card-expert]");if(expert)expert.open=false;
     document.getElementById("zlm-card-editor").open=true;
     document.getElementById("zlm-card-editor").scrollIntoView({block:"nearest"});
   }
+
+  function compareMemoryCards(a,b,sort){
+    if(sort==="importance")return memoryImportance(b.importance)-memoryImportance(a.importance)||(b.updatedAt||0)-(a.updatedAt||0);
+    if(sort==="title")return a.title.localeCompare(b.title,"ko");
+    if(sort==="category"){const types=NOTE_TYPES;return (types.indexOf(a.type)+types.length)%types.length-(types.indexOf(b.type)+types.length)%types.length||(b.updatedAt||0)-(a.updatedAt||0);}
+    return (b.updatedAt||0)-(a.updatedAt||0);
+  }
+  function memoryCardDisplay(c,room,valid){
+    const stale=c.stale||!!(valid&&c.sourceRefs?.some(ref=>!valid.has(ref)))||!!(room.archiveLegacyStale&&["legacy","manual-legacy"].includes(c.source));
+    const mode=stale?"원문 변경 · 제외":c.mode==="off"?"주입 안 함":noteKind(c)?c.mode==="always"?"상시 주입":c.mode==="auto"?"관련 장면에서 주입":"주입 안 함":loreTerms(c.keywords).length?"키워드 발동":"키워드 없음";
+    return {stale:!!stale,mode,locked:isLocked(c),source:c.source==="memory-ai"||c.source==="lore-ai"?"AI 생성":c.source==="import-ai"?"가져온 기억":c.source==="legacy"?"이전 기억":"직접 작성",life:({planned:"예정",pending:"결과 대기",resolved:"해결됨",cancelled:"취소됨",historical:"과거 기록"})[c.life]||""};
+  }
+  function renderReadableMemoryCard(c,room,valid){
+    const data=memoryCardDisplay(c,room,valid),item=document.createElement("article");item.className="zlm-readable-card";item.dataset.cardViewId=c.id;
+    const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+    const button=(action,label)=>{const b=el("button","zlm-btn",label);b.type="button";b.dataset.action=action;b.dataset.cardId=c.id;return b;};
+    const head=el("div","zlm-readable-head"),kind=el("span","zlm-card-kind",CARD_TYPES[c.type]||c.type),mode=el("span","zlm-card-mode",data.mode);mode.dataset.state=data.stale?"stale":c.mode==="off"?"off":"normal";head.append(kind,mode);
+    if(data.locked)head.append(el("span","zlm-card-lock","잠금"));
+    const title=el("h3","zlm-card-title-text",c.title);item.append(head,title);
+    const metadata=[c.date,data.life,memoryNames(c.people).join(", ")].filter(Boolean);if(metadata.length)item.append(el("p","zlm-card-sub",metadata.join(" · ")));
+    const text=knowledgeText(c),preview=el("div","zlm-card-readable-text");const long=text.length>220||text.split("\n").length>5;
+    const expanded=cardExpanded.has(c.id);
+    const short=text.length>220?text.slice(0,220).replace(/[\uD800-\uDBFF]$/,""):text.split("\n").slice(0,5).join("\n");
+    preview.textContent=long&&!expanded?short+"…":text;item.append(preview);
+    if(long){const expand=el("button","zlm-card-expand",expanded?"접기":"내용 전체 보기");expand.type="button";expand.setAttribute("aria-expanded",String(expanded));expand.onclick=()=>{const on=!cardExpanded.has(c.id);if(on)cardExpanded.add(c.id);else cardExpanded.delete(c.id);preview.textContent=on?text:short+"…";expand.textContent=on?"접기":"내용 전체 보기";expand.setAttribute("aria-expanded",String(on));};item.append(expand);}
+    if(c.keywords)item.append(el("p","zlm-card-keywords",(noteKind(c)?"검색어: ":"발동어: ")+c.keywords));
+    const footer=el("div","zlm-card-footer");footer.append(el("span","zlm-card-source",data.source+(c.sourceRefs?.length?" · 근거 "+c.sourceRefs.length+"턴":"")),button("edit-card","편집"));item.append(footer);
+    const more=el("details","zlm-card-options");more.open=cardMoreExpanded.has(c.id);more.addEventListener("toggle",()=>{if(more.open)cardMoreExpanded.add(c.id);else cardMoreExpanded.delete(c.id);});more.append(el("summary","","기타 관리"));
+    const options=el("p","zlm-card-sub","중요도 "+memoryImportance(c.importance)+" · 연속 유지 "+retentionTurns(c.retention)+"턴");more.append(options);
+    const actions=el("div","zlm-actions");actions.append(button("card-source","원문 근거"));if(c.source==="memory-ai"&&!data.locked&&!data.stale)actions.append(button("card-review","원문 검수"));actions.append(button("delete-card","삭제"));more.append(actions);item.append(more);return item;
+  }
+
   function renderCardLibrary(room){
-    const root=document.getElementById("zlm-card-list");if(!root)return;archiveLibraryRoom=room||null;archiveLibraryRoomId=roomIdFromUrl();const openIds=new Set([...root.querySelectorAll("details[open][data-ooc-id]")].map(x=>x.dataset.oocId));root.replaceChildren();root.classList.toggle("zlm-ooc-list",archiveTab==="ooc");
-    if(!room){document.getElementById("zlm-card-count").textContent="0개";return;}
+    const root=document.getElementById("zlm-card-list");if(!root)return;archiveLibraryRoom=room||null;archiveLibraryRoomId=roomIdFromUrl();
+    const scope=JSON.stringify([archiveLibraryRoomId,archiveTab,document.getElementById("zlm-card-filter").value,document.getElementById("zlm-card-search").value,document.getElementById("zlm-people-filter").value,cardSortByTab[archiveTab]]);
+    if(scope!==cardViewScope){cardViewScope=scope;cardViewLimit=30;cardExpanded.clear();cardMoreExpanded.clear();}
+    const openIds=new Set([...root.querySelectorAll("details[open][data-ooc-id]")].map(x=>x.dataset.oocId));root.replaceChildren();root.classList.toggle("zlm-ooc-list",archiveTab==="ooc");root.classList.toggle("zlm-readable-cards",archiveTab!=="ooc");
+    document.getElementById("zlm-card-more")?.remove();
+    if(!room){document.getElementById("zlm-card-count").textContent="0개";const empty=document.createElement("p");empty.className="zlm-card-empty";empty.textContent="아직 저장된 자료가 없어요.";root.append(empty);return;}
     const type=document.getElementById("zlm-card-filter").value,q=document.getElementById("zlm-card-search").value.trim().toLowerCase();
     const personSelect=document.getElementById("zlm-people-filter"),prevPerson=personSelect.value;document.getElementById("zlm-people-filter-row").hidden=archiveTab!=="classified";personSelect.replaceChildren(new Option("전체 인물",""),...memoryPeople(room.cards).map(n=>new Option(n,n)));if([...personSelect.options].some(o=>o.value===prevPerson))personSelect.value=prevPerson;const person=archiveTab==="classified"?personSelect.value:"";
     const cards=visibleCards(room).filter(c=>(archiveTab==="ooc"?c.type==="ooc":c.type!=="ooc"&&(archiveTab==="classified"?noteKind(c):!noteKind(c))&&(type==="all"||type==="narrative"&&memorySection(c.type)==="narrative"||type==="lorebook"&&memorySection(c.type)==="lore"||c.type===type||type==="events"&&["event","thread","quote"].includes(c.type)||type==="people"&&["character","relation"].includes(c.type)||type==="lore-group"&&["lore","item","keyword"].includes(c.type)))&&cardBelongsToPerson(c,person)&&(!q||(c.title+"\n"+c.body+"\n"+c.keywords+"\n"+memoryNames(c.people).join(" ")).toLowerCase().includes(q)));
-    if(archiveTab==="ooc")cards.sort((a,b)=>b.updatedAt-a.updatedAt);
-    document.getElementById("zlm-card-count").textContent=cards.length+"개";
+    cards.sort((a,b)=>compareMemoryCards(a,b,cardSortByTab[archiveTab]||"recent"));
+    document.getElementById("zlm-card-count").textContent="총 "+cards.length+"개"+(cards.length>cardViewLimit?" · "+cardViewLimit+"개 표시":"");
     const fragment=document.createDocumentFragment();
-    for(const c of cards.slice(0,200)){
+    if(!cards.length){const empty=document.createElement("p");empty.className="zlm-card-empty";empty.textContent=q||type!=="all"&&archiveTab!=="ooc"||person?"검색 조건에 맞는 자료가 없어요.":archiveTab==="classified"?"아직 기억이 없어요. 홈에서 기억을 만들거나 직접 추가할 수 있어요.":archiveTab==="library"?"아직 로어북이 없어요. 직접 추가하거나 AI 분석으로 만들 수 있어요.":"아직 보관한 OOC가 없어요.";fragment.append(empty);}
+    const valid=room.archiveLedger?.verifiedAt?archiveFreshRefs(room):null;
+    for(const c of cards.slice(0,cardViewLimit)){
+      if(c.type!=="ooc"){fragment.append(renderReadableMemoryCard(c,room,valid));continue;}
       const item=document.createElement("details");item.className="zlm-memory-block";
       const title=document.createElement("summary");title.style.cursor="pointer";title.textContent=c.type==="ooc"?c.title:"["+CARD_TYPES[c.type]+"] "+c.title+(c.date?" · "+c.date:"")+" · "+(c.mode==="off"?"주입 안 함":noteKind(c)?c.mode==="always"?"상시":"장면 자동 선정":loreTerms(c.keywords).length?"키워드 발동":"키워드 미등록")+(c.stale?" · 원문 변경":c.sourceRefs?.length?" · 근거 "+c.sourceRefs.length+"턴":"");
       const body=document.createElement("div");body.textContent=c.type==="ooc"?c.body:knowledgeText(c);
@@ -1767,7 +1806,7 @@
         item.append(title,chat,actions);
       }else item.append(title,meta,body,actions);fragment.append(item);
     }
-    root.append(fragment);if(cards.length>200){const tip=document.createElement("p");tip.textContent="최대 200개 표시 · 검색 또는 분류 필터 사용";root.append(tip);}
+    root.append(fragment);if(cards.length>cardViewLimit){const more=document.createElement("button");more.id="zlm-card-more";more.className="zlm-btn zlm-more-cards";more.type="button";more.textContent="더 보기 · "+Math.min(30,cards.length-cardViewLimit)+"개 ("+(cards.length-cardViewLimit)+"개 남음)";more.onclick=()=>{cardViewLimit+=30;renderCardLibrary(room);};root.after(more);}
   }
   async function saveCard(){
     const id=roomIdFromUrl();if(!id)throw Error("현재 방 없음");
@@ -1778,7 +1817,7 @@
     if(!c.title||!c.body)throw Error("제목과 내용을 입력하세요.");
     if(noteKind(c)){if(!NOTE_TYPES.includes(c.type))throw Error("기억 노트 분류 오류");c.mode=["always","auto","off"].includes(c.mode)?c.mode:noteDefaultMode(c.type);const prior=room.cards.find(x=>x.id===c.id);if(!prior||prior.source!=="memory-ai"||["type","title","body","date","keywords","people","knows","uncertain","life"].some(k=>JSON.stringify(prior[k])!==JSON.stringify(c[k]))){c.source="memory-manual";c.sourceRefs=[];c.stale=false;}}else if(c.type!=="ooc"){if(!loreTerms(c.keywords).length)throw Error("발동 키워드를 입력하세요.");c.mode=c.mode==="off"?"off":"auto";}
     if(c.body.length>100000)throw Error("한 자료는 100,000자 이하로 저장하세요.");
-    room.cards=normalizeCards([...room.cards,c]);room.updatedAt=now();await saveState(state,c.type==="ooc"?"OOC 보관":"개별 기억 저장");resetCardEditor();if(c.type==="ooc")document.getElementById("zlm-card-editor").open=false;
+    room.cards=normalizeCards([...room.cards,c]);room.updatedAt=now();await saveState(state,c.type==="ooc"?"OOC 보관":"개별 기억 저장");resetCardEditor();document.getElementById("zlm-card-editor").open=false;status("저장했어요.");
   }
   async function deleteCard(cardId){
     const id=roomIdFromUrl(),state=await getState(),room=state.rooms[id];if(!room)throw Error("현재 방 없음");
@@ -2581,8 +2620,67 @@
   }
 
 
-  const archiveTabs=[["overview","대화방 개요"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["ooc","OOC"],["settings","환경설정"]];
+
+  if(!inChatFrame) GM_addStyle(`
+    #zlm-overlay .zlm-tab-content{background:#fafafa}
+    #zlm-overlay .zlm-tab-page{max-width:1050px;background:transparent}
+    #zlm-overlay .zlm-tab-page>h2{margin-bottom:7px}
+    #zlm-overlay .zlm-tab-page>p{margin-bottom:14px;line-height:1.6}
+    #zlm-overlay .zlm-home-next{padding:15px;border:1px solid #ddd;border-radius:10px;background:#fff;margin:12px 0}
+    #zlm-overlay .zlm-home-next h3,#zlm-overlay .zlm-build-method h3{font-size:15px;margin:0 0 5px;color:#303030}
+    #zlm-overlay .zlm-home-next p,#zlm-overlay .zlm-build-method p{font-size:13px;line-height:1.55;color:#666;margin:0 0 9px}
+    #zlm-overlay .zlm-home-next .zlm-actions,#zlm-overlay .zlm-build-method .zlm-actions{margin:9px 0 0}
+    #zlm-overlay .zlm-build-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+    #zlm-overlay .zlm-build-method{display:flex;flex-direction:column;align-items:flex-start;padding:14px;border:1px solid #e1e1e1;border-radius:9px;background:#fff;min-width:0}
+    #zlm-overlay .zlm-build-method>button,#zlm-overlay .zlm-build-method>.zlm-actions{margin-top:auto}
+    #zlm-overlay .zlm-compact-details{padding:8px 12px;margin:10px 0;border:1px solid #e4e4e4;border-radius:8px;background:#fff}
+    #zlm-overlay .zlm-compact-details>.zlm-btn{margin:12px 0}
+    #zlm-overlay .zlm-library-filters{display:grid;grid-template-columns:minmax(120px,1fr) minmax(150px,2fr) minmax(95px,1fr)!important;gap:8px;align-items:end}
+    #zlm-overlay .zlm-library-toolbar{margin:10px 0}
+    #zlm-overlay #zlm-library-advanced{margin:6px 0}
+    #zlm-overlay #zlm-card-editor[open]{border-color:#bbb}
+    #zlm-overlay #zlm-card-editor textarea{min-height:140px}
+    #zlm-overlay #zlm-card-editor .zlm-editor-expert{border-top:1px solid #eee;padding-top:6px}
+    #zlm-overlay #zlm-card-editor [data-action="save-card"]+button{margin:12px 0 0 6px}
+    #zlm-overlay #zlm-card-list.zlm-readable-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px;margin-top:9px}
+    #zlm-overlay .zlm-readable-card{min-width:0;display:flex;flex-direction:column;background:#fff;border:1px solid #e2e2e2;border-radius:10px;padding:13px;gap:8px;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-readable-head{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;line-height:1.45}
+    #zlm-overlay .zlm-card-kind{font-weight:650;color:#525252}
+    #zlm-overlay .zlm-card-mode{margin-left:auto;font-size:11px;color:#555;background:#f1f1f1;border-radius:5px;padding:3px 6px}
+    #zlm-overlay .zlm-card-mode[data-state=stale]{color:#9b545a;background:#fbeff0}
+    #zlm-overlay .zlm-card-mode[data-state=off]{color:#777}
+    #zlm-overlay .zlm-card-lock{color:#666;font-size:11px}
+    #zlm-overlay .zlm-card-title-text{font-size:16px;line-height:1.45;margin:0;font-weight:650;color:#242424;white-space:pre-wrap}
+    #zlm-overlay .zlm-card-sub,#zlm-overlay .zlm-card-keywords{margin:0;font-size:12px;line-height:1.5;color:#737373;white-space:pre-wrap;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-card-readable-text{font-size:13px;line-height:1.7;color:#383838;white-space:pre-wrap;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-card-expand{background:none;border:0;padding:2px 0;text-align:left;color:#666;font-size:12px;cursor:pointer;align-self:flex-start}
+    #zlm-overlay .zlm-card-footer{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding-top:8px}
+    #zlm-overlay .zlm-card-source{font-size:11px;color:#777}
+    #zlm-overlay .zlm-card-footer .zlm-btn{flex:none;min-height:32px}
+    #zlm-overlay .zlm-card-options{border:0;background:transparent;padding:0}
+    #zlm-overlay .zlm-card-options>summary{font-size:11px!important;color:#777;padding:0}
+    #zlm-overlay .zlm-card-options .zlm-actions{margin:7px 0 0}
+    #zlm-overlay .zlm-card-empty{grid-column:1/-1;padding:18px 12px;border:1px dashed #ddd;border-radius:9px;color:#777;text-align:center;font-size:13px}
+    #zlm-overlay .zlm-more-cards{display:block;width:100%;margin:8px 0 15px}
+    #zlm-overlay #zlm-card-list>[data-source-view]{grid-column:1/-1;min-width:0}
+    #zlm-overlay #zlm-narrative-view.zlm-narrative-readable{font:14px/1.8 inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none!important;overflow:visible!important;background:#fff;color:#383838}
+    #zlm-overlay #zlm-draft-review-box textarea{min-height:150px}
+    #zlm-overlay #zlm-card-search,#zlm-overlay #zlm-card-sort,#zlm-overlay #zlm-card-filter,#zlm-overlay #zlm-people-filter{font-size:16px}
+    @media(max-width:700px){
+      #zlm-overlay #zlm-card-list.zlm-readable-cards,#zlm-overlay .zlm-build-methods{grid-template-columns:minmax(0,1fr)}
+      #zlm-overlay .zlm-library-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+      #zlm-overlay .zlm-library-filters>label:has(#zlm-card-search){grid-column:1/-1;grid-row:1}
+      #zlm-overlay .zlm-readable-card{padding:12px}
+      #zlm-overlay .zlm-tab-nav{gap:1px;padding:5px!important}
+      #zlm-overlay .zlm-tab-nav .zlm-tab{flex:1 0 auto;text-align:center;padding:8px 9px;font-size:12px}
+      #zlm-overlay .zlm-health-card span{font-size:11px}
+    }
+  `);
+
+  const archiveTabs=[["overview","홈"],["engine","서사 요약"],["classified","기억 노트"],["library","로어북"],["ooc","OOC 보관"],["settings","설정"]];
   let archiveTab="overview",archiveLibraryRoom=null,archiveLibraryRoomId=null,archiveLibraryFilter="all",archiveLibrarySearch="",archiveOocSearch="",archiveNoteFilter="all",archiveNoteSearch="";
+  let cardViewScope="",cardViewLimit=30,cardExpanded=new Set(),cardMoreExpanded=new Set();
+  const cardSortByTab={classified:"category",library:"recent",ooc:"recent"};
   function selectArchiveTab(tab,overlay=document.getElementById("zlm-overlay")){
     if(tab==="memory")tab="classified";
     if(!overlay||!archiveTabs.some(([key])=>key===tab))return;
@@ -2597,11 +2695,14 @@
     if(shared){
       const ooc=tab==="ooc",note=tab==="classified";
       overlay.querySelector("[data-archive-library-heading]").textContent=ooc?"OOC 보관함":note?"기억 노트":"로어북";
-      overlay.querySelector("[data-archive-library-desc]").textContent=ooc?"채팅에서 사용한 OOC와 결과를 삭제하기 전에 따로 보관합니다.":note?"고정 설정·현재 상태·인물·사건 등 분류형 기억입니다. 자동 요약 시 변경 항목만 갱신합니다. 직접 작성하거나 내용을 고친 항목은 AI가 덮어쓰지 않습니다.":"등록한 발동 키워드가 이번 사용자 메시지에 등장할 때 해당 항목을 호출합니다.";
+      overlay.querySelector("[data-archive-library-desc]").textContent=ooc?"사용했던 OOC와 답변을 따로 보관해요. 자동 주입하지 않아요.":note?"대화에서 정리한 기억이에요. 필요한 기억을 찾아 읽거나 편집하세요.":"내가 정한 발동어가 메시지에 나오면 관련 설정을 기억에 넣어요.";
+      const sort=overlay.querySelector("#zlm-card-sort");sort.value=cardSortByTab[tab]||"recent";sort.closest("label").hidden=ooc;
+      const advanced=overlay.querySelector("#zlm-library-advanced");advanced.hidden=ooc;
+      const people=overlay.querySelector("#zlm-people-filter-row");people.hidden=!note;
       filter.closest("label").hidden=ooc;
       const labels=note?NOTE_TYPES.map(k=>[k,CARD_TYPES[k]]):[["state","현재 상태"],["events","사건 로그"],["people","인물 정보"],["lore-group","설정집"]];
       filter.replaceChildren(...[["all","전체"],...labels,["ooc","OOC"]].map(([k,v])=>new Option(v,k)));filter.querySelector('option[value="ooc"]').hidden=!ooc;
-      overlay.querySelector('[data-action="new-card"]').textContent=ooc?"OOC 추가":note?"기억 추가":"로어북 추가";
+      overlay.querySelector('[data-action="new-card"]').textContent=ooc?"+ OOC 추가":note?"+ 기억 추가":"+ 로어북 추가";
       overlay.querySelector('[data-action="analyze-lore"]').hidden=ooc||note;
       overlay.querySelector("#zlm-card-draft-box").hidden=true;
       const type=overlay.querySelector("#zlm-card-type"),editor=overlay.querySelector("#zlm-card-editor");
@@ -2641,22 +2742,45 @@
     }
     for(const [el,key] of [[overview,"overview"],[library,"library"]]){el.dataset.archivePage=key;el.classList.add("zlm-tab-page");el.setAttribute("role","tabpanel");}
     library.querySelector("h2").dataset.archiveLibraryHeading="";library.querySelector("p").dataset.archiveLibraryDesc="";
-    const memory=document.createElement("details");memory.className="zlm-panel";memory.dataset.libraryOnly="";memory.style.marginTop="12px";memory.innerHTML="<summary>이전 요약문 확인 및 편집</summary>";
+    const filters=library.querySelector(".zlm-grid");filters.classList.add("zlm-library-filters");
+    const sortLabel=document.createElement("label");sortLabel.className="zlm-field";sortLabel.innerHTML='<span>정렬</span><select id="zlm-card-sort"><option value="category">분류별</option><option value="recent">최근 수정순</option><option value="importance">중요도순</option><option value="title">제목순</option></select>';filters.append(sortLabel);
+    sortLabel.querySelector("select").addEventListener("change",e=>{cardSortByTab[archiveTab]=e.target.value;renderCardLibrary(archiveLibraryRoomId===roomIdFromUrl()?archiveLibraryRoom:null);});
+    const toolbar=library.querySelector('[data-action="new-card"]').parentElement;toolbar.classList.add("zlm-library-toolbar");library.querySelector('[data-action="new-card"]').classList.add("primary");
+    const advanced=document.createElement("details");advanced.id="zlm-library-advanced";advanced.className="zlm-compact-details";advanced.innerHTML="<summary>자료 관리</summary>";const advancedActions=document.createElement("div");advancedActions.className="zlm-actions";for(const action of ["analyze-lore","organize-cards","compress-cards","merge-exact"])advancedActions.append(toolbar.querySelector('[data-action="'+action+'"]'));advanced.append(advancedActions);toolbar.after(advanced);
+    const editor=library.querySelector("#zlm-card-editor"),extra=editor.querySelector("#zlm-card-extra");const expert=document.createElement("details");expert.className="zlm-editor-expert zlm-wide";expert.innerHTML="<summary>추가 설정 (잠금·중요도·인지 범위)</summary>";extra.before(expert);expert.append(extra);expert.dataset.cardExpert="";
+    const cancel=document.createElement("button");cancel.type="button";cancel.className="zlm-btn";cancel.textContent="취소";cancel.onclick=()=>{resetCardEditor();editor.open=false;};editor.querySelector('[data-action="save-card"]').after(cancel);
+    const memory=document.createElement("details");memory.className="zlm-panel";memory.dataset.libraryOnly="";memory.dataset.legacyMemory="";memory.style.marginTop="12px";memory.innerHTML="<summary>이전 요약문 확인 및 편집</summary>";
     const manualActions=document.createElement("div");manualActions.className="zlm-actions";
     for(const action of ["save-memory","manual-packet","manual-import"])manualActions.append(memoryEditor.querySelector('[data-action="'+action+'"]'));
     memoryEditor.querySelector("label").append(manualActions);memoryEditor.classList.add("zlm-memory-editor");memoryEditor.open=false;
     memory.append(memoryEditor,memoryBlocks);library.append(memory);
-    const enginePage=page("engine","기억 구축","누적 서사 요약 + 분류형 기억 변경 갱신 · 로어북 별도 관리");
+    const enginePage=page("engine","서사 요약","지금까지의 이야기를 하나의 이어지는 요약으로 관리해요.");
     enginePage.innerHTML+=`<div class="zlm-panel"><div id="zlm-engine-info" class="zlm-note"></div><div class="zlm-grid"><label class="zlm-field">자동 요약 주기 (1~100턴)<input type="number" id="zlm-summary-interval" min="1" max="100"></label><label class="zlm-field">서사 요약 최대 글자 수 (1,000~20,000자)<input type="number" id="zlm-narrative-max" min="1000" max="20000" step="500"></label><label class="zlm-check"><input type="checkbox" id="zlm-auto-cards">자동 서사·기억 정리</label><label class="zlm-check"><input type="checkbox" id="zlm-review-cards">반영 전 검토</label></div><label class="zlm-field"><span>공통 추가 요약 지침 (선택 · 4,000자)</span><textarea id="zlm-summary-guide" maxlength="4000" placeholder="관계, 인지 범위 등 추가 정리 기준"></textarea></label><div class="zlm-actions"><button class="zlm-btn primary" data-action="save-engine">설정 저장</button><button class="zlm-btn" data-action="reconcile-engine">원문 새로고침</button><button class="zlm-btn" data-action="generate-engine">지금 서사 요약</button><button class="zlm-btn" data-action="redo-narrative">수동 재요약 자료</button></div></div><div class="zlm-panel" style="margin-top:12px"><h2>서사 요약</h2><pre id="zlm-narrative-view" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></pre><details><summary>요약 이력 · 복원</summary><select id="zlm-memory-history"></select><div class="zlm-actions"><button class="zlm-btn" data-action="view-memory-revision">내용 보기</button><button class="zlm-btn" data-action="restore-memory-revision">복원</button></div><pre id="zlm-memory-history-view" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre></details><details><summary>사건 타임라인 · 미해결 갈등</summary><div id="zlm-timeline"></div></details><details><summary>구간별 서사 · 타임라인</summary><div id="zlm-segments"></div><div class="zlm-actions"><button class="zlm-btn" data-action="compress-segments">선택 가능한 중간 요약 생성</button></div></details><h2>검토 대기 초안</h2><div id="zlm-engine-draft-state" class="zlm-note"></div><textarea id="zlm-engine-draft" placeholder="자동 요약 초안 검토용 · 수동 요약 JSON은 대화방 개요에서 가져오세요."></textarea><div class="zlm-actions"><button class="zlm-btn primary" data-action="apply-engine">검증 및 저장</button><button class="zlm-btn" data-action="discard-engine">초안 폐기</button></div></div><details style="margin-top:12px"><summary>서버 확인 원문 (최근 50턴)</summary><div id="zlm-engine-log"></div></details>`;
+    // Separate frequent actions from settings and historical maintenance.
+    const engineControls=enginePage.querySelector("#zlm-engine-info").parentElement;
+    const engineSettings=document.createElement("details");engineSettings.className="zlm-compact-details";engineSettings.innerHTML="<summary>자동 요약 설정</summary>";
+    const guide=engineControls.querySelector("#zlm-summary-guide").closest("label"),grid=engineControls.querySelector(".zlm-grid"),save=engineControls.querySelector('[data-action="save-engine"]');engineSettings.append(grid,guide,save);engineControls.append(engineSettings);
+    const engineActions=engineControls.querySelector(".zlm-actions");engineActions.querySelector('[data-action="generate-engine"]').textContent="지금 요약하기";engineActions.querySelector('[data-action="generate-engine"]').classList.add("primary");engineActions.querySelector('[data-action="reconcile-engine"]').textContent="대화 원문 확인";engineActions.querySelector('[data-action="redo-narrative"]').textContent="전체 수동 재요약";
+    engineActions.prepend(engineActions.querySelector('[data-action="generate-engine"]'));
+    const narrative=enginePage.querySelector("#zlm-narrative-view");narrative.classList.add("zlm-narrative-readable");const draftState=enginePage.querySelector("#zlm-engine-draft-state"),draftHeading=draftState.previousElementSibling;const draftBox=document.createElement("details");draftBox.id="zlm-draft-review-box";draftBox.className="zlm-compact-details";draftBox.innerHTML="<summary>검토 대기 초안</summary>";draftHeading.before(draftBox);draftHeading.remove();const draftText=enginePage.querySelector("#zlm-engine-draft"),draftActions=draftText.nextElementSibling;draftBox.append(draftState,draftText,draftActions);
+    const homeActions=overview.querySelector('[data-action="collect-full"]').parentElement;
+    const quick=document.createElement("div");quick.className="zlm-home-next";quick.innerHTML='<h3 id="zlm-home-step-title">기억 시작하기</h3><p id="zlm-home-step-desc">현재 대화방의 기억 상태를 확인하고 있어요.</p><div id="zlm-home-quick-actions" class="zlm-actions"></div>';homeActions.before(quick);
+    const quickActions=quick.querySelector(".zlm-actions");const go=(label,tab)=>{const b=document.createElement("button");b.type="button";b.className="zlm-btn";b.textContent=label;b.onclick=()=>selectArchiveTab(tab,overlay);return b;};
+    const goSettings=go("API·주입 설정","settings");goSettings.id="zlm-home-settings";quickActions.append(goSettings,go("기억 노트 보기","classified"),go("서사 요약 보기","engine"));
+    const buildMethods=document.createElement("div");buildMethods.className="zlm-build-methods";
+    const apiBox=document.createElement("section");apiBox.className="zlm-build-method";apiBox.innerHTML='<h3>API로 정리</h3><p>API를 연결하면 AI가 대화를 읽고 기억을 만들어요.</p>';apiBox.append(homeActions.querySelector('[data-action="collect-full"]'));
+    const manualBox=document.createElement("section");manualBox.className="zlm-build-method";manualBox.innerHTML='<h3>ChatGPT 등으로 직접 정리</h3><p>① TXT 자료 받기 → ② 외부 AI에 전달 → ③ JSON 결과 가져오기</p>';const manualButtons=document.createElement("div");manualButtons.className="zlm-actions";const packet=homeActions.querySelector('[data-action="text-packet"]'),paste=homeActions.querySelector('[data-action="text-paste"]');packet.textContent="① TXT 자료 받기";paste.textContent="③ JSON 가져오기";manualButtons.append(packet,paste);manualBox.append(manualButtons);buildMethods.append(apiBox,manualBox);homeActions.before(buildMethods);
+    const homeSummary=document.createElement("button");homeSummary.type="button";homeSummary.className="zlm-btn primary";homeSummary.id="zlm-home-summarize";homeSummary.dataset.action="generate-engine";homeSummary.textContent="지금 새 대화 요약";quickActions.prepend(homeSummary);homeSummary.hidden=true;
     const history=recent;history.style.marginTop="12px";history.querySelector("summary").textContent="최근 대화 확인";
     const report=injection;report.style.marginTop="12px";report.querySelector("summary").textContent="최근 기억 주입 확인";overview.append(history,report);
     const exportPage=document.createElement("details");exportPage.className="zlm-panel";exportPage.style.marginTop="12px";exportPage.innerHTML="<summary>대화 원문 내보내기</summary>";
     exportPage.innerHTML+=`<div class="zlm-panel"><div class="zlm-grid"><label class="zlm-field">형식<select id="zlm-export-format"><option value="txt">TXT · 화자별</option><option value="md">Markdown</option><option value="json">JSON · 화자·역할 보존 (가져오기 권장)</option></select></label><label class="zlm-field">책갈피<button class="zlm-btn" data-action="export-bookmarks">불러오기</button></label><label class="zlm-field">시작<select id="zlm-export-start"><option value="">대화 시작부터</option></select></label><label class="zlm-field">끝<select id="zlm-export-end"><option value="">대화 끝까지</option></select></label></div><div class="zlm-actions"><button class="zlm-btn primary" data-action="export-chat">대화 저장</button><button class="zlm-btn" data-action="pin-bookmark">책갈피 구간 중요 기억</button></div></div>`;
-    enginePage.append(exportPage);
+    enginePage.append(exportPage);memory.removeAttribute("data-library-only");enginePage.append(memory);
     const importPage=document.createElement("details");importPage.className="zlm-panel";importPage.style.marginTop="12px";importPage.innerHTML=`<summary>대화 파일 불러오기 · 자동 분류</summary><p>TXT·MD·제로북 대화 JSON을 요약 API로 분류하여 이전 서사, 인물·사건 기억과 로어북을 추가합니다. JSON 권장. 현재 방의 실제 턴 수와 서사는 유지합니다.</p><input id="zlm-chat-import-file" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" hidden><div class="zlm-actions"><button class="zlm-btn primary" data-action="choose-chat-import">대화 파일 선택</button><button class="zlm-btn" data-action="continue-chat-import" id="zlm-chat-import-continue" hidden>분류 이어하기</button><button class="zlm-btn" data-action="cancel-chat-import" id="zlm-chat-import-cancel" hidden>분류 취소</button></div><div id="zlm-chat-import-state" class="zlm-meta"></div>`;overview.append(importPage);
     const settingsPage=page("settings","환경설정","");
     const settingsContent=settings.querySelector(".zlm-settings-content");settingsPage.append(settingsContent);settings.remove();
     settingsContent.querySelector('[data-action="recover"]').parentElement.append(overview.querySelector('[data-action="delete-room"]'));
+    const diagnostic=settingsContent.querySelector('[data-action="memory-diag-report"]');diagnostic.classList.add("primary");
     for(const action of ["organize-cards","compress-cards"])library.querySelector('[data-action="'+action+'"]').hidden=true;
     library.querySelector('#zlm-card-filter option[value="ooc"]').hidden=true;
     // Group the card filters without migrating existing card types.
@@ -2693,7 +2817,7 @@
       <section class="zlm-panel zlm-setting-group"><h2>메모리 오류 진단</h2><p class="zlm-setting-hint">방별 최근 600건 및 실행 환경·초기화·iframe·Fetch·저장소·API 처리 시간 진단. 대화·기억·OOC 본문, 이름·실제 ID, URL, 키·토큰은 제외합니다. 저장 성공은 모델의 실제 기억 성공과 다릅니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="memory-diag-check">현재 상태 진단</button><button class="zlm-btn" data-action="memory-diag-report">오류 보내기</button><button class="zlm-btn" data-action="memory-diag-clear">진단 기록 초기화</button></div></section><section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><details><summary>의미검색 (Gemini · 선택)</summary><p class="zlm-setting-hint">기억을 수동으로 벡터화하고 사용자 입력에서 관련 기억을 찾습니다. 기본 꺼짐. Google API 키가 필요하며 데이터 전송과 비용이 발생할 수 있습니다. 전송 실패 시 로컬 검색 사용, 독립 로어북의 정확 키워드 규칙 유지.</p><label class="zlm-check"><input type="checkbox" id="zlm-semantic-enabled">현재 방에서 의미검색 사용</label><div class="zlm-actions"><button class="zlm-btn" data-action="semantic-save">설정 저장</button><button class="zlm-btn" data-action="semantic-build">신규·변경 기억 인덱스 구축</button><button class="zlm-btn" data-action="semantic-clear">인덱스 삭제</button></div><div id="zlm-semantic-status" class="zlm-note"></div></details><details><summary>개인 클라우드 백업 (선택)</summary><p class="zlm-setting-hint">개인 Google Apps Script 또는 R2 Worker를 먼저 배포해야 합니다. 서버에는 암호화된 방별 백업만 저장하며 최근 3개 버전을 보존합니다. <a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/cloud" target="_blank" rel="noopener noreferrer">연결 설정 안내</a></p><label class="zlm-field"><span>서비스</span><select id="zlm-cloud-provider"><option value="none">사용 안 함</option><option value="drive">Google Drive (개인 Apps Script)</option><option value="r2">Cloudflare R2 (개인 Worker)</option></select></label><label class="zlm-field"><span>개인 배포 HTTPS 주소</span><input id="zlm-cloud-endpoint" type="url"></label><label class="zlm-field"><span>접근 토큰 (32자 이상)</span><input id="zlm-cloud-token" type="password" autocomplete="new-password"></label><label class="zlm-field"><span>별도 백업 암호 (12자 이상)</span><input id="zlm-cloud-password" type="password" autocomplete="new-password"></label><label class="zlm-check"><input id="zlm-cloud-auto" type="checkbox">요약 완료 시 방별 자동 백업</label><div class="zlm-actions"><button class="zlm-btn" data-action="cloud-save">설정 저장·연결 확인</button><button class="zlm-btn" data-action="cloud-upload">현재 방 백업</button><button class="zlm-btn" data-action="cloud-list">백업 목록</button></div><div id="zlm-cloud-status" class="zlm-note"></div><select id="zlm-cloud-versions"><option value="">백업 목록 먼저 확인</option></select><button class="zlm-btn" data-action="cloud-restore">선택 백업 복원</button></details><div id="zlm-storage-info" class="zlm-note"></div><div class="zlm-actions"><button class="zlm-btn" data-action="storage-idb">암호화 IndexedDB 전환</button><button class="zlm-btn" data-action="storage-gm">GM 저장소 전환</button><button class="zlm-btn" data-action="storage-legacy">이전 GM 저장본 사용</button></div><p class="zlm-setting-hint">IndexedDB는 제타 사이트 저장소에 암호화해 저장하며 키는 유저스크립트 저장소에만 보관합니다. 브라우저 데이터 삭제에 대비해 파일 백업을 사용하세요. 기존 GM 원본은 자동 삭제하지 않습니다.</p><label class="zlm-field"><span>다른 대화방의 기억 가져오기</span><select id="zlm-carry-source"></select></label><button class="zlm-btn" data-action="carry-room">선택한 방의 기억 복사</button><p class="zlm-setting-hint">현재 방의 원문과 턴 수는 유지하며 OOC 보관함은 제외합니다.</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">전체 압축 백업</button><button class="zlm-btn" data-action="backup-room">현재 방 백업</button><button class="zlm-btn" data-action="restore">복원</button><input id="zlm-file" type="file" accept=".json,.gz,application/json,application/gzip" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
 </div></div></div>
     </main></div>`;
-    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick);overlay.querySelector("#zlm-chat-import-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f||parentActionBusy)return;parentActionBusy=true;try{await archiveSerial(()=>startImportedFile(f,id));}catch(err){memoryDiag(id,"import-error",{reason:diagReason(err)});status(err.message+" · 완료 구간은 보존됩니다.");showToast(err.message,true);}finally{parentActionBusy=false;await refreshPanel();}}); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory);overlay.querySelector("#zlm-result-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f)return;try{if(parentActionBusy)throw Error("다른 작업이 진행 중입니다.");if(f.size>8*1024*1024)throw Error("JSON 파일이 8MB를 넘습니다.");const raw=await f.text();if(id!==hostRoomId()||parentActionBusy)throw Error("방 또는 작업 상태 변경");JSON.parse(stripFence(raw.replace(/^\uFEFF/,"").trim()));overlay.querySelector("#zlm-text-summary").value=raw;status("JSON 파일 읽기 완료 · 검증 및 저장을 누르세요.");}catch(err){status(err.message);showToast(err.message,true);}}); for(const id of ["zlm-card-filter","zlm-card-search","zlm-people-filter"])overlay.querySelector("#"+id).addEventListener("input",async()=>{const room=(await getState()).rooms[roomIdFromUrl()];renderCardLibrary(room);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";else if(archiveTab==="classified"&&!libraryEditing)document.getElementById("zlm-card-mode").value=noteDefaultMode(e.target.value);updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);overlay.querySelector("#zlm-configured-ooc").addEventListener("input",()=>updateConfiguredOocCount(overlay));overlay.querySelector("#zlm-display-mode").addEventListener("change",()=>updateDisplayMode(overlay));overlay.querySelector("#zlm-carrier-limit").addEventListener("change",()=>{updateCapacityWarning(overlay);});document.body.append(overlay);
+    organizeArchivePanel(overlay); overlay.addEventListener("click", handleClick);overlay.querySelector("#zlm-chat-import-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f||parentActionBusy)return;parentActionBusy=true;try{await archiveSerial(()=>startImportedFile(f,id));}catch(err){memoryDiag(id,"import-error",{reason:diagReason(err)});status(err.message+" · 완료 구간은 보존됩니다.");showToast(err.message,true);}finally{parentActionBusy=false;await refreshPanel();}}); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory);overlay.querySelector("#zlm-result-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f)return;try{if(parentActionBusy)throw Error("다른 작업이 진행 중입니다.");if(f.size>8*1024*1024)throw Error("JSON 파일이 8MB를 넘습니다.");const raw=await f.text();if(id!==hostRoomId()||parentActionBusy)throw Error("방 또는 작업 상태 변경");JSON.parse(stripFence(raw.replace(/^\uFEFF/,"").trim()));overlay.querySelector("#zlm-text-summary").value=raw;status("JSON 파일 읽기 완료 · 검증 및 저장을 누르세요.");}catch(err){status(err.message);showToast(err.message,true);}}); for(const id of ["zlm-card-filter","zlm-card-search","zlm-people-filter"])overlay.querySelector("#"+id).addEventListener("input",()=>{if(archiveLibraryRoomId===roomIdFromUrl())renderCardLibrary(archiveLibraryRoom);}); overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";else if(archiveTab==="classified"&&!libraryEditing)document.getElementById("zlm-card-mode").value=noteDefaultMode(e.target.value);updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);overlay.querySelector("#zlm-configured-ooc").addEventListener("input",()=>updateConfiguredOocCount(overlay));overlay.querySelector("#zlm-display-mode").addEventListener("change",()=>updateDisplayMode(overlay));overlay.querySelector("#zlm-carrier-limit").addEventListener("change",()=>{updateCapacityWarning(overlay);});document.body.append(overlay);
   }
 
   const apiPresets={
@@ -2835,7 +2959,8 @@
     renderCardLibrary(room);
     const injection=roomId?await get(libraryReportKey(roomId),null):null;
     document.getElementById("zlm-injection-report").textContent=injection?new Date(injection.at).toLocaleString()+" · "+injection.method+" · "+injection.chars+"자\n"+(injection.sections?"서사 요약 "+injection.sections.narrative+"자 · 고정 "+(injection.sections.fixed||0)+"자 · 현재 "+(injection.sections.state||0)+"자 · 분류형 "+(injection.sections.memory||0)+"자 · 로어북 "+injection.sections.lore+"자\n":"")+injection.picked.map(c=>c.title+" · "+c.reason+" · "+c.chars+"자").join("\n")+"\n제외: "+(injection.skipped||[]).map(x=>x.title+" ("+x.reason+")").join(", ")+"\n\n"+injection.text:"아직 주입 내역 없음";
-    document.getElementById("zlm-room-info").textContent = roomId ? `${room?.roomName || "이름 미확인"} · ${roomId}` : "대화방에서 열어주세요.";
+    document.getElementById("zlm-room-info").textContent = roomId ? room?.roomName || "현재 대화방" : "대화방에서 열어주세요.";
+    document.getElementById("zlm-room-info").title=roomId||"";
     document.getElementById("zlm-room-meta").textContent = room ? `마지막 변경 ${new Date(room.updatedAt || state.updatedAt).toLocaleString()}` : "아직 저장된 기억이 없습니다.";
     document.getElementById("zlm-memory").value = room?.longMemory.content || "";
     const canonical=archiveTurns(room?.archiveLedger?.rows||[]).filter(t=>!isOoc(t.user));
@@ -2845,6 +2970,7 @@
     document.getElementById("zlm-turn-count").textContent = String(room?.archiveLedger?.verifiedAt?archiveTurns(room.archiveLedger.rows).length:room?.turns.length||0);
     document.getElementById("zlm-pending-count").textContent = String(pendingCount);
     document.getElementById("zlm-memory-count").textContent = String(room?visibleCards(room).filter(c=>c.type!=="ooc"&&!c.stale).length:0);
+    const hasNarrative=!!room?.narrative?.text&&!room.narrative.stale,hasApi=!!selectedApiKey(settings,secrets),buildActive=!!room?.initialBuild;const homeTitle=document.getElementById("zlm-home-step-title"),homeDesc=document.getElementById("zlm-home-step-desc");homeTitle.textContent=buildActive?"기억 만들기 진행 중":hasNarrative?pendingCount?"새 대화가 있어요":"기억이 준비됐어요": "처음 기억 만들기";homeDesc.textContent=buildActive?"아래에서 진행 중인 방식으로 이어서 정리하세요.":hasNarrative?(pendingCount?pendingCount+"턴이 아직 요약되지 않았어요.":"새 대화가 쌓이면 요약을 갱신할 수 있어요."):(hasApi?"API로 전체 대화를 정리하거나 TXT 자료를 이용하세요.":"API를 설정하거나 외부 AI를 이용해 기억을 만들 수 있어요.");document.getElementById("zlm-home-summarize").hidden=!(hasNarrative&&pendingCount&&hasApi&&!buildActive);
     const summaryNode = document.getElementById("zlm-summary-state"), summaryState = room?.summaryStatus || {};
     summaryNode.dataset.state = summaryState.state || "idle";
     summaryNode.textContent = summaryState.message ? `요약 상태: ${summaryState.message}${summaryState.updatedAt ? ` (${new Date(summaryState.updatedAt).toLocaleString()})` : ""}` : (pendingCount ? "미정리 대화가 있습니다. 기억 구축 탭에서 확인할 수 있습니다." : room?.longMemory.updatedAt ? `장기기억 갱신 완료 · ${new Date(room.longMemory.updatedAt).toLocaleString()}` : "아직 생성된 장기기억이 없습니다.");
@@ -2854,7 +2980,7 @@
     const build=room?.initialBuild;
     if(build)importNode.textContent="전체 구축 · "+(build.mode==="manual"?"수동":"API")+" · "+build.next+"/"+build.parts.length+"구간 저장 · "+build.parts.slice(0,build.next).flat().length+"/"+build.parts.flat().length+"턴";
     document.getElementById("zlm-cancel-build").hidden=!build;
-    document.getElementById("zlm-full-import").textContent = build?.mode==="api"?"API 구축 이어하기":fullImport.completedAt?"API 다시 구축":"API 최초 구축";
+    document.getElementById("zlm-full-import").textContent = build?.mode==="api"?"기억 만들기 이어서":fullImport.completedAt?"전체 기억 다시 만들기":"전체 기억 만들기";
     document.getElementById("zlm-full-import").disabled=build?.mode==="manual";
     const textDraft=room?.archiveDraft;document.getElementById("zlm-text-build-state").textContent=build?.mode==="manual"?"전체 구축 "+(build.next+1)+"/"+build.parts.length+"구간 · TXT 내보내기 → JSON 가져오기":textDraft?.format==="narrative-manual"?(textDraft.stale?"원문 변경 · 자료 다시 내보내기":"작업자료 "+textDraft.refs.length+"턴 · JSON 대기"):textDraft?.format==="text"?"이전 텍스트 작업자료 · 다시 내보내기 필요":"TXT 작업자료를 먼저 내보내세요.";
     const paste=document.getElementById("zlm-text-summary");if(paste.dataset.room!==roomId){paste.value="";paste.dataset.room=roomId||"";}
@@ -3578,7 +3704,7 @@
     document.getElementById("zlm-auto-cards").checked=settings.autoCards!==false;
     document.getElementById("zlm-review-cards").checked=settings.reviewCards!==false;document.getElementById("zlm-summary-guide").value=summaryGuide(settings.summaryGuide);
     const draft=room?.archiveDraft;document.getElementById("zlm-engine-draft-state").textContent=draft?(draft.stale?"원문 변경 · 폐기 후 재생성 필요":"검토 대기 · "+draft.refs.length+"턴"):"검토할 초안 없음";
-    document.getElementById("zlm-engine-draft").value=draft?.raw||"";
+    document.getElementById("zlm-engine-draft").value=draft?.raw||"";const draftBox=document.getElementById("zlm-draft-review-box");if(draftBox){draftBox.hidden=!draft;if(draft&&!draft.stale)draftBox.open=true;}
     const log=document.getElementById("zlm-engine-log");log.replaceChildren();
     for(const t of archiveTurns(room?.archiveLedger?.rows||[]).slice(-50).reverse()){const d=document.createElement("div");d.className="zlm-turn";d.textContent="나: "+t.user+"\n\nAI: "+t.ai;log.append(d);}
   }
@@ -3607,7 +3733,7 @@
       if(id!==roomIdFromUrl())throw Error("대화방이 변경되었습니다.");
       document.getElementById("zlm-memory").value=blocksToMarkdown(blocks);
       status("AI 요약 JSON 미리보기 완료. 내용을 확인한 뒤 장기기억 저장을 누르세요. 기존 대기열은 유지됩니다.");
-      selectArchiveTab("memory");document.getElementById("zlm-memory").closest("details").open=true;document.getElementById("zlm-memory").scrollIntoView({block:"center"});
+      selectArchiveTab("engine");document.getElementById("zlm-memory").closest("[data-legacy-memory]").open=true;document.getElementById("zlm-memory").closest("details").open=true;document.getElementById("zlm-memory").scrollIntoView({block:"center"});
     }catch(e){status("가져오기 실패: "+e.message);showToast(e.message,true);}
   }
   async function backupData(onlyRoom=false) {
@@ -3685,7 +3811,7 @@
       else if(action==="reconcile-engine"){const result=await archiveSerial(()=>reconcileArchive(hostRoomId(),true));status("원문 확인 완료 · 변경 "+result.diff.changed.length+"개");}
       else if(action==="generate-engine"){await runSummaryQueue(hostRoomId(),true);status("초안 상태 확인");}
       else if(action==="manual-engine"||action==="text-packet"||action==="manual-packet"||action==="export-full-prompt"){const id=hostRoomId();await archiveSerial(()=>exportTextBuild(id));}
-      else if(action==="text-paste"||action==="manual-import"){selectArchiveTab("overview");document.getElementById("zlm-text-build").open=true;document.getElementById("zlm-text-summary").focus();return;}
+      else if(action==="text-paste"||action==="manual-import"){selectArchiveTab("overview");document.getElementById("zlm-text-build").open=true;document.getElementById("zlm-text-build").scrollIntoView({block:"nearest"});document.getElementById("zlm-text-summary").focus();return;}
       else if(action==="choose-result-file"){document.getElementById("zlm-result-file").click();return;}
       else if(action==="save-text-build"){const id=hostRoomId(),raw=document.getElementById("zlm-text-summary").value;await archiveSerial(()=>savePastedBuild(id,raw));}
       else if(action==="apply-engine"){const raw=document.getElementById("zlm-engine-draft").value;await archiveSerial(()=>commitArchiveDraft(hostRoomId(),raw));}
@@ -3712,7 +3838,7 @@
       else if (action === "delete-room") { if(await get(carrierKey(roomIdFromUrl()),null))throw Error("먼저 답변 기억 원문을 복원하세요."); if (await deleteRoom()) status("방 데이터를 삭제했습니다."); }
       else if (action === "save-main") { await saveMainForm(); status("요약 모델과 문맥 설정을 저장했습니다."); }
       else if (action === "test-ai") { await saveMainForm(); status("선택한 API 연결 시험 중…"); const reply = await askAI("연결 확인. OK만 출력한다.",false,"",{maxTokens:128}); if (!String(reply || "").trim()) throw new Error("요약 모델 응답이 비어 있습니다."); status("선택한 요약 모델 연결에 성공했습니다."); showToast("요약 모델 연결 성공"); }
-      else if (action === "new-card") {resetCardEditor();if(archiveTab==="ooc"){document.getElementById("zlm-card-type").value="ooc";document.getElementById("zlm-card-mode").value="off";document.getElementById("zlm-card-editor-label").textContent="OOC 추가";updateOocEditorMode();}document.getElementById("zlm-card-editor").open=true;return;}
+      else if (action === "new-card") {resetCardEditor();if(archiveTab==="ooc"){document.getElementById("zlm-card-type").value="ooc";document.getElementById("zlm-card-mode").value="off";document.getElementById("zlm-card-editor-label").textContent="OOC 추가";updateOocEditorMode();}document.getElementById("zlm-card-editor").open=true;document.getElementById("zlm-card-editor").scrollIntoView({block:"nearest"});return;}
       else if(action==="edit-card"){const room=(await getState()).rooms[roomIdFromUrl()];const c=room&&visibleCards(room).find(x=>x.id===button.dataset.cardId);if(!c)throw Error("자료 없음");fillCardEditor(c);return;}
       else if(action==="card-source"){await showCardSource(button.dataset.cardId);return;}
       else if(action==="card-review"){await archiveSerial(()=>reviewMemoryCard(hostRoomId(),button.dataset.cardId));}
@@ -3744,7 +3870,7 @@
   }
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, statusInstruction, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
