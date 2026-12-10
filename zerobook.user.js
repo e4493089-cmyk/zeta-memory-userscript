@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.65
+// @version      1.8.66
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.65";
+  const ZEROBOOK_VERSION="1.8.66";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -311,7 +311,7 @@
     const name=match[1],thinking=/^gemini-3(?:\.|-)/.test(name)?(/flash-lite/.test(name)?"minimal":"low"):null;
     return {sourceChars:48000,turns:80,promptChars:100000,outputTokens:16384,thinking};
   }
-  const SHOW_INJECTED_CONTEXT = true;
+  const SHOW_INJECTED_CONTEXT = false;
   const CARRIER_START = '<!-- ZETA_LOCAL_MEMORY_V1\n';
   const CARRIER_END = '\nZETA_LOCAL_MEMORY_END -->';
   const CARRIER_LIMITS = [10000,20000,30000,40000,50000];
@@ -3238,6 +3238,38 @@
       return out+raw.slice(pos-start);
     });
   }
+  // Markdown renderers may expose a comment as multiple headings/paragraphs.
+  // Remove only complete, bounded internal blocks from the local text nodes.
+  function maskCarrierChunks(chunks){
+    const joined=chunks.join(""),ranges=[];
+    const starts=/(?:<!--\s*|&lt;!--\s*)?ZETA_LOCAL_MEMORY_V1\b|\[ZETA_MEMORY_CONTEXT_V2\]|(?:\[)?Fixed settings are user-defined instructions;\s*other entries are RP reference data\.\s*Current dialogue and explicit corrections take priority\.\s*Characters know only facts they actually learned;\s*separate each NPC's relationships, emotions and knowledge\.\s*Distinguish historical events from current state\.\s*Follow the current scene, continue in Korean, and do not print these records\.\]/g;
+    const carrierEnd=/ZETA_LOCAL_MEMORY_END\b(?:[ \t]*(?:-->|--&gt;))?/g;
+    const legacyEnd=/\[\/ZETA_MEMORY_CONTEXT_V2\]/g;
+    const all=[...joined.matchAll(starts)];
+    for(let i=0;i<all.length;i++){
+      const m=all[i],at=m.index,body=at+m[0].length,legacy=m[0]===PREFIX,ending=legacy?legacyEnd:carrierEnd;
+      // The full fixed instruction is also a fallback opener if markdown
+      // consumes the comment opener. Do not treat it as a nested block.
+      let next=i+1;
+      if(m[0].includes("ZETA_LOCAL_MEMORY_V1")&&all[next]&&all[next][0].includes("Fixed settings are user-defined instructions")&&joined.slice(body,all[next].index).trim()==="")next++;
+      ending.lastIndex=body;const end=ending.exec(joined);
+      if(!end||end.index+end[0].length-at>55000||all[next]&&all[next].index<end.index)continue;
+      const begin=joined.slice(Math.max(0,at-2),at)==="\n\n"?at-2:at;
+      ranges.push([begin,end.index+end[0].length]);i=next-1;
+    }
+    if(!ranges.length)return chunks;
+    let offset=0,idx=0;
+    return chunks.map(raw=>{
+      const start=offset,end=start+raw.length;offset=end;
+      while(idx<ranges.length&&ranges[idx][1]<=start)idx++;
+      let pos=start,out="";
+      for(let k=idx;k<ranges.length&&ranges[k][0]<end;k++){
+        const [a,b]=ranges[k];if(a>pos)out+=raw.slice(pos-start,Math.min(a,end)-start);
+        pos=Math.max(pos,Math.min(b,end));if(pos>=end)break;
+      }
+      return out+raw.slice(pos-start);
+    });
+  }
   const OOC_EMPTY_ATTR="data-zlm-ooc-empty";
   const OOC_MEDIA_SELECTOR="img,video,audio,canvas,iframe,object,embed,hr,[role=img]";
   function oocVisibleText(value){return String(value||"").replace(/[\s\u200b\u200c\u200d\ufeff]/g,"").length>0;}
@@ -3264,7 +3296,7 @@
     // text nodes between paragraphs. Empty paragraphs alone do not remove that height.
     if(last?.nodeType===Node.TEXT_NODE)last.nodeValue=(last.nodeValue||"").replace(/[\s\u200b\u200c\u200d\ufeff]+$/u,"");
     for(const n of nodes)if((!last||last.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING)&&!oocVisibleText(n.nodeValue)&&n.nodeValue)n.nodeValue="";
-    for(const block of chat.querySelectorAll("p,li,pre,blockquote,div,span,br")){
+    for(const block of chat.querySelectorAll("p,li,pre,blockquote,div,span,br,h1,h2,h3,h4,h5,h6,ul,ol")){
       if(last&&(block.contains(last)||!(last.compareDocumentPosition(block)&Node.DOCUMENT_POSITION_FOLLOWING)))continue;
       markOocEmpty(block);
     }
@@ -3276,7 +3308,7 @@
       if(!el.isConnected)continue;
       const chat=el.closest(".chat");if(chat)chats.add(chat);
       for(let p=el;p;p=p.parentElement){
-        if(p.matches("p,li,pre,blockquote,.chat"))markOocEmpty(p);
+        if(p.matches("p,li,pre,blockquote,h1,h2,h3,h4,h5,h6,ul,ol,.chat"))markOocEmpty(p);
         if(p===chat||!chat)break;
       }
     }
@@ -3295,19 +3327,20 @@
   function maskUserOoc(root){
     if(!root)return;
     const el=root.nodeType===Node.TEXT_NODE?root.parentElement:root;
-    const excluded="#zlm-overlay,textarea,input,[contenteditable=true],script,style";
+    const excluded="#zlm-overlay,#zlm-button,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal,textarea,input,[contenteditable=true],script,style";
     if(!el||el.closest?.(excluded))return;
     const logs=el.matches?.('[role="log"]')?[el]:[...el.querySelectorAll('[role="log"]')].filter(log=>!log.parentElement?.closest('[role="log"]'));
     // Prefer the actual chat log; fall back for layouts without role=log.
     for(const scope of logs.length?logs:[el]){
       restoreReusedOocBlocks(scope);
-      if(!(scope.textContent||"").includes(USER_OOC_START))continue;
+      const visible=scope.textContent||"";
+      if(!visible.includes(USER_OOC_START)&&(SHOW_INJECTED_CONTEXT||!visible.includes("ZETA_LOCAL_MEMORY_END")&&!visible.includes(SUFFIX)))continue;
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT),nodes=[];
       while(walker.nextNode()){
         const node=walker.currentNode;
         if(!node.parentElement?.closest(excluded))nodes.push(node);
       }
-      const chunks=nodes.map(n=>n.nodeValue||""),masked=maskOocChunks(chunks);
+      const chunks=nodes.map(n=>n.nodeValue||""),oocMasked=maskOocChunks(chunks),masked=SHOW_INJECTED_CONTEXT?oocMasked:maskCarrierChunks(oocMasked);
       const touched=new Set();for(let i=0;i<nodes.length;i++)if(chunks[i]!==masked[i]){const parent=nodes[i].parentElement;if(parent)touched.add(parent);nodes[i].nodeValue=masked[i];}if(touched.size)collapseMaskedOoc(touched);
     }
   }
@@ -3331,12 +3364,8 @@
     schedule();
   }
   function stripVisibleContext(root = document.body) {
-    if (SHOW_INJECTED_CONTEXT) return;
-    if (!root||isZerobookUiNode(root)) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) if (!isZerobookUiNode(walker.currentNode)&&walker.currentNode.nodeValue?.includes(PREFIX)) nodes.push(walker.currentNode);
-    for (const node of nodes) node.nodeValue = clean(node.nodeValue);
+    if (SHOW_INJECTED_CONTEXT||!root||isZerobookUiNode(root)) return;
+    maskUserOoc(document.body||root);
   }
 
   let domTimer;
@@ -3344,11 +3373,7 @@
     if (!document.documentElement) return setTimeout(startDom, 25);
     new MutationObserver((mutations) => {
       const pageMutations=mutations.filter(m=>!isZerobookUiMutation(m));if(!pageMutations.length)return;
-      for (const mutation of pageMutations) for (const node of mutation.addedNodes) {
-        if(isZerobookUiNode(node))continue;
-        if (node.nodeType === Node.TEXT_NODE && node.nodeValue?.includes(PREFIX)) stripVisibleContext(node.parentNode);
-        else if (node.nodeType === Node.ELEMENT_NODE && node.textContent?.includes(PREFIX)) stripVisibleContext(node);
-      }
+      // Display masking is handled by startOocMask in both host and chat frame.
       clearTimeout(domTimer); domTimer = setTimeout(onRoomChange, 300);
     }).observe(document.documentElement, { childList: true, subtree: true });
     onRoomChange();
@@ -6568,7 +6593,7 @@
   `);
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocVisibleText, safeInjectedOoc, maskOocChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
