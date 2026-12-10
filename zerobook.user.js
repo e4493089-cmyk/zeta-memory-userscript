@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.14
+// @version      1.8.15
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.14";
+  const ZEROBOOK_VERSION="1.8.15";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2908,7 +2908,7 @@
   }
   function summaryEligibility(room,cfg,keys,force=false){
     if(room.initialBuild)return {kind:"blocked",message:"기억 만들기 진행 중 · 홈에서 완료하거나 취소하세요."};
-    if(room.archiveDraft){const d=room.archiveDraft;return {kind:d.stale?"stale-draft":d.format==="narrative-manual"||d.format==="manual-json"||d.format==="text"?"manual-draft":"review",message:d.stale?"원문이 바뀐 초안이 있어요. 기존 초안을 먼저 처리하세요.":d.format==="narrative-api"?"검토 대기 초안이 있어요. 검증 및 저장 또는 초안 폐기를 선택하세요.":"수동 요약 결과 대기 중 · 홈에서 ③ JSON 가져오기를 이용하세요."};}
+    if(room.archiveDraft){const d=room.archiveDraft;return {kind:d.stale?"stale-draft":d.format==="narrative-manual"||d.format==="manual-json"||d.format==="text"?"manual-draft":"review",message:d.stale?"원문이 바뀐 초안이 있어요. 기존 초안을 먼저 처리하세요.":["narrative-manual","manual-json","text"].includes(d.format)?"수동 요약 결과 대기 중 · 홈에서 ③ JSON 가져오기를 이용하세요.":"검토 대기 초안이 있어요. 검증 및 저장 또는 초안 폐기를 선택하세요."};}
     if(!room.fullImport.completedAt)return {kind:"blocked",message:"홈에서 전체 기억 만들기 또는 ① TXT 자료 받기를 먼저 진행하세요."};
     if(!selectedApiKey(cfg,keys))return {kind:"blocked",message:"API 연결이 필요해요. 설정에서 연결하거나 홈의 ① TXT 자료 받기를 이용하세요."};
     if(!cfg.autoCards&&!force)return {kind:"idle",message:"자동 요약이 꺼져 있어요."};
@@ -4604,7 +4604,7 @@
     archiveRefreshTimer=setTimeout(()=>archiveSerial(async()=>{
       if(id!==hostRoomId())return;
       const checkFull=archiveNeedsFull;archiveNeedsFull=false;
-      const {room}=await reconcileArchive(id,checkFull);
+      const {room}=await reconcileArchive(id,checkFull,()=>{});
       await maybeGenerateArchiveDraft(id,room);
     }).catch(e=>{memoryDiag(id,"ledger-or-summary-error",{reason:diagReason(e)});console.warn("[제로북] 원문 확인 보류",e.message);}),1600);
   }
@@ -4638,7 +4638,7 @@
       if(verified.narrative.updatedAt!==n.updatedAt)throw Error("기존 서사 변경");
       memoryDiag(id,"summary-draft-start",{turns:refs.length,baseChars:n.text.length,maxChars:max});
       const context=notePromptContext(verified.cards,turns),memoryVersion=noteVersion(verified.cards),memoryIds=context.filter(c=>!c.readOnly).map(c=>c.id);
-      summaryStep(task,3,refs.length+"턴 · "+apiLabels[cfg.apiProvider]+" AI 응답 대기 중");
+      summaryStep(task,3,refs.length+"턴 · "+apiLabels[cfg.apiProvider]+" AI 응답 대기 중 (요청 제한 "+(cfg.apiProvider==="openrouter"?5:3)+"분)");
       const raw=await askAI(narrativePrompt(n.text,turns,max,false,context,combinedGuide(cfg)),true,"",{maxTokens:INITIAL_MAX_OUTPUT_TOKENS});
       summaryStep(task,4,"AI 응답 수신 · JSON 및 기억 근거 검증 중");
       const checked=parseNarrativeResult(raw,refs,max,false,true);applyNoteUpdates(verified.cards,checked.updates,memoryIds,now());memoryDiag(id,"summary-draft-validated",{turns:refs.length});
@@ -4648,7 +4648,7 @@
       summaryStep(task,6,"검증된 요약 초안 저장 중");
       target.archiveDraft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};target.updatedAt=now();await saveState(state,"서사 요약 초안 생성");
       if(!cfg.reviewCards){summaryStep(task,7,"서사 요약·기억 노트 반영 중");await commitArchiveDraft(id,raw,false,task);const result={kind:"saved",message:refs.length+"턴 요약 완료 · 서사 요약과 기억 노트에 반영했어요."};endSummaryTask(task,"success",result.message);return result;}
-      const result={kind:"review",message:refs.length+"턴 요약 완료 · 검토 대기 초안에서 확인하세요."};endSummaryTask(task,"success",result.message);showToast(result.message);return result;
+      summaryStep(task,7,"검토 대기 초안 준비 완료");const result={kind:"review",message:refs.length+"턴 요약 완료 · 검토 대기 초안에서 확인하세요."};endSummaryTask(task,"success",result.message);showToast(result.message);return result;
     }catch(e){if(ownTask){endSummaryTask(task,"error","자동 요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"));}throw e;}
     finally{if(ownTask&&panelOpen()&&!parentActionBusy&&id===hostRoomId()){try{await refreshPanel();}catch(e){console.warn("[제로북] 요약 화면 갱신 실패",e.message);}}}
   }
