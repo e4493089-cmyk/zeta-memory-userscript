@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader
-// @version      1.1.1
+// @version      1.1.2
 // @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html
@@ -94,16 +94,65 @@
     const protocol="zerobook-ios-relay-v1", origin=location.origin;
     if(typeof window.fetch!=="function"||window.__zetaLongMemoryFetchHook||window.__zerobookIOSPageRelay)return;
     const native=window.fetch.bind(window);
-    let ready=false;
+    let ready=false,probeSequence=0;
+    const probeRequests=new Map();
+    async function verifyHook(){
+      // A later script may wrap fetch without removing this hook. Test the real call chain.
+      const marker="data:text/plain,zerobook-ios-probe-"+token+"-"+(++probeSequence);
+      let reached=false;
+      probeRequests.set(marker,()=>{reached=true;});
+      try{
+        await Promise.race([Promise.resolve().then(()=>window.fetch(marker)).then(r=>{try{void r.body?.cancel().catch(()=>{});}catch(_){}}).catch(()=>{}),new Promise(r=>setTimeout(r,700))]);
+      }finally{probeRequests.delete(marker);}
+      tell("health",{ok:reached});
+    }
+    function sceneRequest(roomId){
+      for(const el of document.querySelectorAll("iframe")){
+        let u;try{u=new URL(el.src,location.href);}catch(_){continue;}
+        if(u.origin!=="https://frame.pingpong.ai"||!/^\/v\d+\/index\.html$/.test(u.pathname))continue;
+        for(let node=el;node;node=node.parentElement){
+          const key=Object.keys(node).find(k=>k.startsWith("__reactFiber$"));
+          for(let f=key&&node[key],depth=0;f&&depth<80;f=f.return,depth++){
+            const p=f.memoizedProps;
+            if(p?.roomId===roomId&&typeof p.request==="function"&&typeof p.src==="string"&&p.src.startsWith("https://frame.pingpong.ai/"))return p.request;
+          }
+        }
+      }
+      return null;
+    }
+    async function readScene(m,port){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+      port.onmessage=e=>{if(e.data?.type==="cancel")controller.abort();};
+      const reply=v=>{try{port.postMessage(v);}catch(_){}};
+      try{
+        const u=new URL(String(m.path||""),origin),p=u.pathname.match(/^\/v1\/rooms\/([A-Za-z0-9_-]{1,100})\/(messages|bookmarks)$/);
+        if(origin!=="https://zeta-ai.io"||u.origin!==origin||!p||location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1]!==p[1]||[...u.searchParams.keys()].some(k=>!["limit","cursor"].includes(k))||u.searchParams.get("limit")!=="50"||(u.searchParams.get("cursor")||"").length>2000)throw Error("invalid-route");
+        const request=sceneRequest(p[1]);
+        if(!request){reply({ok:false,reason:"scene-not-found"});return;}
+        const response=await request({path:u.pathname+u.search,method:"GET",headers:{Accept:"application/json"}},{signal:controller.signal,redirect:"error"});
+        if(location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1]!==p[1])throw Error("room-changed");
+        const reader=response.body?.getReader();let text="",bytes=0;
+        if(reader){
+          const dec=new TextDecoder();
+          try{for(;;){const x=await reader.read();if(x.done)break;bytes+=x.value.byteLength;if(bytes>16*1024*1024){void reader.cancel().catch(()=>{});throw Error("response-too-large");}text+=dec.decode(x.value,{stream:true});}text+=dec.decode();}
+          finally{try{reader.releaseLock();}catch(_){}}
+        }else{text=await response.text();if(text.length>16*1024*1024)throw Error("response-too-large");}
+        reply({ok:true,status:response.status,text});
+      }catch(e){reply({ok:false,reason:e?.name==="AbortError"?"timeout":"request-failed"});}
+      finally{clearTimeout(timer);port.close();}
+    }
     const tell=(type,extra={})=>window.postMessage({protocol,token,type,...extra},origin);
     window.addEventListener("message",e=>{
       const m=e.data;
       if(e.source!==window||e.origin!==origin||m?.protocol!==protocol||m.token!==token)return;
-      if(m.type==="ready"){ready=true;tell("health",{ok:window.fetch===hook});}
-      if(m.type==="probe")tell("health",{ok:window.fetch===hook});
+      if(m.type==="ready"){ready=true;void verifyHook();}
+      if(m.type==="probe")void verifyHook();
+      if(m.type==="scene-read"&&e.ports?.[0])void readScene(m,e.ports[0]);
       if(m.type==="disable")ready=false;
     });
     async function hook(input,init){
+      const probe=typeof input==="string"&&probeRequests.get(input);
+      if(probe){probe();return new Response("",{status:200});}
       if(!ready)return native(input,init);
       let url,method,body,headers,credentials,mode;
       try{
@@ -171,7 +220,25 @@
     const protocol="zerobook-ios-relay-v1",origin=location.origin;
     const token=Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16)).join("-");
     const pending=new WeakMap(),nativeFetch=window.fetch.bind(window);
-    const relayPage={document,location,fetch(input,init){
+    function requestScene(details,options={}){
+      return new Promise((resolve,reject)=>{
+        if(!installed){reject(Error("제타 API 연결을 찾지 못했어요. 페이지 릴레이 미설치"));return;}
+        const channel=new MessageChannel(),port=channel.port1,signal=options.signal;
+        let done=false;
+        const finish=(e,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",cancel);port.close();e?reject(e):resolve(value);};
+        const cancel=()=>{try{port.postMessage({type:"cancel"});}catch(_){}finish(Error("제타 대화 조회 시간 초과"));};
+        const timer=setTimeout(cancel,19000);
+        if(signal?.aborted){cancel();return;}
+        signal?.addEventListener("abort",cancel,{once:true});
+        port.onmessage=e=>{
+          const m=e.data;
+          if(m?.ok!==true){finish(Error(m?.reason==="scene-not-found"?"제타 API 연결을 찾지 못했어요. 페이지 내부 조회 연결 미발견":"제타 대화 조회 연결 실패 · "+(m?.reason==="timeout"?"시간 초과":"페이지 조회 실패")));return;}
+          try{if(!Number.isInteger(m.status)||m.status<200||m.status>599||typeof m.text!=="string"||m.text.length>16*1024*1024)throw Error("제타 조회 응답 형식 오류");finish(null,new Response([204,205,304].includes(m.status)?null:m.text,{status:m.status}));}catch(e){finish(e);}
+        };
+        try{window.postMessage({protocol,token,type:"scene-read",path:details?.path},origin,[channel.port2]);}catch(e){finish(e);}
+      });
+    }
+    const relayPage={document,location,__zerobookIOSSceneRequest:requestScene,fetch(input,init){
       const remote=input&&typeof input==="object"?pending.get(input):null;
       if(remote)return remote(init);
       // Auxiliary carrier requests use ordinary browser fetch, not privileged GM requests.
@@ -187,7 +254,7 @@
       // Never report an isolated-world hook as a working page hook.
       relayPage.__zetaLongMemoryFetchHook=false;
       relayPage.fetch=undefined;
-      notice("실제 페이지 후킹이 확인되지 않았습니다. 기억 관리·수동 기능만 사용 가능하며 자동 주입은 중단됩니다.");
+      notice("실제 페이지 후킹 경로가 확인되지 않았습니다. 자동 주입은 중단됩니다. 대화 조회 연결은 별도로 검사합니다.");
     };
     function handle(e){
       const m=e.data;
@@ -326,6 +393,13 @@
       if(document.head||document.documentElement)attach();else document.addEventListener("DOMContentLoaded",attach,{once:true});
       return el;
     };
+    // Userscripts GM.addStyle may resolve without attaching a stylesheet to the page.
+    // Install DOM styles directly in isolated mode; GM is a fallback for CSP-blocked sheets.
+    if(isolatedRelay){
+      const el=fallback();const verify=()=>{if(el.sheet)return;try{const p=nativeStyle?.(css);if(p&&typeof p.catch==="function")p.catch(()=>{});}catch(_){}};
+      if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",verify,{once:true});else verify();
+      return el;
+    }
     if(!nativeStyle)return fallback();
     try{const result=nativeStyle(css);if(result&&typeof result.then==="function")result.catch(()=>fallback());return result;}catch(_){return fallback();}
   }
@@ -345,6 +419,13 @@
   function execute(code){
     if(!sourceVersion(code))throw Error("원본 코드 형식 불일치");
     if(page.__zetaLongMemoryFetchHook||globalThis.__zetaLongMemoryV2Installed){notice("제로북이 이미 실행 중입니다. 원본과 로더 중 하나만 켜 주세요.");return;}
+    // Adapt the currently cached core without clearing GM storage. The page bridge only
+    // handles the same room's existing read-only messages/bookmarks request.
+    if(isolatedRelay&&typeof page.__zerobookIOSSceneRequest==="function"){
+      const signature="function findSceneRequest(roomId) {";
+      if(code.includes(signature))code=code.replace(signature,signature+"\n    if(typeof W.__zerobookIOSSceneRequest==='function')return W.__zerobookIOSSceneRequest;");
+      else if(!code.includes("__zerobookIOSSceneRequest"))console.warn("[제로북 iOS] 조회 연결 호환 지점 미발견");
+    }
     // Keep aliases lexical; do not assign GM capabilities to the webpage or globalThis.
     const run=new Function("GM_getValue","GM_setValue","GM_deleteValue","GM_xmlhttpRequest","GM_addStyle","GM_registerMenuCommand","GM_info","unsafeWindow","GM",code+"\n//# sourceURL="+SOURCE);
     run(nativeGet,nativeSet,nativeDelete,requestCompat,styleCompat,menuCompat,info,page,modern);
@@ -366,7 +447,7 @@
       try{execute(entry.code);}catch(e){notice("원본 실행 실패 · "+(e?.message||"실행 환경 확인"));return;}
     }
     if(isolatedRelay&&!manualOnly&&!isolatedRelay.activate())manualOnly=true;
-    if(manualOnly)notice("페이지 후킹이 지원되지 않거나 차단되었습니다. 기억 관리·수동 기능만 사용 가능하며 자동 주입은 중단됩니다.");
+    if(manualOnly)notice("페이지 후킹이 지원되지 않거나 차단되었습니다. 자동 주입은 중단됩니다. 대화 조회 오류는 상세 진단에서 확인해 주세요.");
     if(!frame)menuCompat("제로북 iOS · 원본 업데이트 확인",()=>{void refreshCache(cached).then(e=>notice("v"+e.version+" 확인 완료. 다음 새로고침부터 적용됩니다.")).catch(e=>notice(e?.message||"업데이트 실패"));});
     if(!frame&&!manualOnly&&!navigator.locks?.request)notice("브라우저 잠금 API 미지원 · 답변 자동 주입은 생략됩니다.");
   }
