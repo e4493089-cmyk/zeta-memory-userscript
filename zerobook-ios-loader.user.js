@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         제로북 · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader
-// @version      1.0.0
-// @description  제로북 iOS 호환 로더 (페이지 접근을 지원하는 관리자 필요).
+// @version      1.1.0
+// @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html
 // @run-at       document-start
@@ -52,7 +52,8 @@
   const nativeStyle=typeof GM_addStyle==="function"?GM_addStyle:modern?.addStyle?.bind(modern);
   const nativeMenu=typeof GM_registerMenuCommand==="function"?GM_registerMenuCommand:modern?.registerMenuCommand?.bind(modern);
   const info=typeof GM_info!=="undefined"?GM_info:modern?.info||{};
-  const page=typeof unsafeWindow!=="undefined"?unsafeWindow:null;
+  let page=typeof unsafeWindow!=="undefined"?unsafeWindow:null;
+  let isolatedRelay=null,manualOnly=false;
 
   function notice(message){
     console.warn("[제로북 iOS 로더]",message);
@@ -73,12 +74,208 @@
     if(document.body)show();else document.addEventListener("DOMContentLoaded",show,{once:true});
   }
 
-  // Never expose privileged GM functions or credentials via DOM events/postMessage.
-  // A content-only manager without real page access cannot safely run the current core.
+
+  // The page receives no GM functions, stored data, API keys or privileged request API.
+  // Only the site's own narrowly scoped chat fetches cross the isolated-world boundary.
+  function relayRoute(raw,method){
+    try{
+      const u=new URL(raw,location.href),p=u.pathname.split("/").filter(Boolean);
+      const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(v);
+      if(!["https://api.zeta-ai.io","https://frame.pingpong.ai"].includes(u.origin)||p[0]!=="v1"||p[1]!=="rooms"||!id(p[2]))return false;
+      if(location.origin==="https://zeta-ai.io"&&location.pathname.match(/\/rooms\/([^/?#]+)/)?.[1]!==p[2])return false;
+      if(method==="POST"&&p[3]==="messages"&&p[4]==="stream"&&p.length===5)return true;
+      if(method==="POST"&&p[3]==="messages"&&id(p[4])&&p[5]==="candidates"&&p[6]==="stream"&&p.length===7)return true;
+      if(method==="DELETE"&&p[3]==="room-messages"&&p.length===4)return true;
+      return p[3]==="messages"&&["PUT","PATCH","DELETE"].includes(method)&&p.length>=4&&p.length<=8;
+    }catch(_){return false;}
+  }
+  function pageRelayBootstrap(token,route){
+    "use strict";
+    const protocol="zerobook-ios-relay-v1", origin=location.origin;
+    if(typeof window.fetch!=="function"||window.__zetaLongMemoryFetchHook||window.__zerobookIOSPageRelay)return;
+    const native=window.fetch.bind(window);
+    let ready=false;
+    const tell=(type,extra={})=>window.postMessage({protocol,token,type,...extra},origin);
+    window.addEventListener("message",e=>{
+      const m=e.data;
+      if(e.source!==window||e.origin!==origin||m?.protocol!==protocol||m.token!==token)return;
+      if(m.type==="ready"){ready=true;tell("health",{ok:window.fetch===hook});}
+      if(m.type==="probe")tell("health",{ok:window.fetch===hook});
+      if(m.type==="disable")ready=false;
+    });
+    async function hook(input,init){
+      if(!ready)return native(input,init);
+      let url,method,body,headers,credentials,mode;
+      try{
+        url=new URL(typeof input==="string"?input:input?.url||String(input),location.href).href;
+        method=String(init?.method||input?.method||"GET").toUpperCase();
+        if(!route(url,method))return native(input,init);
+        if(typeof init?.body==="string")body=init.body;
+        else if(init?.body!=null)return native(input,init);
+        else if(typeof input?.clone==="function"&&input.body!=null)body=await input.clone().text();
+        if(typeof body==="string"&&body.length>262144)return native(input,init);
+        headers=Array.from(new Headers(init?.headers||input?.headers||{}));
+        if(headers.length>80||headers.some(([k,v])=>k.length>256||v.length>16384))return native(input,init);
+        credentials=init?.credentials||input?.credentials||"same-origin";
+        mode=init?.mode||input?.mode||"cors";
+        if(typeof MessageChannel!=="function")return native(input,init);
+      }catch(_){return native(input,init);}
+      return new Promise((resolve,reject)=>{
+        const channel=new MessageChannel(),port=channel.port1;
+        let started=false,reader=null,stopped=false;
+        const close=()=>{try{port.close();}catch(_){}};
+        const send=(m)=>{try{port.postMessage(m);return true;}catch(_){return false;}};
+        async function forward(nextBody,relay){
+          if(started)return;started=true;clearTimeout(timer);
+          let next=init;
+          if(relay&&typeof nextBody==="string"&&nextBody!==body&&nextBody.length<=262144&&method==="POST")next={...init,body:nextBody};
+          try{
+            const response=await native(input,next);
+            if(!relay){close();resolve(response);return;}
+            let copy=null;try{copy=response.clone();}catch(_){}
+            send({type:"response",status:response.status,statusText:response.statusText,hasBody:!!copy?.body});
+            resolve(response);
+            if(!copy?.body){send({type:"end"});close();return;}
+            reader=copy.body.getReader();let bytes=0;
+            try{
+              while(!stopped){
+                const part=await reader.read();if(part.done){send({type:"end"});break;}
+                bytes+=part.value.byteLength;
+                if(bytes>32*1024*1024){send({type:"stream-error"});void reader.cancel().catch(()=>{});break;}
+                if(!send({type:"chunk",value:part.value})){void reader.cancel().catch(()=>{});break;}
+              }
+            }catch(_){send({type:"stream-error"});}
+            finally{try{reader.releaseLock();}catch(_){}close();}
+          }catch(e){send({type:"error",name:e?.name==="AbortError"?"AbortError":"Error"});close();reject(e);}
+        }
+        const timer=setTimeout(()=>{if(!started){send({type:"error",name:"TimeoutError"});void forward(undefined,false);}},60000);
+        port.onmessage=e=>{
+          const m=e.data;
+          if(m?.type==="go")void forward(m.body,true);
+          else if(m?.type==="stop"){stopped=true;try{void reader?.cancel().catch(()=>{});}catch(_){}}
+        };
+        try{window.postMessage({protocol,token,type:"request",url,method,body,headers,credentials,mode},origin,[channel.port2]);}
+        catch(_){void forward(undefined,false);}
+      });
+    }
+    try{
+      window.fetch=hook;
+      if(window.fetch!==hook)return;
+      // Non-privileged marker only; the isolated runtime has its own installation flag.
+      window.__zerobookIOSPageRelay=true;
+      tell("installed",{ok:true});
+    }catch(_){}
+  }
+  function installIsolatedRelay(){
+    const protocol="zerobook-ios-relay-v1",origin=location.origin;
+    const token=Array.from(crypto.getRandomValues(new Uint32Array(4)),v=>v.toString(16)).join("-");
+    const pending=new WeakMap(),nativeFetch=window.fetch.bind(window);
+    const relayPage={document,location,fetch(input,init){
+      const remote=input&&typeof input==="object"?pending.get(input):null;
+      if(remote)return remote(init);
+      // Auxiliary carrier requests use ordinary browser fetch, not privileged GM requests.
+      return nativeFetch(input,init);
+    }};
+    let installed=false,active=false,resolveReady,healthFailed=false;
+    const ready=new Promise(r=>{resolveReady=r;});
+    const post=type=>window.postMessage({protocol,token,type},origin);
+    const announce=ok=>{
+      if(ok||healthFailed)return;
+      healthFailed=true;active=false;
+      try{post("disable");}catch(_){}
+      // Never report an isolated-world hook as a working page hook.
+      relayPage.__zetaLongMemoryFetchHook=false;
+      relayPage.fetch=undefined;
+      notice("실제 페이지 후킹이 확인되지 않았습니다. 기억 관리·수동 기능만 사용 가능하며 자동 주입은 중단됩니다.");
+    };
+    function handle(e){
+      const m=e.data;
+      if(e.source!==window||e.origin!==origin||m?.protocol!==protocol||m.token!==token)return;
+      if(m.type==="installed"&&m.ok===true){installed=true;resolveReady(true);return;}
+      if(m.type==="health"){if(active)announce(m.ok===true);return;}
+      if(m.type!=="request")return;
+      const port=e.ports?.[0];if(!port)return;
+      const failOpen=()=>{try{port.postMessage({type:"go"});port.close();}catch(_){}};
+      if(!active||!relayRoute(m.url,m.method)||!Array.isArray(m.headers)||m.headers.length>80||
+        !m.headers.every(x=>Array.isArray(x)&&x.length===2&&typeof x[0]==="string"&&x[0].length<=256&&typeof x[1]==="string"&&x[1].length<=16384)||
+        (m.body!==undefined&&(typeof m.body!=="string"||m.body.length>262144))){failOpen();return;}
+      let input,init;
+      try{
+        input={url:m.url,method:m.method,headers:new Headers(m.headers),credentials:["omit","same-origin","include"].includes(m.credentials)?m.credentials:"same-origin",mode:["cors","same-origin","no-cors"].includes(m.mode)?m.mode:"cors"};
+        init={method:input.method,headers:input.headers,credentials:input.credentials,mode:input.mode,...(m.body===undefined?{}:{body:m.body})};
+      }catch(_){failOpen();return;}
+      let began=false,settled=false,controller=null,resolveResponse,rejectResponse,timeout,streamTimeout,bytes=0;
+      const close=()=>{clearTimeout(timeout);clearTimeout(streamTimeout);try{port.close();}catch(_){}};
+      const fail=()=>{
+        const err=Error("페이지 대화 응답 전달 중단");
+        if(!settled){settled=true;rejectResponse?.(err);}
+        else if(controller){try{controller.error(err);}catch(_){}}
+        close();
+      };
+      function armStream(){clearTimeout(streamTimeout);streamTimeout=setTimeout(()=>{try{port.postMessage({type:"stop"});}catch(_){}fail();},120000);}
+      pending.set(input,next=>new Promise((resolve,reject)=>{
+        if(began){reject(Error("중복 페이지 요청 차단"));return;}
+        began=true;resolveResponse=resolve;rejectResponse=reject;
+        timeout=setTimeout(fail,120000);
+        port.onmessage=ev=>{
+          const v=ev.data;
+          if(v?.type==="response"&&!settled){
+            clearTimeout(timeout);
+            try{
+              const status=Number(v.status);
+              if(!Number.isInteger(status)||status<200||status>599)throw Error("응답 상태 확인 실패");
+              const hasBody=v.hasBody===true&&![204,205,304].includes(status);
+              const body=hasBody?new ReadableStream({start(c){controller=c;},cancel(){try{port.postMessage({type:"stop"});}catch(_){}close();}}):null;
+              const response=new Response(body,{status,statusText:String(v.statusText||"").slice(0,120)});
+              settled=true;resolve(response);
+              if(hasBody)armStream();else close();
+            }catch(_){fail();}
+          }else if(v?.type==="chunk"&&controller){
+            const part=v.value;
+            if(!(part instanceof Uint8Array)){fail();return;}
+            bytes+=part.byteLength;if(bytes>32*1024*1024){fail();return;}
+            try{controller.enqueue(part);armStream();}catch(_){fail();}
+          }else if(v?.type==="end"&&settled){try{controller?.close();}catch(_){}close();}
+          else if(v?.type==="error"||v?.type==="stream-error")fail();
+        };
+        try{port.postMessage({type:"go",body:typeof next?.body==="string"?next.body:undefined});}catch(_){fail();}
+      }));
+      Promise.resolve().then(()=>relayPage.fetch(input,init)).catch(()=>{}).finally(()=>{
+        pending.delete(input);
+        if(!began)failOpen();
+      });
+    }
+    window.addEventListener("message",handle);
+    const inject=()=>{
+      const root=document.head||document.documentElement;if(!root)return false;
+      const script=document.createElement("script");
+      const nonce=document.querySelector("script[nonce]")?.nonce;if(nonce)script.nonce=nonce;
+      script.textContent="("+pageRelayBootstrap.toString()+")("+JSON.stringify(token)+",("+relayRoute.toString()+"));";
+      try{root.appendChild(script);return true;}catch(_){return false;}finally{script.remove();}
+    };
+    if(!inject()){
+      const observer=new MutationObserver(()=>{if(inject())observer.disconnect();});
+      observer.observe(document,{childList:true,subtree:true});
+      setTimeout(()=>observer.disconnect(),2500);
+    }
+    setTimeout(()=>resolveReady(installed),2500);
+    return {page:relayPage,ready,activate(){
+      if(!installed){relayPage.fetch=undefined;return false;}
+      active=typeof relayPage.fetch==="function"&&relayPage.__zetaLongMemoryFetchHook===true;
+      if(!active)return false;
+      post("ready");
+      const probe=()=>{if(active)post("probe");};
+      window.addEventListener("pageshow",probe);
+      document.addEventListener("visibilitychange",()=>{if(!document.hidden)probe();});
+      setTimeout(probe,1500);setTimeout(probe,5000);
+      return true;
+    },manual(){active=false;relayPage.fetch=undefined;}};
+  }
+
+  // GM capabilities stay in the manager's isolated world.
   function capability(){
     if(!nativeGet||!nativeSet||!nativeDelete||!nativeRequest)return "GM 저장소 또는 외부 요청 권한을 지원하지 않는 관리자입니다.";
-    if(!page)return "실제 페이지 접근(unsafeWindow)이 지원되지 않아 실행을 중단했습니다. 페이지 접근을 지원하는 관리자(예: Stay)에서 사용해 주세요.";
-    try{if(typeof page.fetch!=="function"||!page.document||page.location.origin!==location.origin)return "실제 페이지에 접근할 수 없습니다.";}catch(_){return "실제 페이지 접근이 제한되었습니다.";}
+    if(page)try{if(typeof page.fetch!=="function"||!page.document||page.location.origin!==location.origin)page=null;}catch(_){page=null;}
     return "";
   }
   function sourceVersion(code){
@@ -148,8 +345,12 @@
   }
   async function main(){
     const unsupported=capability();if(unsupported){notice(unsupported);return;}
+    if(!page){
+      try{isolatedRelay=installIsolatedRelay();page=isolatedRelay.page;}catch(_){page={document,location};manualOnly=true;}
+    }
     let cached=null;
     try{const row=await nativeGet(CACHE,null);if(row&&sourceVersion(row.code))cached=row;}catch(_){}
+    if(isolatedRelay&&!(await isolatedRelay.ready)){isolatedRelay.manual();manualOnly=true;}
     if(cached){
       try{execute(cached.code);}catch(e){notice("저장된 원본 실행 실패 · "+(e?.message||"실행 환경 확인"));return;}
       // Cached runtime starts first. Updates apply on the next page load, never mid-chat.
@@ -158,8 +359,10 @@
       let entry;try{entry=await refreshCache(null);}catch(e){notice(e?.message||"첫 실행에 실패했습니다.");return;}
       try{execute(entry.code);}catch(e){notice("원본 실행 실패 · "+(e?.message||"실행 환경 확인"));return;}
     }
+    if(isolatedRelay&&!manualOnly&&!isolatedRelay.activate())manualOnly=true;
+    if(manualOnly)notice("페이지 후킹이 지원되지 않거나 차단되었습니다. 기억 관리·수동 기능만 사용 가능하며 자동 주입은 중단됩니다.");
     if(!frame)menuCompat("제로북 iOS · 원본 업데이트 확인",()=>{void refreshCache(cached).then(e=>notice("v"+e.version+" 확인 완료. 다음 새로고침부터 적용됩니다.")).catch(e=>notice(e?.message||"업데이트 실패"));});
-    if(!frame&&!navigator.locks?.request)notice("브라우저 잠금 API 미지원 · 답변 자동 주입은 생략됩니다.");
+    if(!frame&&!manualOnly&&!navigator.locks?.request)notice("브라우저 잠금 API 미지원 · 답변 자동 주입은 생략됩니다.");
   }
   void main().catch(e=>notice(e?.message||"초기화 실패"));
 })();
