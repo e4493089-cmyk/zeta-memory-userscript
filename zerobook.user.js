@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.59
+// @version      1.8.60
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.59";
+  const ZEROBOOK_VERSION="1.8.60";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -69,6 +69,7 @@
   DIAG_ENUMS.draftFormat=["narrative-api","narrative-manual","manual-json","text","other","none"];
   DIAG_ENUMS.probe=["state","settings","journal","room-log","injection","storage","keys","cloud","cloud-status","frames"];
   DIAG_EVENTS.add("summary-validation-error");
+  DIAG_EVENTS.add("summary-validation-end");
   DIAG_EVENTS.add("carrier-report-error");
   DIAG_EVENTS.add("status-output");
   for(const k of ["cardIndex","sourceIndex"])DIAG_NUMERIC.add(k);
@@ -2028,8 +2029,8 @@
     const stop=new Set(["그리고","그러나","그런","그렇게","그녀","그의","그가","그는","그를","나는","내가","너는","있었다","있다","없다","없었다","때문","한다","했다","한다는","하는","것이다","자신","상대","인물","사용자","이야기","현재","상태","이후","이전","사실","말했다","대한","위해","통해","함께"]);
     return [...new Set((String(s||"").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]).map(w=>w.replace(/(?<=[가-힣]{2})(?:에게서|으로부터|에게|에서|으로|까지|부터|처럼|은|는|이|가|을|를|의|도|만|와|과|에)$/u,"")).filter(w=>w.length>=2&&!stop.has(w)&&!/^\d+$/.test(w)))];
   }
-  function noteScore(c,query,context,df,n){
-    const q=String(query||"").normalize("NFKC").toLowerCase(),ctx=String(context||"").normalize("NFKC").toLowerCase();
+  function noteScore(c,query,context,df,n,normalized=false){
+    const q=normalized?query:String(query||"").normalize("NFKC").toLowerCase(),ctx=normalized?context:String(context||"").normalize("NFKC").toLowerCase();
     const title=String(c.title||"").normalize("NFKC").toLowerCase(),aliases=loreTerms(c.keywords).filter(w=>w.length>=2),titleWords=noteTerms(title),bodyWords=noteTerms(c.body).filter(w=>!titleWords.includes(w)&&!aliases.includes(w));
     const strong=[...new Set([title,...aliases,...memoryNames(c.people).map(x=>x.normalize("NFKC").toLowerCase())].filter(w=>w.length>=2))],hit=strong.filter(w=>q.includes(w)||ctx.includes(w));
     let score=hit.reduce((sum,w)=>sum+(q.includes(w)?12:5),0);
@@ -2043,13 +2044,14 @@
   }
   function noteRank(cards,query,context){
     const df=new Map();for(const c of cards)for(const w of noteTerms(c.body))df.set(w,(df.get(w)||0)+1);
-    return cards.map(c=>({c,...noteScore(c,query,context,df,cards.length)})).sort((a,b)=>b.score-a.score||memoryImportance(b.c.importance)-memoryImportance(a.c.importance)||b.c.updatedAt-a.c.updatedAt||a.c.id.localeCompare(b.c.id));
+    const q=String(query||"").normalize("NFKC").toLowerCase(),ctx=String(context||"").normalize("NFKC").toLowerCase();
+    return cards.map(c=>({c,...noteScore(c,q,ctx,df,cards.length,true)})).sort((a,b)=>b.score-a.score||memoryImportance(b.c.importance)-memoryImportance(a.c.importance)||b.c.updatedAt-a.c.updatedAt||a.c.id.localeCompare(b.c.id));
   }
   function notePromptContext(cards,turns,api=false){
     const rows=normalizeCards(cards).filter(c=>noteKind(c)&&!c.deleted&&!c.stale&&memoryAvailability(c.availability)==="active"),query=turns.map(t=>t.user+"\n"+t.ai).join("\n"),rank=noteRank(rows,query,""),chosen=[];
     let chars=2,unrelatedChars=0;
     const priority=c=>["fixed","state"].includes(c.type)?2:(api&&c.type==="thread"&&["active","planned","pending"].includes(c.life))?1:0;
-    for(const {c,score} of rank.sort((a,b)=>priority(b.c)-priority(a.c)||b.score-a.score||b.c.updatedAt-a.c.updatedAt)){
+    for(const {c,score} of rank.sort((a,b)=>Number(priority(b.c)===2)-Number(priority(a.c)===2)||b.score-a.score||priority(b.c)-priority(a.c)||b.c.updatedAt-a.c.updatedAt)){
       const v={id:c.id,type:c.type,title:c.title,body:c.body,date:c.date,keywords:c.keywords,readOnly:c.source!=="memory-ai"||isLocked(c)||memoryAvailability(c.availability)!=="active",availability:memoryAvailability(c.availability),notKnows:c.notKnows,knowledgeDetail:c.knowledgeDetail,...(c.people.length?{people:c.people}:{}),...(c.knows.length?{knows:c.knows}:{}),...(c.uncertain.length?{uncertain:c.uncertain}:{}),...(c.life!=="active"?{life:c.life}:{})};
       const size=JSON.stringify(v).length+1,unrelated=api&&!priority(c)&&!score;
       // Keep complete cards and exact IDs; reserve room for recent unrelated records, never trim their bodies.
