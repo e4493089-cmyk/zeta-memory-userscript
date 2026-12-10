@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.75
+// @version      1.8.76
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.75";
+  const ZEROBOOK_VERSION="1.8.76";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -4974,7 +4974,7 @@
     const collectButton=overview.querySelector('[data-action="collect-past"]');collectButton.dataset.action="collect-dialogue";collectButton.textContent="대화 수집";const health=overview.querySelector(".zlm-health");health.after(collectButton);collectButton.title="요약 API 없이 전체 대화 원문 수집";
     overview.querySelector('[data-action="summarize"]').remove();
     const userNotePage=page("usernote","유저노트","작성한 내용을 요약하거나 재분류하지 않고 매번 내 메시지 끝에 그대로 주입해요.");
-    userNotePage.innerHTML+=`<section class="zlm-usernote-panel"><div class="zlm-usernote-head"><h2><label for="zlm-user-note">유저노트 입력</label></h2><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><div class="zlm-note-save-row"><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>상태창 사용</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>상단 상태창 양식</span><textarea id="zlm-status-template" maxlength="1500" spellcheck="false" placeholder="상태창 양식을 입력하세요." style="min-height:100px"></textarea></label><div class="zlm-actions"><button type="button" class="zlm-btn" id="zlm-status-reset">기본 양식</button></div></div><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
+    userNotePage.innerHTML+=`<section class="zlm-usernote-panel"><div class="zlm-usernote-head"><h2><label for="zlm-user-note">유저노트 입력</label></h2><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><div class="zlm-note-save-row"><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>상태창 사용</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>상단 상태창 양식</span><textarea id="zlm-status-template" maxlength="1500" spellcheck="false" placeholder="상태창 양식을 입력하세요." style="min-height:100px"></textarea></label></div><div class="zlm-actions zlm-status-action-row"><button type="button" class="zlm-btn" id="zlm-status-reset">기본 양식</button><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
     const workspace=document.createElement("div");workspace.className="zlm-tab-workspace";
         content.append(overview,enginePage,library,peoplePage,worldPage,userNotePage,injectionPage,settingsPage);
     // A single introduction row on every tab, including the shared memory/lorebook page.
@@ -5012,6 +5012,119 @@
     #zlm-overlay .zlm-head-actions{align-self:center;flex:none}
     @media(max-width:540px){#zlm-overlay .zlm-head{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px}#zlm-overlay .zlm-head h1{grid-column:1;grid-row:1}#zlm-overlay .zlm-head-actions{grid-column:2;grid-row:1}#zlm-overlay .zlm-room-heading{grid-column:1/-1;grid-row:2;border-left:0;padding-left:0;padding-top:4px}#zlm-overlay #zlm-current-room-name{font-size:13px}}
   `);
+  // Mobile controls are visual proxies; the real select remains the sole
+  // source of truth for form values, option groups, and existing listeners.
+  function pickerLabel(value,model=false){
+    const raw=String(value||"").trim();
+    if(!model)return {name:raw,meta:""};
+    const [name,...meta]=raw.split(" · ");
+    return {name,meta:meta.join(" · ")};
+  }
+  function pickerOptionAllowed(option){
+    const group=option.parentElement;
+    return !option.hidden&&!option.disabled&&!(group?.tagName==="OPTGROUP"&&(group.hidden||group.disabled));
+  }
+  let syncMobileSelects=()=>{};
+  function bindMobileSelects(root){
+    const media=window.matchMedia("(max-width: 899px), (hover: none) and (pointer: coarse)");
+    const controls=new Map();
+    let current=null,queued=false,signature="",previousFocus=null;
+    const layer=document.createElement("div");layer.className="zlm-select-layer";layer.hidden=true;
+    const sheet=document.createElement("section");sheet.className="zlm-select-sheet";sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");sheet.setAttribute("aria-labelledby","zlm-select-title");sheet.tabIndex=-1;
+    const header=document.createElement("div");header.className="zlm-select-header";
+    const title=document.createElement("h3");title.id="zlm-select-title";
+    const close=document.createElement("button");close.type="button";close.className="zlm-select-close";close.setAttribute("aria-label","닫기");close.textContent="×";
+    const list=document.createElement("div");list.className="zlm-select-list";
+    header.append(title,close);sheet.append(header,list);layer.append(sheet);root.append(layer);
+    function enabled(sel){return !sel.matches(":disabled")&&!sel.hidden&&sel.getClientRects().length>0;}
+    function labelOf(sel){return sel.getAttribute("aria-label")||sel.labels?.[0]?.querySelector("span")?.textContent?.trim()||sel.labels?.[0]?.textContent?.trim()||"항목 선택";}
+    function isModel(sel){return sel.id==="zlm-api-model";}
+    function dismiss(restore=true){
+      if(!current)return;
+      const old=current;current=null;signature="";layer.hidden=true;list.replaceChildren();
+      const shell=root.querySelector(".zlm-shell");if(shell)shell.inert=false;
+      controls.get(old)?.button.setAttribute("aria-expanded","false");
+      if(restore&&!root.hidden&&previousFocus?.isConnected)try{previousFocus.focus({preventScroll:true});}catch(_){}
+      previousFocus=null;
+    }
+    function draw(force=false){
+      if(!current)return;
+      const sel=current,options=[...sel.options],key=JSON.stringify([sel.selectedIndex,options.map(o=>[o.value,o.textContent,pickerOptionAllowed(o),o.parentElement?.label||""])]);
+      if(!force&&key===signature)return;signature=key;
+      const scroll=list.scrollTop;list.replaceChildren();
+      let lastGroup=null,selected=null;
+      for(const [index,opt] of options.entries()){
+        if(opt.hidden||opt.parentElement?.tagName==="OPTGROUP"&&opt.parentElement.hidden)continue;
+        const group=opt.parentElement?.tagName==="OPTGROUP"?opt.parentElement:null;
+        if(group!==lastGroup&&group){const heading=document.createElement("div");heading.className="zlm-select-group";heading.textContent=group.label;list.append(heading);}
+        lastGroup=group;
+        const item=document.createElement("button");item.type="button";item.className="zlm-select-item";item.disabled=!pickerOptionAllowed(opt);
+        const active=index===sel.selectedIndex;item.setAttribute("aria-pressed",String(active));
+        const labels=pickerLabel(opt.textContent,isModel(sel)),main=document.createElement("span"),name=document.createElement("span");
+        main.className="zlm-select-item-main";name.className="zlm-select-item-name";name.textContent=labels.name;main.append(name);
+        if(labels.meta){const meta=document.createElement("span");meta.className="zlm-select-item-meta";meta.textContent=labels.meta;main.append(meta);}
+        const check=document.createElement("span");check.className="zlm-select-check";check.setAttribute("aria-hidden","true");check.textContent=active?"✓":"";
+        item.append(main,check);if(active)selected=item;
+        item.addEventListener("click",()=>{
+          if(current!==sel||!sel.isConnected||sel.matches(":disabled")||sel.options[index]!==opt||!pickerOptionAllowed(opt)){dismiss();return;}
+          const changed=sel.selectedIndex!==index;sel.selectedIndex=index;dismiss();
+          if(changed){sel.dispatchEvent(new Event("input",{bubbles:true}));sel.dispatchEvent(new Event("change",{bubbles:true}));}
+          sync();
+        });
+        list.append(item);
+      }
+      if(!list.children.length){const empty=document.createElement("p");empty.className="zlm-select-empty";empty.textContent="선택 가능한 항목이 없습니다.";list.append(empty);}
+      if(force&&selected)list.scrollTop=Math.max(0,selected.offsetTop-list.offsetTop-list.clientHeight/3);else list.scrollTop=scroll;
+    }
+    function open(sel,button){
+      if(!media.matches||root.hidden||sel.matches(":disabled")||sel.hidden)return;
+      dismiss(false);current=sel;previousFocus=button;title.textContent=isModel(sel)?"모델 선택":labelOf(sel);button.setAttribute("aria-expanded","true");
+      layer.hidden=false;const shell=root.querySelector(".zlm-shell");if(shell)shell.inert=true;draw(true);close.focus({preventScroll:true});
+    }
+    function restore(sel,entry){
+      entry.button.remove();sel.classList.remove("zlm-mobile-native");
+      if(entry.tabindex===null)sel.removeAttribute("tabindex");else sel.setAttribute("tabindex",entry.tabindex);
+      if(entry.aria===null)sel.removeAttribute("aria-hidden");else sel.setAttribute("aria-hidden",entry.aria);
+      controls.delete(sel);
+    }
+    function sync(){
+      if(root.hidden||!media.matches){dismiss(false);if(!media.matches)for(const [sel,entry] of controls)restore(sel,entry);return;}
+      for(const [sel,entry] of controls)if(!root.contains(sel)||sel.multiple||sel.size>1){if(current===sel)dismiss(false);restore(sel,entry);}
+      for(const sel of root.querySelectorAll("select")){
+        if(sel.multiple||sel.size>1)continue;
+        let entry=controls.get(sel);
+        if(!entry){
+          const button=document.createElement("button");button.type="button";button.className="zlm-select-trigger";button.setAttribute("aria-haspopup","dialog");button.setAttribute("aria-expanded","false");
+          const value=document.createElement("span");value.className="zlm-select-trigger-value";const arrow=document.createElement("span");arrow.className="zlm-select-arrow";arrow.setAttribute("aria-hidden","true");button.append(value,arrow);
+          entry={button,value,tabindex:sel.getAttribute("tabindex"),aria:sel.getAttribute("aria-hidden")};controls.set(sel,entry);
+          sel.after(button);sel.classList.add("zlm-mobile-native");sel.tabIndex=-1;sel.setAttribute("aria-hidden","true");
+          button.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();open(sel,button);});
+        }
+        const {button,value}=entry;if(sel.nextElementSibling!==button)sel.after(button);
+        const full=sel.selectedOptions[0]?.textContent||"선택하세요",name=pickerLabel(full,isModel(sel)).name;
+        if(value.textContent!==name)value.textContent=name;
+        const aria=labelOf(sel)+": "+full;if(button.getAttribute("aria-label")!==aria)button.setAttribute("aria-label",aria);
+        const disabled=sel.matches(":disabled");if(button.disabled!==disabled)button.disabled=disabled;
+        if(button.hidden!==sel.hidden)button.hidden=sel.hidden;
+        if(current===sel&&(!enabled(button)||disabled))dismiss(false);
+      }
+      if(current)draw();
+    }
+    function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;sync();});}
+    close.addEventListener("click",()=>dismiss());layer.addEventListener("click",e=>{if(e.target===layer)dismiss();e.stopPropagation();});
+    layer.addEventListener("keydown",e=>{
+      if(e.key==="Escape"){e.preventDefault();e.stopPropagation();dismiss();return;}
+      if(e.key!=="Tab")return;
+      const buttons=[close,...list.querySelectorAll("button:not(:disabled)")],first=buttons[0],last=buttons.at(-1);
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    });
+    const observer=new MutationObserver(records=>{if(records.some(m=>!layer.contains(m.target)&&!m.target.closest?.(".zlm-select-trigger")))schedule();});
+    observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","disabled","selected","label","value","multiple","size"]});
+    root.addEventListener("input",schedule);root.addEventListener("change",schedule);
+    if(media.addEventListener)media.addEventListener("change",schedule);else media.addListener?.(schedule);
+    syncMobileSelects=schedule;schedule();
+  }
   function ensurePanel() {
     if (document.getElementById("zlm-overlay")) return;
     const overlay = document.createElement("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
@@ -5041,7 +5154,7 @@
     organizeArchivePanel(overlay);
     const search=overlay.querySelector("#zlm-card-search"),searchWrap=document.createElement("div");searchWrap.className="zlm-search-wrap";searchWrap.innerHTML=zlmIcon("search");search.before(searchWrap);searchWrap.append(search);
     const carryCopy=overlay.querySelector('[data-action="carry-room"]');zlmIconButton(carryCopy,"copy",carryCopy.textContent,true);
-    overlay.addEventListener("click", handleClick);overlay.querySelector("#zlm-chat-import-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f||parentActionBusy)return;parentActionBusy=true;const audit=beginDiagAction(id,"chat-file-selected");let failure=null;traceDiag(id,"import-part-stage",{taskStage:"import-read",fileBytes:f.size});try{await archiveSerial(()=>startImportedFile(f,id));}catch(err){failure=err;memoryDiag(id,"import-error",{reason:diagReason(err)});status(err.message+" · 완료 구간은 보존됩니다.",true,err,"대화 파일 가져오기");}finally{finishDiagAction(audit,failure?"error":"returned",failure);parentActionBusy=false;await refreshPanel();}}); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory);overlay.querySelector("#zlm-result-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f)return;if(parentActionBusy){traceDiag(id,"ui-action-blocked",{action:"result-file-selected",outcome:"busy",blocker:"busy"});return;}const audit=beginDiagAction(id,"result-file-selected");let failure=null;parentActionBusy=true;traceDiag(id,"manual-result-stage",{taskStage:"manual-parse",fileBytes:f.size});try{if(f.size>8*1024*1024)throw Error("JSON 파일이 8MB를 넘습니다.");const raw=await f.text();if(id!==hostRoomId()||diagActiveAction!==audit)throw Error("방 또는 작업 상태 변경");JSON.parse(stripFence(raw.replace(/^\uFEFF/,"").trim()));overlay.querySelector("#zlm-text-summary").value=raw;clearManualCompare();updateSaveButtons();status("JSON 파일 읽기 완료 · 검증 및 저장을 누르세요.");traceDiag(id,"manual-result-stage",{taskStage:"manual-parse",jsonChars:raw.length,ok:true});}catch(err){failure=err;status(err.message,true,err,"JSON 결과 파일 읽기");}finally{finishDiagAction(audit,failure?"error":"returned",failure);parentActionBusy=false;}}); for(const id of ["zlm-card-filter","zlm-card-search","zlm-people-filter"])overlay.querySelector("#"+id).addEventListener("input",e=>{if(id==="zlm-card-filter"&&archiveTab!=="ooc"){if(chronologyType(e.target.value))cardSortByTab[archiveTab]="chronology";else if(cardSortByTab[archiveTab]==="chronology")cardSortByTab[archiveTab]=archiveTab==="classified"?"category":"recent";overlay.querySelector("#zlm-card-sort").value=cardSortByTab[archiveTab];}if(archiveLibraryRoomId===roomIdFromUrl())renderCardLibrary(archiveLibraryRoom);}); overlay.querySelector("#zlm-lore-enabled").addEventListener("change",e=>{overlay.querySelector("#zlm-card-mode").value=e.target.checked?"auto":"off";overlay.querySelector("#zlm-lore-switch-label").textContent=e.target.checked?"켜짐":"꺼짐";});overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";else if(archiveTab==="classified"&&!libraryEditing)document.getElementById("zlm-card-mode").value=noteDefaultMode(e.target.value);updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);overlay.querySelector("#zlm-user-note").addEventListener("input",()=>{userNoteForm.dirty=true;updateUserNoteCount(overlay);});overlay.querySelector("#zlm-display-mode").addEventListener("change",()=>{statusForm.dirty=true;updateDisplayMode(overlay);});overlay.querySelector("#zlm-status-template").addEventListener("input",()=>{statusForm.dirty=true;});overlay.querySelector("#zlm-status-reset").addEventListener("click",()=>{overlay.querySelector("#zlm-status-template").value=DEFAULT_STATUS_TEMPLATE;statusForm.dirty=true;updateSaveButtons();});bindQuickSettings(overlay);document.body.append(overlay);overlay.addEventListener("input",updateSaveButtons);overlay.addEventListener("change",updateSaveButtons);updateSaveButtons();
+    overlay.addEventListener("click", handleClick);overlay.querySelector("#zlm-chat-import-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f||parentActionBusy)return;parentActionBusy=true;const audit=beginDiagAction(id,"chat-file-selected");let failure=null;traceDiag(id,"import-part-stage",{taskStage:"import-read",fileBytes:f.size});try{await archiveSerial(()=>startImportedFile(f,id));}catch(err){failure=err;memoryDiag(id,"import-error",{reason:diagReason(err)});status(err.message+" · 완료 구간은 보존됩니다.",true,err,"대화 파일 가져오기");}finally{finishDiagAction(audit,failure?"error":"returned",failure);parentActionBusy=false;await refreshPanel();}}); overlay.querySelector("#zlm-file").addEventListener("change", restoreBackup); overlay.querySelector("#zlm-manual-file").addEventListener("change",importManualMemory);overlay.querySelector("#zlm-result-file").addEventListener("change",async e=>{const f=e.target.files?.[0],id=hostRoomId();e.target.value="";if(!f)return;if(parentActionBusy){traceDiag(id,"ui-action-blocked",{action:"result-file-selected",outcome:"busy",blocker:"busy"});return;}const audit=beginDiagAction(id,"result-file-selected");let failure=null;parentActionBusy=true;traceDiag(id,"manual-result-stage",{taskStage:"manual-parse",fileBytes:f.size});try{if(f.size>8*1024*1024)throw Error("JSON 파일이 8MB를 넘습니다.");const raw=await f.text();if(id!==hostRoomId()||diagActiveAction!==audit)throw Error("방 또는 작업 상태 변경");JSON.parse(stripFence(raw.replace(/^\uFEFF/,"").trim()));overlay.querySelector("#zlm-text-summary").value=raw;clearManualCompare();updateSaveButtons();status("JSON 파일 읽기 완료 · 검증 및 저장을 누르세요.");traceDiag(id,"manual-result-stage",{taskStage:"manual-parse",jsonChars:raw.length,ok:true});}catch(err){failure=err;status(err.message,true,err,"JSON 결과 파일 읽기");}finally{finishDiagAction(audit,failure?"error":"returned",failure);parentActionBusy=false;}}); for(const id of ["zlm-card-filter","zlm-card-search","zlm-people-filter"])overlay.querySelector("#"+id).addEventListener("input",e=>{if(id==="zlm-card-filter"&&archiveTab!=="ooc"){if(chronologyType(e.target.value))cardSortByTab[archiveTab]="chronology";else if(cardSortByTab[archiveTab]==="chronology")cardSortByTab[archiveTab]=archiveTab==="classified"?"category":"recent";overlay.querySelector("#zlm-card-sort").value=cardSortByTab[archiveTab];}if(archiveLibraryRoomId===roomIdFromUrl())renderCardLibrary(archiveLibraryRoom);}); overlay.querySelector("#zlm-lore-enabled").addEventListener("change",e=>{overlay.querySelector("#zlm-card-mode").value=e.target.checked?"auto":"off";overlay.querySelector("#zlm-lore-switch-label").textContent=e.target.checked?"켜짐":"꺼짐";});overlay.querySelector("#zlm-card-type").addEventListener("change",e=>{if(e.target.value==="ooc")document.getElementById("zlm-card-mode").value="off";else if(archiveTab==="classified"&&!libraryEditing)document.getElementById("zlm-card-mode").value=noteDefaultMode(e.target.value);updateOocEditorMode();}); overlay.querySelector("#zlm-api-provider").addEventListener("change",()=>updateProviderFields(overlay));overlay.querySelector("#zlm-api-model").addEventListener("change",()=>{overlay.querySelector("#zlm-custom-model-row").hidden=overlay.querySelector("#zlm-api-model").value!=="__custom";updateGptWarning(overlay);});overlay.querySelector("#zlm-custom-model").addEventListener("input",()=>updateGptWarning(overlay));updateProviderFields(overlay);overlay.querySelector("#zlm-user-note").addEventListener("input",()=>{userNoteForm.dirty=true;updateUserNoteCount(overlay);});overlay.querySelector("#zlm-display-mode").addEventListener("change",()=>{statusForm.dirty=true;updateDisplayMode(overlay);});overlay.querySelector("#zlm-status-template").addEventListener("input",()=>{statusForm.dirty=true;});overlay.querySelector("#zlm-status-reset").addEventListener("click",()=>{overlay.querySelector("#zlm-status-template").value=DEFAULT_STATUS_TEMPLATE;statusForm.dirty=true;updateSaveButtons();});bindQuickSettings(overlay);document.body.append(overlay);bindMobileSelects(overlay);overlay.addEventListener("input",updateSaveButtons);overlay.addEventListener("change",updateSaveButtons);updateSaveButtons();
   }
 
   const apiPresets={
@@ -5172,7 +5285,7 @@
     const room=!!hostRoomId();
     const note=String(saveValue("user-note")||"");
     if(userNoteForm.roomId===hostRoomId())userNoteForm.dirty=note!==userNoteForm.saved;
-    if(statusForm.roomId===hostRoomId())statusForm.dirty=isSaveDirty("save-status");
+    if(statusForm.roomId===hostRoomId())statusForm.dirty=isSaveDirty("save-status");syncMobileSelects();
     for(const action of [...Object.keys(saveFields),"save-main","guide-preset-save","save-text-build","apply-engine"]){
       const b=root.querySelector('[data-action="'+action+'"]');if(!b)continue;
       let enabled=isSaveDirty(action);
@@ -5266,7 +5379,7 @@
   }
   function updateDisplayMode(root=document){
     const mode=root.querySelector("#zlm-display-mode").value;
-    root.querySelector("#zlm-status-fields").hidden=mode!=="turn";
+    root.querySelector("#zlm-status-fields").hidden=mode!=="turn";root.querySelector("#zlm-status-reset").hidden=mode!=="turn";
     root.querySelector("#zlm-display-hint").textContent=mode==="turn"?"{{턴}} · {{날짜}} · {{시간}} · {{장소}} 자동 채움. 원하는 항목과 순서로 수정하세요.":"";
   }
   let statusForm={roomId:null,dirty:false};
@@ -6751,6 +6864,34 @@
       background:transparent!important;
       box-shadow:none!important;
     }
+  `);
+
+  // Mobile picker, scoped to ZeroBook; no native popup or global theme changes.
+  if(!inChatFrame) GM_addStyle(`
+    #zlm-overlay select.zlm-mobile-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;max-height:1px!important;min-width:0!important;max-width:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important}
+    #zlm-overlay .zlm-select-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;min-width:0;height:var(--zlm-input-height,36px);min-height:36px;padding:0 12px!important;border:1px solid var(--za-border,#D8E1E5)!important;border-radius:7px!important;background:#EDF2F4!important;color:var(--za-text)!important;font-size:12px!important;font-weight:400!important;text-align:left;box-shadow:none!important;margin:0!important}
+    #zlm-overlay .zlm-person-row .zlm-select-trigger{width:auto;max-width:180px;flex:0 1 180px}
+    #zlm-overlay .zlm-select-trigger:disabled{opacity:.55}
+    #zlm-overlay .zlm-select-trigger-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #zlm-overlay .zlm-select-arrow{width:7px;height:7px;border-right:1.5px solid #647985;border-bottom:1.5px solid #647985;transform:rotate(45deg);flex:none;margin:-4px 4px 0 0}
+    #zlm-overlay .zlm-select-layer{position:fixed;inset:0;z-index:2147483645;background:rgba(28,42,49,.27);display:flex;align-items:flex-end;justify-content:center;overscroll-behavior:contain}
+    #zlm-overlay .zlm-select-sheet{width:min(100%,540px);max-height:78vh;max-height:78dvh;display:flex;flex-direction:column;min-height:0;border-radius:16px 16px 0 0;background:#fff;color:var(--za-text);box-shadow:0 -6px 28px #24394315;padding:0 0 env(safe-area-inset-bottom,0px);overflow:hidden;box-sizing:border-box}
+    #zlm-overlay .zlm-select-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 17px 9px;border-bottom:1px solid #e7ecee;flex:none}
+    #zlm-overlay .zlm-select-header h3{font-size:14px!important;font-weight:650!important;margin:0!important;line-height:1.4}
+    #zlm-overlay .zlm-select-close{border:0!important;background:transparent!important;min-height:32px!important;min-width:32px!important;padding:0!important;color:#65747c!important;font-size:22px!important;font-weight:400!important;box-shadow:none!important;line-height:1}
+    #zlm-overlay .zlm-select-list{position:relative;overflow:auto;min-height:0;overscroll-behavior:contain;padding:5px 12px 12px;-webkit-overflow-scrolling:touch}
+    #zlm-overlay .zlm-select-group{position:sticky;top:0;background:#fff;z-index:1;padding:11px 9px 5px;font-size:11px;font-weight:650;color:#74848d;line-height:1.4}
+    #zlm-overlay .zlm-select-item{display:flex!important;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:42px!important;padding:10px 9px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:var(--za-text)!important;text-align:left;font-size:13px!important;font-weight:400!important;box-shadow:none!important;margin:0!important}
+    #zlm-overlay .zlm-select-item[aria-pressed=true]{background:#EDF2F4!important}
+    #zlm-overlay .zlm-select-item:disabled{opacity:.42}
+    #zlm-overlay .zlm-select-item-main{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+    #zlm-overlay .zlm-select-item-name{font-size:13px;line-height:1.4;font-weight:550;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-select-item-meta{font-size:10px;line-height:1.45;color:#74848d;overflow-wrap:anywhere}
+    #zlm-overlay .zlm-select-check{flex:none;width:16px;text-align:center;color:#577583;font-size:15px;font-weight:650}
+    #zlm-overlay .zlm-select-empty{font-size:12px;color:var(--za-sub);padding:12px}
+    #zlm-overlay [data-archive-page=usernote] .zlm-status-action-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;gap:8px!important;align-self:flex-start;margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] .zlm-status-action-row>button{width:auto!important;flex:0 0 auto!important;min-width:0!important;margin:0!important}
+    #zlm-overlay [data-archive-page=usernote] #zlm-status-reset[hidden]{display:none!important}
   `);
 
   if (globalThis.__ZLM_TEST__) {
