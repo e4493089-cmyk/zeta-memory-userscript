@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.68
+// @version      1.8.69
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.68";
+  const ZEROBOOK_VERSION="1.8.69";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -5132,15 +5132,16 @@
     #zlm-overlay .zlm-episode-group{margin:6px 0 0;padding:8px 0 0}
     #zlm-overlay .zlm-episode-group h3{margin:0 0 6px!important}
     #zlm-overlay #zlm-injection-report.zlm-injection-report-flat{display:flex;flex-direction:column;gap:12px;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;margin:0!important}
-    #zlm-overlay #zlm-injection-report>.zlm-injection-report-meta{color:var(--za-sub);font-size:12px;line-height:1.5;margin:0!important}
-    #zlm-overlay #zlm-injection-report>.zlm-injection-selected{margin:0;padding:2px 0 0;border:0;background:transparent}
+    #zlm-overlay #zlm-injection-report .zlm-injection-run{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;padding:0 0 12px 16px;border:0;background:transparent}
+    #zlm-overlay #zlm-injection-report .zlm-injection-run:before{content:"";position:absolute;left:4px;top:8px;bottom:0;width:1px;background:#a8bbc9;pointer-events:none}
+    #zlm-overlay #zlm-injection-report .zlm-injection-run:after{content:"";position:absolute;left:1px;top:5px;width:7px;height:7px;border-radius:50%;background:#7896a8;pointer-events:none}
+    #zlm-overlay #zlm-injection-report .zlm-injection-report-meta{color:var(--za-sub);font-size:12px;line-height:1.5;margin:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-selected{margin:0;padding:2px 0 0;border:0;background:transparent}
     #zlm-overlay #zlm-injection-report .zlm-injection-selected>h3{font-size:13px;font-weight:600;margin:0 0 10px!important}
-    #zlm-overlay #zlm-injection-report .zlm-injection-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0!important;padding:0!important}
-    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item{position:relative;display:grid;grid-template-columns:12px minmax(0,1fr);column-gap:10px;min-width:0;padding:0 0 13px!important;margin:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline{list-style:none;display:flex;flex-direction:column;gap:0;margin:0!important;padding:0 0 0 20px!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline.is-excluded{padding-left:0!important}
+    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item{display:block;min-width:0;padding:0 0 13px!important;margin:0!important}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item:last-child{padding-bottom:0!important}
-    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-item:not(:last-child):before{content:"";position:absolute;left:5px;top:11px;bottom:-5px;width:1px;background:var(--za-border)}
-    #zlm-overlay #zlm-injection-report .zlm-injection-timeline-dot{position:relative;z-index:1;justify-self:center;width:7px;height:7px;border-radius:50%;margin-top:6px;background:#7896a8}
-    #zlm-overlay #zlm-injection-report .is-excluded .zlm-injection-timeline-dot{background:#b9c5cb}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-body{min-width:0}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.5}
     #zlm-overlay #zlm-injection-report .zlm-injection-timeline-head>strong{font-weight:600;overflow-wrap:anywhere}
@@ -5285,23 +5286,22 @@
     root.replaceChildren();
     if(!injection){root.append(mgEl("p","zlm-meta","아직 주입 내역 없음"));return;}
     const picked=Array.isArray(injection.picked)?injection.picked:[],skipped=Array.isArray(injection.skipped)?injection.skipped:[];
-    const meta=mgEl("p","zlm-injection-report-meta",new Date(injection.at).toLocaleString()+" · "+(injection.method||"주입 기록")+" · "+Number(injection.chars||0).toLocaleString()+"자");root.append(meta);
+    const run=mgEl("section","zlm-injection-run");root.append(run);
+    const meta=mgEl("p","zlm-injection-report-meta",new Date(injection.at).toLocaleString()+" · "+(injection.method||"주입 기록")+" · "+Number(injection.chars||0).toLocaleString()+"자");run.append(meta);
     function timeline(rows,excluded=false){
       if(!rows.length)return mgEl("p","zlm-injection-list-empty",excluded?"제외된 기억 없음":"선정된 기억 없음");
       const list=mgEl("ol","zlm-injection-timeline"+(excluded?" is-excluded":""));
       for(const c of rows){
-        const row=mgEl("li","zlm-injection-timeline-item"),dot=mgEl("span","zlm-injection-timeline-dot"),body=mgEl("div","zlm-injection-timeline-body"),head=mgEl("div","zlm-injection-timeline-head");
-        dot.setAttribute("aria-hidden","true");
-        if(!excluded&&INJECTION_GROUPS[c.section])dot.style.background=INJECTION_GROUPS[c.section].color;
+        const row=mgEl("li","zlm-injection-timeline-item"),body=mgEl("div","zlm-injection-timeline-body"),head=mgEl("div","zlm-injection-timeline-head");
         head.append(mgEl("strong","",c.title||c.id||"기억"));
         if(typeof c.chars==="number")head.append(mgEl("span","zlm-meta",c.chars.toLocaleString()+"자"));
-        body.append(head,mgEl("p","zlm-meta",c.reason||""));row.append(dot,body);list.append(row);
+        body.append(head,mgEl("p","zlm-meta",c.reason||""));row.append(body);list.append(row);
       }
       return list;
     }
-    const selected=mgEl("section","zlm-injection-selected");selected.append(mgEl("h3","","선정된 기억 · "+picked.length+"개"),timeline(picked));root.append(selected);
-    const excluded=mgEl("details","zlm-compact-details");excluded.id="zlm-injection-excluded";excluded.open=wasExcludedOpen;excluded.append(mgEl("summary","","제외된 기억 · "+skipped.length+"개"),timeline(skipped,true));root.append(excluded);
-    const raw=mgEl("details","zlm-compact-details");raw.id="zlm-injection-raw";raw.open=wasRawOpen;raw.append(mgEl("summary","","실제 주입 원문"),mgEl("pre","zlm-injection-raw-text",injection.text||""));root.append(raw);
+    const selected=mgEl("section","zlm-injection-selected");selected.append(mgEl("h3","","선정된 기억 · "+picked.length+"개"),timeline(picked));run.append(selected);
+    const excluded=mgEl("details","zlm-compact-details");excluded.id="zlm-injection-excluded";excluded.open=wasExcludedOpen;excluded.append(mgEl("summary","","제외된 기억 · "+skipped.length+"개"),timeline(skipped,true));run.append(excluded);
+    const raw=mgEl("details","zlm-compact-details");raw.id="zlm-injection-raw";raw.open=wasRawOpen;raw.append(mgEl("summary","","실제 주입 원문"),mgEl("pre","zlm-injection-raw-text",injection.text||""));run.append(raw);
   }
   async function refreshPanel() {
     const [state, settings, secrets] = await Promise.all([getState(), getSettings(), getSecrets()]);
