@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.83
+// @version      1.8.84
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.83";
+  const ZEROBOOK_VERSION="1.8.84";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2151,7 +2151,7 @@
     let chars=2,unrelatedChars=0;
     const priority=c=>["fixed","state"].includes(c.type)?2:(api&&c.type==="thread"&&["active","planned","pending"].includes(c.life))?1:0;
     for(const {c,score} of rank.sort((a,b)=>Number(priority(b.c)===2)-Number(priority(a.c)===2)||b.score-a.score||priority(b.c)-priority(a.c)||b.c.updatedAt-a.c.updatedAt)){
-      const v={id:c.id,type:c.type,title:c.title,body:c.body,date:c.date,keywords:c.keywords,readOnly:c.source!=="memory-ai"||isLocked(c)||memoryAvailability(c.availability)!=="active",availability:memoryAvailability(c.availability),notKnows:c.notKnows,knowledgeDetail:c.knowledgeDetail,...(c.people.length?{people:c.people}:{}),...(c.knows.length?{knows:c.knows}:{}),...(c.uncertain.length?{uncertain:c.uncertain}:{}),...(c.life!=="active"?{life:c.life}:{})};
+      const v={id:c.id,type:c.type,title:c.title,body:c.body,date:c.date,keywords:c.keywords,readOnly:c.source!=="memory-ai"||isLocked(c)||memoryAvailability(c.availability)!=="active",availability:memoryAvailability(c.availability),notKnows:c.notKnows,knowledgeDetail:c.knowledgeDetail,...(c.suspects?.length?{suspects:c.suspects}:{}),...(c.mistaken?.length?{mistaken:c.mistaken}:{}),...(c.hiding?.length?{hiding:c.hiding}:{}),...(c.people.length?{people:c.people}:{}),...(c.knows.length?{knows:c.knows}:{}),...(c.uncertain.length?{uncertain:c.uncertain}:{}),...(c.life!=="active"?{life:c.life}:{})};
       const size=JSON.stringify(v).length+1,unrelated=api&&!priority(c)&&!score;
       // Keep complete cards and exact IDs; reserve room for recent unrelated records, never trim their bodies.
       if(chars+size>28000||unrelated&&chars+size>12000&&unrelatedChars+size>4000)continue;
@@ -2170,7 +2170,19 @@
       if(typeof c.date!=="string"||c.date.length>80)validationFailure("updates",i+1,"date","date는 80자 이하 문자열이어야 합니다. 날짜 미확인 시 빈 문자열을 사용하세요.");
       if(c.id&&ids.has(c.id))validationFailure("updates",i+1,"id","기억 변경 ID 중복");if(c.id)ids.add(c.id);
       const v=validateEvidenceCard(c,refs,"updates",i+1);
-      const meta={};for(const k of ["people","knows","uncertain","notKnows"]){if(c[k]!==undefined){if(!Array.isArray(c[k])||c[k].length>40||c[k].some(x=>typeof x!=="string"||x.length>100))validationFailure("updates",i+1,"people",k+"는 최대 40개의 인물 이름 문자열 배열이어야 합니다.");meta[k]=memoryNames(c[k]);}}
+      const meta={};for(const k of ["people","knows","uncertain","notKnows","suspects","mistaken","hiding"]){if(c[k]!==undefined){if(!Array.isArray(c[k])||c[k].length>40||c[k].some(x=>typeof x!=="string"||x.length>100))validationFailure("updates",i+1,"people",k+"는 최대 40개의 인물 이름 문자열 배열이어야 합니다.");meta[k]=memoryNames(c[k]);}}
+      const conflict=()=>validationFailure("updates",i+1,"people","같은 인물의 인지 상태가 충돌해요. 인지·미확인·모름 중 하나만 지정하세요.");
+      if(meta.suspects?.some(n=>meta.mistaken?.includes(n)))conflict();
+      const extend=(key,values)=>{
+        if(!values.length)return;
+        const names=[...new Set([...(meta[key]||[]),...values])];
+        if(names.length>40)conflict();
+        meta[key]=names;
+      };
+      extend("knows",meta.hiding||[]);
+      extend("uncertain",[...(meta.suspects||[]),...(meta.mistaken||[])]);
+      if(meta.knows?.some(n=>meta.notKnows?.includes(n)||meta.uncertain?.includes(n))||
+         meta.uncertain?.some(n=>meta.notKnows?.includes(n)))conflict();
       if(c.knowledgeDetail!==undefined){if(typeof c.knowledgeDetail!=="string"||c.knowledgeDetail.length>2000)validationFailure("updates",i+1,"knowledgeDetail","인지 경위는 2000자 이하 문자열이어야 합니다.");meta.knowledgeDetail=c.knowledgeDetail.trim();}
       if(c.life!==undefined){if(!["active","planned","pending","resolved","cancelled","historical"].includes(c.life))validationFailure("updates",i+1,"life","기억 상태(life) 값이 올바르지 않습니다.");meta.life=c.life;}
       if(c.importance!==undefined){if(!Number.isInteger(c.importance)||c.importance<1||c.importance>5)validationFailure("updates",i+1,"importance","중요도(importance)는 1~5의 정수여야 합니다.");meta.importance=c.importance;}
@@ -2199,6 +2211,13 @@
       }
       if(u.type==="state"&&!old&&[...byId.values()].some(c=>noteKind(c)&&c.type==="state"&&!c.deleted&&!c.stale&&memoryAvailability(c.availability)==="active"&&isLocked(c)))continue;
       const next={...old,...u,id:old?.id||uid("memory"),collection:"memory",source:"memory-ai",locked:old?.locked||false,retention:old?.retention||1,importance:old?.importance??u.importance??3,people:u.people??old?.people??[],knows:u.knows??old?.knows??[],uncertain:u.uncertain??old?.uncertain??[],life:u.life??old?.life??"active",mode:old?.mode||noteDefaultMode(u.type),sourceRefs:[...new Set([...(old?.sourceRefs||[]),...u.sourceRefs])],...(old?.evidenceScope==="chunk"||u.evidenceScope==="chunk"?{evidenceScope:"chunk"}:{}),createdAt:old?.createdAt||stamp,updatedAt:Math.max(stamp,(old?.updatedAt||0)+1),deleted:false,stale:false};
+      // A confirmed change replaces the prior status for this person only.
+      for(const field of ["knows","uncertain","notKnows"]){
+        if(u[field]!==undefined)continue;
+        next[field]=(old?.[field]||[]).filter(n=>!u.knows?.includes(n)&&!u.uncertain?.includes(n)&&!u.notKnows?.includes(n));
+      }
+      if(u.suspects&&!u.mistaken)next.mistaken=old?.mistaken?.filter(n=>!u.suspects.includes(n));
+      if(u.mistaken&&!u.suspects)next.suspects=old?.suspects?.filter(n=>!u.mistaken.includes(n));
       if(next.type==="state"){for(const c of byId.values())if(c.id!==next.id&&noteKind(c)&&c.type==="state"&&c.source==="memory-ai"&&!isLocked(c)&&!c.deleted&&!c.stale&&memoryAvailability(c.availability)==="active")byId.set(c.id,{...c,availability:"superseded",supersededBy:next.id,updatedAt:Math.max(stamp,c.updatedAt+1)});}
       byId.set(next.id,next);byKey.set(noteKey(next),next);
     }
@@ -2206,7 +2225,7 @@
   }
   function noteDeltaInstructions(context){
     if(context===null)return "";
-    return "\nMaintain structured memory as incremental updates. Emit only new or changed items supported by the new source; do not repeat all prior records. Reuse the provided ID for the same event, preserving prior context and new outcomes; do not invent duplicate titles. Never resurrect a completed event as a current state. Allowed type values: "+AUTO_NOTE_TYPES.join(",")+". Category definitions: state = one persistent current-state record per room, titled 현재 상태; update its existing ID, omit fleeting outfits or repetitive scene details, distinguish planned/pending/completed/cancelled and never infer completion from silence. milestone = major turning point. spine = independent core narrative turning point with cause, consequence and connections to earlier events. episode = self-contained episode by confirmed in-world date; update the existing record for that date and retain its events, causes and outcomes; if date unknown use a distinct event title, never guess. event = distinct actual event; merge its continuous scenes while preserving cause-action-outcome; separate unrelated events. character = enduring character profile. relation = relationship and emotional trajectory. knowledge = character-specific knowledge and secrets. item = possessions and ownership/status. place = locations and organizations. world = world rules. thread = conflicts, promises and their resolution status; update resolved/cancelled records rather than deleting them. quote = significant dialogue. speech = character-specific forms of address and speech habits. Each item has {id,type,title,body,date,keywords,source,people,knows,uncertain,life,importance}; optional notKnows and knowledgeDetail. people,knows,uncertain,notKnows are arrays of actual character names. knows requires confirmed direct experience or communication. uncertain denotes uncertain knowledge or misconceptions; notKnows requires explicit evidence of ignorance, never mere absence of mention. knowledgeDetail records confirmed information source, messenger and in-world timing. Keep knowledge arrays mutually exclusive; remove a character from notKnows once they learn the fact. Distinguish facts from claims and misconceptions in body. life must be active/planned/pending/resolved/cancelled/historical; importance is integer 1-5; default to active and 3 when not established, and use empty arrays for unknown name lists. Explicit user corrections and verified source take priority. Correct related event, character, relation, knowledge, state and date records only where supported. Preserve unchanged existing facts; do not infer uncertain facts. For relation, people contains only actual parties; exactly two names for a two-person relation. Distinguish direction, current actual relationship and desired relationship in body. New id must be the empty string; Zerobook assigns IDs. Existing updates must use an exact editable supplied ID and preserve type. Never modify readOnly items or archived records; unavailable prior items are not deleted. title is stable, date is confirmed in-world event date (YYYY-MM-DD if complete, retain known month/day if year unknown, empty if unknown; never use real-world date or creation time), keywords is comma-separated relevant search terms including names/aliases where useful for memory notes (not lorebook triggers). source contains actual new-turn numbers; use [] when no exact turn can be established. No speculation or duplication. The updates array is the primary persistent structured memory, separate from the narrative summary and optional lorebook cards. Extract distinct supported changes across the entire supplied chunk rather than only the final scene. Keep a stable title and exact existing ID when extending a record; retain still-supported earlier facts and evidence, and distinguish a corrected fact from a later change in state. A relationship record must not collapse conflicting feelings into a mutual relationship. Do not duplicate a character profile merely because they appear again. Record supported character identities and enduring traits (one character card per identified person, with the person name in title and people), current state, meaningful events, relationships, knowledge, commitments and world facts as appropriate, even if also described in summary or cards. On initial extraction without existing structured records, extract supported durable facts and meaningful developments; do not treat summary or lorebook entries as existing structured records. For ongoing extraction, update existing records or create new records when the source supports a change. Only return updates: [] if the new RP genuinely contains no useful new or changed structured facts. Never invent filler.\n[Existing structured memory]\n"+JSON.stringify(context);
+    return "\nMaintain structured memory as incremental updates. Emit only new or changed items supported by the new source; do not repeat all prior records. Reuse the provided ID for the same event, preserving prior context and new outcomes; do not invent duplicate titles. Never resurrect a completed event as a current state. Allowed type values: "+AUTO_NOTE_TYPES.join(",")+". Category definitions: state = one persistent current-state record per room, titled 현재 상태; update its existing ID, omit fleeting outfits or repetitive scene details, distinguish planned/pending/completed/cancelled and never infer completion from silence. milestone = major turning point. spine = independent core narrative turning point with cause, consequence and connections to earlier events. episode = self-contained episode by confirmed in-world date; update the existing record for that date and retain its events, causes and outcomes; if date unknown use a distinct event title, never guess. event = distinct actual event; merge its continuous scenes while preserving cause-action-outcome; separate unrelated events. character = enduring character profile. relation = relationship and emotional trajectory. knowledge = character-specific knowledge and secrets. item = possessions and ownership/status. place = locations and organizations. world = world rules. thread = conflicts, promises and their resolution status; update resolved/cancelled records rather than deleting them. quote = significant dialogue. speech = character-specific forms of address and speech habits. Each item has {id,type,title,body,date,keywords,source,people,knows,uncertain,life,importance}; optional notKnows, knowledgeDetail, suspects, mistaken, hiding. Infer these only from direct evidence in the cited turns. suspects (suspicion) and mistaken (a false belief) are disjoint subsets of uncertain. hiding (known but actively concealed) is a subset of knows. Use [] to clear resolved statuses. In knowledgeDetail record the mistaken belief or who the secret is hidden from when explicit. people,knows,uncertain,notKnows are arrays of actual character names. knows requires confirmed direct experience or communication. uncertain denotes uncertain knowledge or misconceptions; notKnows requires explicit evidence of ignorance, never mere absence of mention. knowledgeDetail records confirmed information source, messenger and in-world timing. Keep knows, uncertain and notKnows mutually exclusive; remove a character from notKnows once they learn the fact. Distinguish facts from claims and misconceptions in body. life must be active/planned/pending/resolved/cancelled/historical; importance is integer 1-5; default to active and 3 when not established, and use empty arrays for unknown name lists. Explicit user corrections and verified source take priority. Correct related event, character, relation, knowledge, state and date records only where supported. Preserve unchanged existing facts; do not infer uncertain facts. For relation, people contains only actual parties; exactly two names for a two-person relation. Distinguish direction, current actual relationship and desired relationship in body. New id must be the empty string; Zerobook assigns IDs. Existing updates must use an exact editable supplied ID and preserve type. Never modify readOnly items or archived records; unavailable prior items are not deleted. title is stable, date is confirmed in-world event date (YYYY-MM-DD if complete, retain known month/day if year unknown, empty if unknown; never use real-world date or creation time), keywords is comma-separated relevant search terms including names/aliases where useful for memory notes (not lorebook triggers). source contains actual new-turn numbers; use [] only for facts supported by the entire new chunk without an identifiable individual turn. No speculation or duplication. The updates array is the primary persistent structured memory, separate from the narrative summary and optional lorebook cards. Extract distinct supported changes across the entire supplied chunk rather than only the final scene. Keep a stable title and exact existing ID when extending a record; retain still-supported earlier facts and evidence, and distinguish a corrected fact from a later change in state. A relationship record must not collapse conflicting feelings into a mutual relationship. Do not duplicate a character profile merely because they appear again. Record supported character identities and enduring traits (one character card per identified person, with the person name in title and people), current state, meaningful events, relationships, knowledge, commitments and world facts as appropriate, even if also described in summary or cards. On initial extraction without existing structured records, extract supported durable facts and meaningful developments; do not treat summary or lorebook entries as existing structured records. For ongoing extraction, update existing records or create new records when the source supports a change. Only return updates: [] if the new RP genuinely contains no useful new or changed structured facts. Never invent filler.\n[Existing structured memory]\n"+JSON.stringify(context);
   }
   function normalizeNarrative(value){
     const v=value||{},strings=x=>Array.isArray(x)?x.filter(t=>typeof t==="string"):[];
@@ -2318,25 +2337,66 @@
     }
     return (a,b)=>ranks.get(b)-ranks.get(a)||(b.createdAt||0)-(a.createdAt||0)||String(a.id).localeCompare(String(b.id));
   }
+  // One selection pass, independent of the wire format and network transport.
+  function evidenceDiversity(){
+    const previous=new Map();
+    function signature(c){
+      if(!c.sourceRefs?.length||!["event","episode","spine","milestone"].includes(c.type))return null;
+      const text=c.body.normalize("NFKC").toLowerCase();
+      const terms=new Set(noteTerms(text));
+      if(terms.size<5)return null;
+      const facts=[c.date||"",c.life||"active",...[c.people,c.knows,c.notKnows,c.uncertain,c.hiding,c.mistaken,c.suspects].map(names=>[...(names||[])].sort()),c.knowledgeDetail||"",text.match(/\d+|않|못|없|아니|거절|취소|철회|미정|금지|실패|(?:^|\s)안\s|(?:\bnot\b|\bnever\b)/gu)||[]];
+      return {terms,key:JSON.stringify(facts),refs:c.sourceRefs};
+    }
+    function similar(row){
+      if(!row)return false;
+      for(const old of previous.get(row.key)||[]){
+        if(!row.refs.some(r=>old.refs.includes(r)))continue;
+        const small=row.terms.size<old.terms.size?row.terms:old.terms;
+        const large=small===row.terms?old.terms:row.terms;
+        if(small.size/large.size<.85)continue;
+        let match=0;
+        for(const word of small)if(large.has(word))match++;
+        if(match/(small.size+large.size-match)>=.84)return true;
+      }
+      return false;
+    }
+    function remember(row){
+      if(!row)return;
+      const group=previous.get(row.key)||[];
+      if(group.length<40)group.push(row);
+      previous.set(row.key,group);
+    }
+    return {signature,similar,remember};
+  }
   function memoryWithCards(room,query,allowed,contextOverride=null,retained={},semantic={},budget=null){
     const policy=normalizeInjectionBudget(budget),custom=policy.mode==="custom",counts={recent:0,related:0,lore:0},selectedIds=new Set();
     const n=normalizeNarrative(room.narrative),q=String(query||"").normalize("NFKC").toLowerCase(),picked=[],skipped=[],valid=room.archiveLedger?.verifiedAt?archiveFreshRefs(room):null;
     const context=contextOverride===null?(room.turns||[]).filter(t=>!isOoc(t.user)).slice(-3).map(t=>clean(t.user)+"\n"+clean(t.ai)).join("\n"):String(contextOverride);
     const summary=n.text&&!n.stale&&(!valid||n.refs.every(ref=>valid.has(ref)))?n.text:"";
     const groups={fixed:[],state:[],narrative:[],pinned:[],lore:[],memory:[]},headers={fixed:"# 고정 설정",state:"# 현재 상태",narrative:"# 서사 요약",pinned:"# 상시 기억",lore:"# 로어북",memory:"# 관련 기억"};
-    const visible=visibleCards(room),guard=sceneKnowledgeGuard(visible,context),autoBodies=new Set(),sources=new Map();
+    const visible=visibleCards(room),guard=sceneKnowledgeGuard(visible.filter(c=>!valid||!c.sourceRefs?.some(r=>!valid.has(r))),context),autoBodies=new Set(),sources=new Map();
     const normalizedBody=c=>c.body.normalize("NFKC").trim().replace(/\s+/g," ");
-    let used=0;const seen=new Set();
+    let used=0;
+    const seen=new Set(),diversity=evidenceDiversity(),groupCosts=new Map();
     const add=(group,c,reason,countKind=group==="lore"?"lore":group==="memory"?"related":null)=>{
       const value=group==="narrative"?c.body:"### "+(noteKind(c)?"["+CARD_TYPES[c.type]+"] ":"")+c.title+(c.date?" · "+c.date:"")+"\n"+knowledgeText(c);
       const sig=group+"|"+c.title+"|"+knowledgeText(c).trim();if(seen.has(sig)){skipped.push({id:c.id,title:c.title,reason:"동일 내용 중복"});return false;}
       const automatic=group==="memory"&&c.mode!=="always",body=normalizedBody(c);
       const identity=automatic||group==="pinned"?JSON.stringify([body,c.date||"",c.people||[],c.knows||[],c.notKnows||[],c.uncertain||[],c.life||"",c.knowledgeDetail||"",c.hiding||[],c.suspects||[],c.mistaken||[]]):"";
       if(automatic&&autoBodies.has(identity)){skipped.push({id:c.id,title:c.title,reason:"동일한 사실이 이미 포함됨"});return false;}
+      const evidence=automatic?diversity.signature(c):null;
+      if(automatic&&memoryImportance(c.importance)<5&&diversity.similar(evidence)){
+        skipped.push({id:c.id,title:c.title,reason:"같은 근거의 유사 사건"});return false;
+      }
       if(custom&&countKind&&counts[countKind]>=policy.counts[countKind]){skipped.push({id:c.id,title:c.title,reason:"분류별 개수 상한"});return false;}
-      if(custom&&carrierEscapeComment(headers[group]+"\n"+[...groups[group],value].join("\n\n")).length>policy.caps[group]){skipped.push({id:c.id,title:c.title,reason:"분류별 글자 수 상한"});return false;}
-      const extra=value.length+(groups[group].length?2:headers[group].length+1+(used?2:0));
+      const escaped=carrierEscapeComment("\n"+value).length-1;
+      const groupCost=(groupCosts.get(group)||0)+escaped+(groups[group].length?2:headers[group].length+1);
+      if(custom&&groupCost>policy.caps[group]){skipped.push({id:c.id,title:c.title,reason:"분류별 글자 수 상한"});return false;}
+      const extra=escaped+(groups[group].length?2:headers[group].length+1+(used?2:0));
       if(used+extra>allowed){skipped.push({id:c.id,title:c.title,reason:"용량 초과"});return false;}
+      groupCosts.set(group,groupCost);
+      diversity.remember(evidence);
       if(group==="memory"||group==="pinned")autoBodies.add(identity);
       if(automatic&&c.sourceRefs?.length)for(const ref of c.sourceRefs)sources.set(ref,(sources.get(ref)||0)+1);
       used+=extra;seen.add(sig);selectedIds.add(c.id);if(countKind)counts[countKind]++;groups[group].push(value);picked.push({id:c.id,title:c.title,type:c.type,section:group,chars:value.length,reason});return true;
@@ -2376,22 +2436,48 @@
       recent.sort(sourceRecency(recent,room));
       for(const c of recent){if(counts.recent>=policy.counts.recent)break;if(!selectedIds.has(c.id))add("memory",c,"최근 사건","recent");}
     }
+    const loreQueue=[];
     for(const c of active.filter(c=>!noteKind(c)).sort((a,b)=>memoryImportance(b.importance)-memoryImportance(a.importance)||b.updatedAt-a.updatedAt)){
-      const result=loreActivation(c,q,context,retained[c.id]||false);if(result.ok)add("lore",c,result.reason);else skipped.push({id:c.id,title:c.title,reason:result.reason});
+      const result=loreActivation(c,q,context,retained[c.id]||false);
+      if(!result.ok)skipped.push({id:c.id,title:c.title,reason:result.reason});
+      else if(custom||c.mode==="always")add("lore",c,result.reason);
+      else loreQueue.push({c,reason:result.reason});
     }
-    // Defer overlapping evidence rather than discarding distinct facts from the same turn.
-    const deferred=[];
+    const queues={recent:[],related:[],lore:loreQueue};
     for(const {c,score,local,hit} of rank){
       if(c.mode!=="auto"||selectedIds.has(c.id))continue;
       const reason=shortTerm.has(c.id)?"최근 장면 · 관련 사건":score>0?(local>0?"장면 관련 · "+(hit.join(", ")||"날짜"):"의미검색 · "+Number(semantic[c.id]).toFixed(2)):Object.hasOwn(retained,c.id)?"연속 유지":"";
       if(!reason){skipped.push({id:c.id,title:c.title,reason:"관련성 부족"});continue;}
-      if(c.sourceRefs?.length&&c.sourceRefs.every(r=>sources.has(r))&&memoryImportance(c.importance)<5)deferred.push({c,reason});
-      else add("memory",c,reason);
+      queues[shortTerm.has(c.id)?"recent":"related"].push({c,reason});
     }
-    for(const {c,reason} of deferred)add("memory",c,reason+" · 근거 중복 후순위");
+    // Soft allocations protect each active category; give all unused capacity back in pass two.
+    const free=Math.max(0,allowed-used),weights={recent:3,related:4,lore:3};
+    const keys=Object.keys(queues).filter(k=>queues[k].length);
+    const total=keys.reduce((sum,k)=>sum+weights[k],0),overflow=[],overlap=[];
+    const include=({c,reason},k)=>{
+      if(k!=="lore"&&c.sourceRefs?.length&&c.sourceRefs.every(r=>sources.has(r))&&memoryImportance(c.importance)<5){
+        overlap.push({c,reason});return;
+      }
+      add(k==="lore"?"lore":"memory",c,reason);
+    };
+    for(const k of keys){
+      let share=custom?Infinity:Math.floor(free*weights[k]/total);
+      for(const item of queues[k]){
+        const {c}=item;
+        if(c.body.length+c.title.length+12>share){overflow.push({item,k});continue;}
+        const before=used;
+        include(item,k);share-=used-before;
+      }
+    }
+    overflow.sort((a,b)=>memoryImportance(b.item.c.importance)-memoryImportance(a.item.c.importance));
+    for(const {item,k} of overflow)include(item,k);
+    for(const {c,reason} of overlap)add("memory",c,reason+" · 근거 중복 후순위");
     const validSegments=normalizeSegments(room.segments).filter(x=>!valid||x.refs.every(ref=>valid.has(ref)));
-    const candidates=validSegments.filter(s=>!s.refs.length||!s.refs.some(r=>blockedRefs.has(r))&&!s.refs.every(r=>sources.has(r))).map(x=>{const c={id:x.id,title:"구간 요약",body:x.text,keywords:"",type:"event",collection:"memory",date:"",updatedAt:x.updatedAt,importance:3};return {c,score:noteScore(c,q,context,new Map(),validSegments.length).score,level:x.level};}).filter(x=>x.score>=4).sort((a,b)=>b.score-a.score||a.level-b.level).slice(0,6);
-    for(const {c} of candidates)add("memory",c,"관련 과거 구간");
+    const candidates=validSegments.filter(s=>!s.refs.length||!s.refs.some(r=>blockedRefs.has(r))&&!s.refs.every(r=>sources.has(r))).map(x=>{const c={id:x.id,title:"구간 요약",body:x.text,keywords:"",type:"event",sourceRefs:x.refs,collection:"memory",date:"",updatedAt:x.updatedAt,importance:3};return {c,score:noteScore(c,q,context,new Map(),validSegments.length).score,level:x.level};}).filter(x=>x.score>=4).sort((a,b)=>b.score-a.score||a.level-b.level).slice(0,6);
+    for(const {c} of candidates){
+      if(c.sourceRefs.every(ref=>sources.has(ref)))continue;
+      add("memory",c,"관련 과거 구간");
+    }
     const sectionTexts=Object.fromEntries(Object.keys(groups).filter(k=>groups[k].length).map(k=>[k,headers[k]+"\n"+groups[k].join("\n\n")]));
     const text=Object.values(sectionTexts).join("\n\n");
     const size=k=>groups[k].length?headers[k].length+1+groups[k].join("\n\n").length:0;
@@ -2839,6 +2925,16 @@
     if(!v||v.id!==j.messageId||v.roomId!==j.roomId){carrierStep(j.roomId,checkPoint,{...details,ok:false,detailCode:"missing"});throw Error("최근 대화에서 대상 답변 확인 불가");}
     return v;
   }
+  async function verifyCarrierPart(value,j,text,details,stage){
+    if(sameCarrierPart(value,j,text))return;
+    const response=stage==="verify-response";
+    carrierStep(j.roomId,stage,{...details,ok:false,detailCode:carrierDifference(value,j,text)});
+    if(j.layout===6){
+      await set("zetaMemory.v2.multiBlocked."+j.roomId,"verification-failed");
+      memoryDiag(j.roomId,"multi-verification-failed",{reason:response?"response-mismatch":"readback-mismatch"});
+    }
+    throw Error(response?"저장 응답 원문·화자 불일치 · 백업 유지":"서버 재조회 불일치 · 백업 유지");
+  }
   async function putCarrier(transport,j,text,info={}){
     if(hostRoomId()!==j.roomId)throw Error("방 변경으로 저장 중단");
     const id=crypto.randomUUID?.();if(!id)throw Error("요청 ID 생성 실패");
@@ -2847,9 +2943,9 @@
     const details={...info,wireBytes:encoder.encode(body).length,wireChars:wire.length,originalChars:j.original.length,parts:j.parts?.length||1};
     const raw=await carrierFetch(transport,url,"PUT",body,j.roomId,text===j.original?"restore":"write",details);
     const v=candidateFromResponse(raw,j.candidateId);
-    if(!sameCarrierPart(v,j,text)){carrierStep(j.roomId,"verify-response",{...details,ok:false,detailCode:carrierDifference(v,j,text)});if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,"verification-failed");memoryDiag(j.roomId,"multi-verification-failed",{reason:"response-mismatch"});}throw Error("저장 응답 원문·화자 불일치 · 백업 유지");}
+    await verifyCarrierPart(v,j,text,details,"verify-response");
     const confirmed=await readCarrier(transport,j,"verify-read",details);
-    if(!sameCarrierPart(confirmed,j,text)){carrierStep(j.roomId,"verify-read",{...details,ok:false,detailCode:carrierDifference(confirmed,j,text)});if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,"verification-failed");memoryDiag(j.roomId,"multi-verification-failed",{reason:"readback-mismatch"});}throw Error("서버 재조회 불일치 · 백업 유지");}
+    await verifyCarrierPart(confirmed,j,text,details,"verify-read");
   }
   async function restoreCarrier(transport,j){
     if(hostRoomId()!==j.roomId)throw Error("방 변경으로 복원 중단");
@@ -3127,13 +3223,67 @@
     if(!last&&freshTarget&&events.some(x=>x?.carrierReject==="multi-blocked")&&
         !events.some(x=>x?.reason==="response-mismatch"||x?.reason==="readback-mismatch"))await set(key,false);
   }
+  function carrierReport(packet,kind){
+    if(!packet)return null;
+    const {text,picked,skipped,sections}=packet.selection;
+    const method={regenerate:"삭제 후 재전송",send:"전송 직전",reroll:"다시 생성"}[kind]||"AI 답변";
+    return {method,at:now(),chars:text.length,picked,skipped,sections,text};
+  }
+  async function writeCarrierPacket(transport,j,packet,kind,queryKey,limit,buildPacket,capture,assertCurrent){
+    const {roomId,original}=j;
+    for(let attempt=0;attempt<2;attempt++){
+      assertCurrent();
+      const desired=packet.body;
+      const receipt={queryKey,usage:packet.usage,picked:packet.selection.picked};
+      const next={...j,receipt,injected:desired,limit,phase:"pending"};
+      await set(carrierKey(roomId),next);
+      const info={kind,attemptNo:attempt+1,limit,memoryChars:packet.selection.text.length},started=Date.now();
+      assertCurrent();
+      try{
+        await putCarrier(transport,next,desired,info);
+        if(attempt)carrierStep(roomId,"verified",{...info,ok:true,elapsedMs:Date.now()-started});
+      }catch(e){
+        if(next.layout===6)memoryDiag(roomId,"multi-write-error",{reason:diagReason(e)});
+        if(e.carrierMethod!=="PUT"||![400,413].includes(e.carrierStatus))throw e;
+        const fresh=await readCarrier(transport,next,"original-check",info);
+        const unchanged=sameCarrierPart(fresh,next,original);
+        if(hostRoomId()!==roomId||!unchanged||(j.layout===6&&!multiCarrier(fresh))){
+          const detailCode=hostRoomId()!==roomId?"room-switch":unchanged?"unsafe":carrierDifference(fresh,next,original);
+          carrierStep(roomId,"original-check",{...info,ok:false,detailCode});
+          throw Error("저장 거절 후 원문 변경 · 백업 유지");
+        }
+        carrierStep(roomId,"original-check",{...info,ok:true,detailCode:"unchanged"});
+        await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
+        if(attempt){carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"retry-exhausted"});throw e;}
+        limit=Math.min(10000,Math.floor((desired.length+original.length)/2));
+        const smaller=buildPacket(limit);
+        if(!smaller||smaller.body.length>=desired.length||smaller.body===original){
+          carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"no-space"});throw e;
+        }
+        if(capture)capture.retried=true;
+        packet=smaller;
+        carrierStep(roomId,"retry",{kind,attemptNo:2,limit,memoryChars:packet.selection.text.length});
+        recordSelection(roomId,packet,kind,limit,original);
+        continue;
+      }
+      await set(carrierKey(roomId),{...next,phase:"verified"});
+      return packet;
+    }
+    throw Error("저장 재시도 한도 초과");
+  }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply="",capture=null){
     return withCarrierLock(roomId,async()=>{
+      const sourceEpoch=archiveSourceEpoch;
+      const assertCurrent=()=>{
+        if(hostRoomId()!==roomId||sourceEpoch!==archiveSourceEpoch)throw Error("방 또는 답변 변경 · 이전 요청 중단");
+      };
+      assertCurrent();
       if(capture)capture.operation=kind;
       let active=await get(carrierKey(roomId),null);
       if(active&&active.roomId!==roomId)throw Error("기억 백업 방 불일치");
       const raw=await carrierFetch(transport,"https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(roomId)+"/messages?limit=10","GET",undefined,roomId,"history",{kind});
       const list=parseRoomResponse(raw).messages,plan=carrierHistoryPlan(list,roomId,kind,expectedReply);
+      assertCurrent();
       const target=plan.target;
       if(kind==="reroll"||kind==="regenerate")query=plan.query;
       memoryDiag(roomId,"carrier-context",{kind,queryChars:query.length,found:!!target,readOnly:plan.readOnly});
@@ -3181,17 +3331,19 @@
       if(kind==="send"&&(Object.keys(recall.active).length||room.cards.some(c=>c.mode==="auto"&&(c.retention>1||!noteKind(c)&&normalizeLoreRules(c.rules).cooldown>0)))){const latest=alignSpeakerHashes(ledgerRows(list),room.archiveLedger.rows).at(-1),known=room.archiveLedger.rows.at(-1);if(latest?.id!==known?.id||latest?.hash!==known?.hash){try{room=(await reconcileArchive(roomId,false)).room;recall=noteRecallPlan(room,await get(recallKey(roomId),{}));}catch(_){recall={...recall,valid:false,active:{}};}}}
       let semantic={};try{semantic=await semanticRecall(roomId,room,query,kind);}catch(e){memoryDiag(roomId,"semantic-fallback",{reason:diagReason(e)});}
       if(Object.keys(semantic).length)memoryDiag(roomId,"semantic-recall",{count:Object.keys(semantic).length});
-      let limit=options.limit;
-      const buildPacket=()=>memoryCarrierText(j.original,normalizeBlocks(room.longMemory.blocks,room.longMemory.content),room.turns,query,limit,room,context,recall.active,semantic,options.budget);
+      assertCurrent();
+      const blocks=normalizeBlocks(room.longMemory.blocks,room.longMemory.content);
+      const buildPacket=(limit=options.limit)=>{
+        const value=memoryCarrierText(j.original,blocks,room.turns,query,limit,room,context,recall.active,semantic,options.budget);
+        if(value&&j.layout===6)value.usage.prefix=0;
+        return value;
+      };
       let packet=buildPacket();
-      let desired=packet?.body||j.original;
+      const desired=packet?.body||j.original;
       recordSelection(roomId,packet,kind,options.limit,j.original);
-      const makeReport=()=>packet?{method:kind==="regenerate"?"삭제 후 재전송":kind==="send"?"전송 직전":kind==="reroll"?"다시 생성":"AI 답변",at:now(),chars:packet.selection.text.length,picked:packet.selection.picked,skipped:packet.selection.skipped,sections:packet.selection.sections,text:packet.selection.text}:null;
-      let report=makeReport();
-      const receipt=()=>({queryKey,usage:packet.usage,picked:packet.selection.picked});
       if(plan.readOnly){
         const reused=!!packet&&sameCarrierPart(target,j,desired);
-        if(reused&&capture){capture.outcome="reused";capture.carrier=packet.usage;capture.report=report;}
+        if(reused&&capture){capture.outcome="reused";capture.carrier=packet.usage;capture.report=carrierReport(packet,kind);}
         if(!reused&&capture)capture.outcome="unverified";
         memoryDiag(roomId,reused?"carrier-reused":"carrier-skipped",{kind,reason:reused?"readback-match":"older-context-not-editable",modelRecallVerified:false});
         return reused;
@@ -3201,51 +3353,21 @@
           // Restore only the currently selected target, never a displaced older reply.
           await restoreCarrier(transport,j);
         }
-        if(desired!==j.original){
-          for(let attempt=0;;attempt++){
-            const next={...j,receipt:receipt(),injected:desired,limit,phase:"pending"};
-            await set(carrierKey(roomId),next);
-            const info={kind,attemptNo:attempt+1,limit,memoryChars:packet.selection.text.length},started=Date.now();
-            try{
-              await putCarrier(transport,next,desired,info);
-              if(attempt)carrierStep(roomId,"verified",{...info,ok:true,elapsedMs:Date.now()-started});
-            }catch(e){
-              if(next.layout===6)memoryDiag(roomId,"multi-write-error",{reason:diagReason(e)});
-              if(e.carrierMethod!=="PUT"||![400,413].includes(e.carrierStatus))throw e;
-              const fresh=await readCarrier(transport,next,"original-check",info);
-              if(hostRoomId()!==roomId||!sameCarrierPart(fresh,next,j.original)||
-                (j.layout===6&&!multiCarrier(fresh))){carrierStep(roomId,"original-check",{...info,ok:false,detailCode:hostRoomId()!==roomId?"room-switch":sameCarrierPart(fresh,next,j.original)?"unsafe":carrierDifference(fresh,next,j.original)});throw Error("저장 거절 후 원문 변경 · 백업 유지");}
-              carrierStep(roomId,"original-check",{...info,ok:true,detailCode:"unchanged"});
-              await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
-              if(attempt){carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"retry-exhausted"});throw e;}
-              limit=Math.min(10000,Math.floor((desired.length+j.original.length)/2));
-              const smaller=buildPacket();
-              if(!smaller||smaller.body.length>=desired.length||smaller.body===j.original){carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"no-space"});throw e;}
-              if(capture)capture.retried=true;
-              packet=smaller;
-              carrierStep(roomId,"retry",{kind,attemptNo:2,limit,memoryChars:packet.selection.text.length});
-              desired=packet.body;
-              report=makeReport();
-              recordSelection(roomId,packet,kind,limit,j.original);
-              continue;
-            }
-            await set(carrierKey(roomId),{...next,phase:"verified"});
-            break;
-          }
-
-        }
+        if(desired!==j.original)packet=await writeCarrierPacket(transport,j,packet,kind,queryKey,options.limit,buildPacket,capture,assertCurrent);
       }else if(desired!==j.original){
-        await set(carrierKey(roomId),{...j,receipt:receipt(),injected:desired,limit:options.limit,phase:"verified"});
+        const receipt={queryKey,usage:packet.usage,picked:packet.selection.picked};
+        await set(carrierKey(roomId),{...j,receipt,injected:desired,limit:options.limit,phase:"verified"});
       }else await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
       if(j.candidateId)await Promise.resolve(GM_deleteValue(parkedCarrierKey(roomId,j.candidateId)));
-      if(capture){capture.outcome=packet?"verified":"empty";capture.carrier=packet?.usage||{limit:options.limit,added:0,original:j.original.length,prefix:3,sections:{},budget:normalizeInjectionBudget(options.budget)};capture.report=report;}
+      const report=carrierReport(packet,kind);
+      if(capture){capture.outcome=packet?"verified":"empty";capture.carrier=packet?.usage||{limit:options.limit,added:0,original:j.original.length,prefix:j.layout===6?0:3,sections:{},budget:normalizeInjectionBudget(options.budget)};capture.report=report;}
       if(packet){
         if(kind==="send"){
           try{await set(recallKey(roomId),nextRecall(recall,packet.selection.picked,normalizeCards(room.cards),query));}
           catch(e){memoryDiag(roomId,"carrier-report-error",{reason:diagReason(e)});}
         }
         try{await set(libraryReportKey(roomId),report);}catch(e){memoryDiag(roomId,"carrier-report-error",{reason:diagReason(e)});}
-        memoryDiag(roomId,"carrier-verified",{kind,reused:sameCarrierPart(target,j,desired),modelRecallVerified:false});
+        memoryDiag(roomId,"carrier-verified",{kind,reused:sameCarrierPart(target,j,packet.body),modelRecallVerified:false});
       }else{memoryDiag(roomId,"carrier-skipped",{kind,reason:room.narrative.stale?"stale-summary":"no-memory-or-budget"});if(room.narrative.text&&!room.narrative.stale)carrierWarning("서사 요약 주입 공간 부족 또는 원문 변경");}
       return !!packet;
     });
@@ -3357,15 +3479,28 @@
       if(!route||route.roomId!==roomIdFromUrl())return original(input,init);
       const roomId=route.roomId,kind=route.kind,parentApi=!inChatFrame&&url.origin==="https://api.zeta-ai.io";if(!inChatFrame&&["delete","select-or-edit","edit","reroll"].includes(kind))invalidateSummarySource();diagIncrement("observedFetches");runtimeDiag("fetch-observed",{kind,parentApi});
       if(["delete","select-or-edit","edit"].includes(kind)){
+        const mutationEpoch=archiveSourceEpoch;
         diagIncrement("mutationFetches");let result;try{result=await original(input,init);}catch(e){memoryDiag(roomId,"fetch-error",{kind,reason:diagReason(e)});throw e;}
         memoryDiag(roomId,"mutation-response",{kind,status:result.status,ok:result.ok});
         if(result.ok){
           if(inChatFrame)window.parent.postMessage({bridge:BRIDGE,type:"lifecycle-refresh",roomId},HOST_ORIGIN);
-          else{
+          else if(mutationEpoch===archiveSourceEpoch&&roomId===hostRoomId()){
             scheduleArchiveRefresh(roomId,true);
             if(parentApi&&kind==="select-or-edit"){
               const t=transportFor(input,init),previous=carrierTasks.get(roomId);
-              const task=(async()=>{if(previous)await previous;const options=carrierOptions(await getSettings(),roomId);if(!options.enabled)return;await reconcileArchive(roomId,false);await prepareCarrier(roomId,t,options,"","post-select",route.target);})().catch(e=>{memoryDiag(roomId,"carrier-error",{kind:"post-select",reason:diagReason(e)});carrierWarning("후보 변경 후 기억 확인 실패: "+e.message);});
+              const selectionEpoch=archiveSourceEpoch;
+              const task=(async()=>{
+                if(previous)await previous;
+                const options=carrierOptions(await getSettings(),roomId);
+                if(!options.enabled||selectionEpoch!==archiveSourceEpoch||roomId!==hostRoomId())return;
+                await reconcileArchive(roomId,false);
+                if(selectionEpoch!==archiveSourceEpoch||roomId!==hostRoomId())return;
+                await prepareCarrier(roomId,t,options,"","post-select",route.target);
+              })().catch(e=>{
+                if(selectionEpoch!==archiveSourceEpoch)return;
+                memoryDiag(roomId,"carrier-error",{kind:"post-select",reason:diagReason(e)});
+                carrierWarning("후보 변경 후 기억 확인 실패: "+e.message);
+              });
               rememberTask(roomId,task);
             }
           }
@@ -6040,7 +6175,17 @@
     throw new Error('제타 API 연결을 찾지 못했어요. 채팅방을 새로고침한 뒤 다시 시도해 주세요.');
   }
 
-  async function requestRoomApi(roomId, resource, cursor = '') {
+  async function requestRoomApi(roomId,resource,cursor=""){
+    const epoch=archiveSourceEpoch;
+    try{return await requestRoomPage(roomId,resource,cursor);}
+    catch(e){
+      if(resource!=="messages"||!["timeout","network","http-502","http-503","http-504"].includes(diagReason(e)))throw e;
+      await new Promise(resolve=>setTimeout(resolve,450));
+      if(roomId!==hostRoomId()||epoch!==archiveSourceEpoch)throw e;
+      return requestRoomPage(roomId,resource,cursor);
+    }
+  }
+  async function requestRoomPage(roomId,resource,cursor){
     if (!['bookmarks', 'messages'].includes(resource) || !/^[A-Za-z0-9_-]{1,100}$/.test(roomId)) throw new Error('잘못된 내보내기 요청이에요.');
     const query = new URLSearchParams({limit:'50'});
     if (cursor) query.set('cursor',cursor);
@@ -6050,7 +6195,7 @@
       traceDiag(roomId,"archive-page-start",{resource,taskStage:"request",timeoutMs:20000,hasMore:!!cursor});
       const request = findSceneRequest(roomId);
       const response = await Promise.race([request({path:'/v1/rooms/'+roomId+'/'+resource+'?'+query,method:'GET',headers:{Accept:'application/json'}},{signal:controller.signal,redirect:'error'}),deadline]);
-      if (!response.ok) throw new Error('제타 '+resource+' API 응답 오류 ('+response.status+').');
+      if (!response.ok) throw Object.assign(Error("제타 "+resource+" API 응답 오류 ("+response.status+")."),{zlmReason:"http-"+response.status});
       const data=parseRoomResponse(await Promise.race([response.text(),deadline]),resource==="messages"?"messages":"items");traceDiag(roomId,"archive-page-end",{resource,status:response.status,taskStage:"body",ok:true,rows:data[resource==="messages"?"messages":"items"].length,hasMore:!!data.nextCursor,elapsedMs:Date.now()-diagStarted});memoryDiag(roomId,"room-api",{resource,status:response.status,ok:true,rows:data[resource==="messages"?"messages":"items"]?.length||0,elapsedMs:Date.now()-diagStarted});return data;
     } catch(e){traceDiag(roomId,"archive-error",{resource,taskStage:"request",reason:diagReason(e),elapsedMs:Date.now()-diagStarted,outcome:"error"});memoryDiag(roomId,"room-api-error",{resource,reason:diagReason(e),elapsedMs:Date.now()-diagStarted});throw e;}finally { clearTimeout(timeout); }
   }
@@ -6444,7 +6589,12 @@
     const valid=archiveFreshRefs(room);
     for(const card of room.cards)if(card.sourceRefs?.length&&card.sourceRefs.some(ref=>!valid.has(ref))&&!card.stale){card.stale=true;card.updatedAt=now();}
     if(prior.verifiedAt&&diff.changed.length)room.archiveLegacyStale=true;
-    if(room.archiveDraft?.refs?.some(ref=>!valid.has(ref)))room.archiveDraft={...room.archiveDraft,stale:true};
+    if(room.archiveDraft){
+      const d=room.archiveDraft,refs=[...(d.baseRefs||[]),...(d.refs||[])];
+      const changed=refs.some(ref=>!valid.has(ref));
+      const shifted=d.format==="narrative-api"&&archiveTurns(ledger.rows).filter(t=>!isOoc(t.user)).some((t,i)=>i<refs.length&&refs[i]!==t.ref);
+      if(changed||shifted)room.archiveDraft={...d,stale:true};
+    }
     room.archiveCoverage=room.archiveCoverage.filter(ref=>valid.has(ref));
     if(room.narrative?.refs?.length){
       const turns=archiveTurns(ledger.rows).filter(t=>!isOoc(t.user));
@@ -6456,7 +6606,7 @@
     }
     return diff;
   }
-  let archiveWork=Promise.resolve(),archiveRefreshTimer,archiveNeedsFull=false;
+  let archiveWork=Promise.resolve(),archiveRefreshTimer,archiveNeedsFull=false,refreshTicket=0;
   function archiveSerial(fn){const next=archiveWork.catch(()=>{}).then(fn);archiveWork=next.catch(()=>{});return next;}
   async function fetchArchiveLedger(id,full=false,onProgress,rechecking=false){
     const prior=(await getState()).rooms[id]?.archiveLedger;
@@ -6489,6 +6639,7 @@
     return {verifiedAt:now(),rows};
   }
   let ledgerWork=Promise.resolve();
+  const activeLedgerReads=new Map();
   // A receipt is valid only in this page session, after a completed full server scan.
   const SUMMARY_SOURCE_REUSE_MS=10*60*1000;
   let fullReadReceipt=null,archiveSourceEpoch=0;
@@ -6501,27 +6652,58 @@
     const room=(await getState()).rooms[id];
     return reconcileArchive(id,!canReuseSummarySource(id,room),onProgress);
   }
-  function reconcileArchive(id,full=false,onProgress){const task=ledgerWork.catch(()=>{}).then(()=>reconcileArchiveNow(id,full,onProgress));ledgerWork=task.catch(()=>{});return task;}
+  function reconcileArchive(id,full=false,onProgress){
+    // Only ongoing background reads of the same source generation may coalesce.
+    const key=JSON.stringify([id,!!full,archiveSourceEpoch]);
+    if(!onProgress&&activeLedgerReads.has(key))return activeLedgerReads.get(key);
+    const task=ledgerWork.then(()=>reconcileArchiveNow(id,full,onProgress));
+    ledgerWork=task.catch(()=>{});
+    if(!onProgress){
+      activeLedgerReads.set(key,task);
+      const release=()=>{if(activeLedgerReads.get(key)===task)activeLedgerReads.delete(key);};
+      task.then(release,release);
+    }
+    return task;
+  }
+  function recoverArchivePrefix(room,ledger,diff){
+    if(!room.narrative?.stale||room.initialBuild||room.importBuild||room.archiveDraft||room.auxJob)return;
+    const turns=archiveTurns(ledger.rows).filter(t=>!isOoc(t.user));
+    const match=matchingRevision(room,turns);
+    const last=room.narrative.last;
+    const prior=last?.baseRefs;
+    const validPrior=!!last?.baseText&&prior?.length&&prior.every((r,i)=>turns[i]?.ref===r);
+    if(match?.reason==="서사 갱신 전"&&(!validPrior||match.narrative.refs.length>=prior.length)){
+      restoreMemoryRevision(room,match,now());
+      diff.recovered=match.narrative.refs.length;
+    }else if(validPrior){
+      // A saved narrative base can outlive the bounded card history.
+      captureMemoryRevision(room,"직전 요약 복구 전");
+      const newer=new Set(last.refs||[]),stamp=now();
+      for(const c of room.cards){
+        if(c.source!=="memory-ai"||c.deleted||isLocked(c)||!c.sourceRefs?.some(ref=>newer.has(ref)))continue;
+        c.stale=true;c.updatedAt=stamp;
+      }
+      room.narrative={text:last.baseText,refs:[...prior],updatedAt:stamp,stale:false,last:null};
+      room.archiveCoverage=[...prior];diff.recovered=prior.length;
+    }
+  }
   async function reconcileArchiveNow(id,full=false,onProgress){
     if(inChatFrame||!id||id!==hostRoomId())throw Error("현재 대화방 확인 필요");
     const started=Date.now(),readEpoch=archiveSourceEpoch;traceDiag(id,"archive-read-start",{fullRead:full,taskStage:"archive-read"});let ledger;try{ledger=await fetchArchiveLedger(id,full,onProgress);}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-read",reason:diagReason(e),elapsedMs:Date.now()-started});throw e;}traceDiag(id,"archive-read-end",{fullRead:full,rows:ledger.rows.length,elapsedMs:Date.now()-started,ok:true});
-    const state=await getState(),room=state.rooms[id]||=normalizeRoom({},id),oldVerifiedAt=room.archiveLedger.verifiedAt,diff=invalidateArchive(room,ledger);
-    // Roll back only after a complete read and only to an exact source prefix.
-    if(id!==hostRoomId())throw Error("대화방 변경 · 수집 결과 저장 중단");
-    if(full&&readEpoch===archiveSourceEpoch&&diff.resumeTurns&&!room.initialBuild&&!room.importBuild&&!room.archiveDraft&&!room.auxJob){
-      const match=matchingRevision(room,archiveTurns(ledger.rows).filter(t=>!isOoc(t.user)));
-      if(match&&match.reason==="서사 갱신 전"){
-        restoreMemoryRevision(room,match,now());
-        diff.recovered=match.narrative.refs.length;
-      }
-    }
+    const state=await getState();
+    if(id!==hostRoomId()||readEpoch!==archiveSourceEpoch)throw Error("수집 도중 대화 변경 · 이전 원문 유지");
+    const room=state.rooms[id]||=normalizeRoom({},id);
+    const oldVerifiedAt=room.archiveLedger.verifiedAt,diff=invalidateArchive(room,ledger);
+    if(full)recoverArchivePrefix(room,ledger,diff);
     const identity=currentRoomIdentity(id);room.roomTitle=identity.title||room.roomTitle;if(identity.names.length)room.participantNames=identity.names;
     const completed=archiveTurns(ledger.rows),stamp=now(),previous=new Map(room.turns.map(t=>[t.turnId,t]));
     room.turns=completed.slice(-MAX_TURNS).map((t,i)=>({turnId:t.turnId,user:t.user,ai:t.ai,timestamp:previous.get(t.turnId)?.timestamp||stamp-MAX_TURNS+i,updatedAt:stamp}));
     room.seenTurnIds=[...new Set([...room.seenTurnIds,...room.turns.map(t=>t.turnId)])].slice(-5000);
     memoryDiag(id,"ledger-verified",{full,rows:ledger.rows.length,turns:completed.length,changed:diff.changed.length,added:diff.added,summaryStale:room.narrative.stale});
-    room.updatedAt=now();const saving=Date.now();traceDiag(id,"archive-save-start",{taskStage:"archive-save",rows:ledger.rows.length});try{await saveState(state,"원문 확인");}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-save",reason:diagReason(e),elapsedMs:Date.now()-saving});throw e;}traceDiag(id,"archive-save-end",{ok:true,rows:ledger.rows.length,elapsedMs:Date.now()-saving});
-    if(diff.recovered)showToast("원문이 일치하는 "+diff.recovered+"턴까지 복원했어요. 이후 대화는 다시 요약할 수 있어요.");
+    room.updatedAt=now();
+    const saving=Date.now();
+    traceDiag(id,"archive-save-start",{taskStage:"archive-save",rows:ledger.rows.length});try{await saveState(state,"원문 확인");}catch(e){traceDiag(id,"archive-error",{taskStage:"archive-save",reason:diagReason(e),elapsedMs:Date.now()-saving});throw e;}traceDiag(id,"archive-save-end",{ok:true,rows:ledger.rows.length,elapsedMs:Date.now()-saving});
+    if(diff.recovered&&id===hostRoomId())showToast("원문이 일치하는 "+diff.recovered+"턴까지 복원했어요. 이후 대화는 다시 요약할 수 있어요.");
     if(readEpoch===archiveSourceEpoch){
       if(full)fullReadReceipt={id,verifiedAt:ledger.verifiedAt,fullAt:now(),epoch:readEpoch};
       else if(fullReadReceipt?.id===id&&fullReadReceipt.verifiedAt===oldVerifiedAt)fullReadReceipt={...fullReadReceipt,verifiedAt:ledger.verifiedAt};
@@ -6530,13 +6712,19 @@
   }
   function scheduleArchiveRefresh(id,full=false){
     if(inChatFrame||id!==hostRoomId())return;
-    if(full)invalidateSummarySource();archiveNeedsFull=archiveNeedsFull||full;clearTimeout(archiveRefreshTimer);
+    const ticket=++refreshTicket;
+    if(full)invalidateSummarySource();
+    archiveNeedsFull=archiveNeedsFull||full;
+    clearTimeout(archiveRefreshTimer);
     archiveRefreshTimer=setTimeout(()=>archiveSerial(async()=>{
-      if(id!==hostRoomId())return;
+      if(id!==hostRoomId()||ticket!==refreshTicket)return;
       const checkFull=archiveNeedsFull;archiveNeedsFull=false;
-      const {room}=await reconcileArchive(id,checkFull,()=>{});
+      let room;
+      try{({room}=await reconcileArchive(id,checkFull));}
+      catch(e){if(checkFull&&id===hostRoomId())archiveNeedsFull=true;throw e;}
+      if(ticket!==refreshTicket||id!==hostRoomId())return;
       await maybeGenerateArchiveDraft(id,room,false,null,checkFull);
-    }).catch(e=>{memoryDiag(id,"ledger-or-summary-error",{reason:diagReason(e)});console.warn("[제로북] 원문 확인 보류",e.message);if(id===hostRoomId())showToast("대화 수집 또는 자동 요약 실패 · "+(e.message||"원인 확인 필요"),true);}),1600);
+    }).catch(e=>{if(ticket!==refreshTicket||id!==hostRoomId())return;memoryDiag(id,"ledger-or-summary-error",{reason:diagReason(e)});console.warn("[제로북] 원문 확인 보류",e.message);if(id===hostRoomId())showToast("대화 수집 또는 자동 요약 실패 · "+(e.message||"원인 확인 필요"),true);}),1600);
   }
   const archiveInterval=n=>Math.max(1,Math.min(100,Math.floor(Number(n)||20)));
   function eligibleArchiveTurns(room,force=false,interval=20){
@@ -6614,14 +6802,17 @@
         const matches=existing.filter(x=>noteKind(x)&&!x.deleted&&!x.stale&&memoryAvailability(x.availability)==="active"&&noteKey(x)===noteKey(c));
         if(matches.length===1&&supplied.some(x=>x.id===matches[0].id)&&matches[0].source==="memory-ai"&&!isLocked(matches[0])){
           const old=matches[0];c.id=old.id;
-          if(c.type!=="state"&&typeof c.body==="string"&&old.body&&!c.body.includes(old.body))c.body=old.body+"\n"+c.body;
+          if(c.type!=="state"&&typeof c.body==="string"&&old.body&&!c.body.includes(old.body)){
+            validationFailure("updates",0,"id","기존 기억과 제목만 일치하고 내용이 달라요. 기존 사실과 변경 내용을 검토하세요.");
+          }
         }else if(matches.length){
           if(matches.some(x=>x.source!=="memory-ai"||isLocked(x)))validationFailure("updates",0,"id","기존 수동·잠금 기억과 제목이 겹칩니다. 자동 변경하지 않았습니다.");
           if(matches.length>1)validationFailure("updates",0,"id","동일 제목의 기존 기억이 여러 개 있어 수정 대상을 확정할 수 없습니다.");
+          if(matches[0].body!==c.body)validationFailure("updates",0,"id","이번 입력에 포함되지 않은 같은 제목의 기억이 있어요. 새 사실인지 확인하세요.");
           c.id="";
         }else c.id="";
       }
-      for(const k of ["people","knows","uncertain","notKnows"]){
+      for(const k of ["people","knows","uncertain","notKnows","suspects","mistaken","hiding"]){
         if(c[k]!==undefined){
           const names=Array.isArray(c[k])?c[k]:typeof c[k]==="string"?c[k].split(/[,，]/):null;
           if(names===null)delete c[k];else c[k]=[...new Set(names.filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x&&x.length<=100))].slice(0,40);
@@ -6712,6 +6903,20 @@
     throw Error("AI 응답 검증 실패");
   }
   async function maybeGenerateArchiveDraft(id,room,force=false,task=null,sourceReady=false){
+    const run=async()=>{
+      const current=(await getState()).rooms[id];
+      if(id!==hostRoomId()||!current)throw Error("대화방 변경 · 요약 중단");
+      return generateVerifiedSummary(id,current,force,task,sourceReady&&current.archiveLedger.verifiedAt===room.archiveLedger.verifiedAt);
+    };
+    if(!globalThis.navigator?.locks?.request)return run();
+    return navigator.locks.request("zerobook-summary:"+id,{mode:"exclusive",ifAvailable:true},lock=>{
+      if(lock)return run();
+      const message="다른 탭에서 이 방을 요약하고 있어요.";
+      if(task)endSummaryTask(task,"idle",message,null,"busy");
+      return {kind:"busy",message};
+    });
+  }
+  async function generateVerifiedSummary(id,room,force,task,sourceReady){
     let ownTask=false;
     try{
       summaryStep(task,2,"요약 조건과 기존 초안 확인 중","conditions");
@@ -6729,11 +6934,23 @@
       const context=notePromptContext(verified.cards,turns,true),memoryVersion=noteVersion(verified.cards),memoryIds=context.filter(c=>!c.readOnly).map(c=>c.id);
       summaryStep(task,3,refs.length+"턴 · "+apiLabels[cfg.apiProvider]+" AI 응답 대기 중 (요청 제한 "+(cfg.apiProvider==="openrouter"?5:3)+"분)");
       const {raw,parsed:checked}=await validatedNarrativeRequest(id,narrativePrompt(n.text,turns,max,false,context,combinedGuide(cfg)),refs,max,false,{maxTokens:memoryApiProfile(cfg.apiProvider+"/"+cfg.apiModels[cfg.apiProvider]).outputTokens,memoryTask:true,qualityBaseChars:n.text.length,qualityBaseRefs:n.refs.length,expectedModel:cfg.apiProvider+"/"+cfg.apiModels[cfg.apiProvider]},(phase,attempt)=>summaryStep(task,phase==="request"?3:4,(attempt>1?"형식 오류 재요청 · ":"")+(phase==="request"?"AI 응답 대기 중":"JSON 및 기억 근거 검증 중")),{cards:verified.cards,context});memoryDiag(id,"summary-draft-validated",{turns:refs.length,jsonChars:raw.length,updateCount:checked.updates.length,resultCardCount:checked.cards?.length||0,ok:true});
-      summaryStep(task,5,"요약 중 변경된 대화 확인 중");
-      const after=(await reconcileArchive(id,true,(page,count)=>summaryStep(task,5,"변경 여부 확인 · "+page+"페이지 · "+count+"개 메시지"))).room;narrativePrefix(after,[...n.refs,...refs]);
-      const state=await getState(),target=state.rooms[id];if(id!==hostRoomId()||!target||target.archiveDraft||target.narrative.updatedAt!==n.updatedAt||noteVersion(target.cards)!==memoryVersion)throw Error("서사·분류형 기억 또는 초안 변경");
-      summaryStep(task,6,"검증된 요약 초안 저장 중");
-      target.archiveDraft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};appendSummaryReviews(target,checked.reviews,refs);target.updatedAt=now();await saveState(state,"서사 요약 초안 생성");
+      // Store a validated response before the network recheck. Applying it still requires a fresh prefix check.
+      summaryStep(task,5,"요약 결과 임시 저장 중");
+      const state=await getState(),target=state.rooms[id];
+      if(!target||target.archiveDraft||target.narrative.updatedAt!==n.updatedAt||noteVersion(target.cards)!==memoryVersion){
+        if(target)await retainFailedApiResponse(id,raw,refs,Error("요약 중 기준 기억 변경 · 자동 적용 보류"),{});
+        throw Error("서사·분류형 기억 또는 초안 변경");
+      }
+      const draft={format:"narrative-api",memoryVersion,memoryIds,raw,refs,baseText:n.text,baseRefs:n.refs,baseVersion:n.updatedAt,max,createdAt:now(),stale:false};
+      target.archiveDraft=draft;
+      appendSummaryReviews(target,checked.reviews,refs);
+      target.updatedAt=now();
+      await saveState(state,"서사 요약 초안 생성");
+      if(id!==hostRoomId())throw Error("대화방 변경 · 요약 초안 보존");
+      summaryStep(task,6,"요약 중 변경된 대화 확인 중");
+      const after=(await reconcileArchive(id,true,(page,count)=>summaryStep(task,6,"변경 여부 확인 · "+page+"페이지 · "+count+"개 메시지"))).room;
+      if(after.archiveDraft?.createdAt!==draft.createdAt||after.archiveDraft.stale||after.narrative.updatedAt!==n.updatedAt||noteVersion(after.cards)!==memoryVersion)throw Error("기준 자료 변경 · 자동 반영 중단");
+      narrativePrefix(after,[...n.refs,...refs]);
       if(!cfg.reviewCards){summaryStep(task,7,"서사 요약·기억 노트 반영 중","apply-source");await commitArchiveDraft(id,raw,false,task,after.archiveLedger.verifiedAt);const result={kind:"saved",message:refs.length+"턴 요약 완료 · 서사 요약과 기억 노트에 반영했어요."+(checked.reviews.length?" · 검토 대기 "+checked.reviews.length+"건":"")};endSummaryTask(task,"success",result.message,null,"saved");return result;}
       summaryStep(task,7,"검토 대기 초안 준비 완료","review-ready");const result={kind:"review",message:refs.length+"턴 요약 완료 · 검토 대기 초안에서 확인하세요."+(checked.reviews.length?" · 문제 항목 "+checked.reviews.length+"건 별도 보관":"")};endSummaryTask(task,"success",result.message,null,"review");showToast(result.message);return result;
     }catch(e){if(ownTask){endSummaryTask(task,"error","자동 요약 실패 · "+task.detail+" · "+(e.message||"알 수 없는 오류"),e);}throw e;}
@@ -7227,7 +7444,7 @@
   `);
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { mergeInjectionHistory, mergeLastTurnInjection, injectionWidgetData, injectionStatus, sharedBranchSource, matchingRevision, messageTextParts, sourceRecency, speakerAwareText, ledgerRows, sceneKnowledgeGuard, narrativeQuality, apiRetryDelay, splitBuildPart, fetchHookPresent, cleanCopiedText, installClipboardCleaner, statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocMaskScopes, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { recoverArchivePrefix, evidenceDiversity, prepareApiNarrative, noteDeltaInstructions, mergeInjectionHistory, mergeLastTurnInjection, injectionWidgetData, injectionStatus, sharedBranchSource, matchingRevision, messageTextParts, sourceRecency, speakerAwareText, ledgerRows, sceneKnowledgeGuard, narrativeQuality, apiRetryDelay, splitBuildPart, fetchHookPresent, cleanCopiedText, installClipboardCleaner, statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocMaskScopes, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
