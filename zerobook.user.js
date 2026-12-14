@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.84
+// @version      1.8.85
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -47,12 +47,33 @@
   function isVersionedSceneUrl(raw) { try {const u=new URL(raw, location.href);return u.origin===FRAME_ORIGIN&&/^\/v\d+\/index\.html$/.test(u.pathname);}catch(_){return false;} }
   const chatFrames = () => [...document.querySelectorAll('iframe')].filter(f=>isVersionedSceneUrl(f.src));
   const hasChatFrame = () => !inChatFrame && chatFrames().length > 0;
+  const ZETA_UI=Object.freeze({
+    log:'[role="log"],[data-testid="chat-message-list"],[data-sentry-component="MessageList"]',
+    row:'[data-index][data-key],[id^="message-MESSAGE-"],[data-message-id],[data-testid="message"]',
+    body:'[data-sentry-component="BodyView"]',
+    text:'.chat,[data-testid="message-text"],[data-sentry-component="MessageText"]',
+    user:'.bg-bubble-user,[data-sentry-component="RightTextContent"],[data-message-role="user"],[data-role="user"]',
+    ai:'.message-context-menu-trigger.bg-gray-sub1,.message-context-menu-trigger.bg-gray-main,[data-sentry-component="NarratorBubble"],[data-message-role="assistant"],[data-role="assistant"]',
+    narrator:'[data-sentry-component="NarratorBubble"],.message-context-menu-trigger.bg-gray-main',
+    slide:'.swiper-slide',active:'.swiper-slide-active',
+    profile:'[data-testid="chat-header-profile"],header button[aria-label="Open plot profile"]',
+    scene:'[data-sentry-component="ChatRoomSceneRun"],[data-sentry-component="WebviewChatRoom"],main#contents',
+    model:'[data-testid="chat-header-model"],header button[aria-label="Select AI model"],header button[aria-label="AI 모델 선택"]',
+    captureAction:'button[aria-label="Select message to capture"],button[aria-label="캡처할 메시지 선택"]',
+    captureSave:'button[aria-label="Save captured image"],button[aria-label="Share captured image"],button[aria-label="캡처 이미지 저장"],button[aria-label="캡처 이미지 공유"],[data-testid="capture-preview-save"],[data-testid="capture-preview-share"]',
+    captureRoot:'[data-sentry-component="CapturePreview"],[data-testid="capture-preview"],[data-capture-page]',
+    captureHeader:'[data-zts-capture-header],[data-capture-page],[data-sentry-component="CapturePreview"],[data-sentry-component="CaptureModeHeader"],[data-testid="capture-mode-header-back"]',
+    plugin:'[data-plugin-id],[data-plugin-result],[data-testid="plugin-result"],[data-sentry-component="PluginResult"],[data-message-type="PLUGIN"]',
+    edit:'button[aria-label="Save edit"],button[aria-label="Cancel editing"],button[aria-label="수정 취소"]',
+    input:'textarea[placeholder="내용 입력하기"],textarea[data-testid="chat-input"]',
+    skip:'[hidden],[aria-hidden="true"],[inert],[contenteditable="true"],textarea,input,script,style,#zlm-overlay,#zerobook-diagnostic-modal'
+  });
   const roomUrl = roomId => HOST_ORIGIN + "/rooms/" + encodeURIComponent(roomId);
   // Archive UI and persistent state live in the parent; chat DOM remains in its frame.
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.84";
+  const ZEROBOOK_VERSION="1.8.85";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -86,7 +107,9 @@
   for(const k of ["cardIndex","sourceIndex"])DIAG_NUMERIC.add(k);
   DIAG_ENUMS.validationScope=["cards","updates","archive","response"];
   DIAG_ENUMS.validationField=["object","type","title","body","source","json","list","fields","id","state","people","life","importance","keywords","summary","segment","date"];
-  DIAG_EVENTS.add("carrier-step");
+  DIAG_EVENTS.add("carrier-step");DIAG_EVENTS.add("web-structure");
+  for(const key of ["webRows","webUserRows","webAiRows","webUnknownRows","webPluginRows","webTextNodes","webActiveSlides","webFrameVersion","webInputLimit","webEditLimit"])DIAG_NUMERIC.add(key);
+  for(const key of ["webLog","webCapture","webModel","webEditing","webFallback","webUnavailable"])DIAG_BOOLEAN.add(key);
   for(const key of ["attemptNo","wireBytes","wireChars","expectedRows","actualRows","firstDiff"])DIAG_NUMERIC.add(key);
   DIAG_ENUMS.checkPoint=["history","write","verify-response","verify-read","restore","original-check","retry","retry-stop","verified","archive-check"];
   DIAG_ENUMS.detailCode=["missing","parts","speaker","position","text","metadata","type","order","count","content","unchanged","unsafe","no-space","retry-exhausted","room-switch","request","invalid-response","unknown"];
@@ -169,7 +192,7 @@
     const ready=frames.filter(f=>{const p=readyFrames.get(f);return p&&Date.now()-p.at<5000;});
     let marker=false,hookPresent=false,fetchAvailable=false;try{marker=!!W.__zetaLongMemoryFetchHook;fetchAvailable=typeof W.fetch==="function";hookPresent=fetchHookPresent();}catch(_){}
     const g=typeof GM!=="undefined"?GM:null;
-    return diagnosticRecord({scriptVersion:ZEROBOOK_VERSION,frame:inChatFrame?"iframe":"parent",browserFamily:browser,browserVersion,osFamily:os,osVersion,manager,documentState:document.readyState,online:navigator.onLine!==false,documentHidden:!!document.hidden,viewportWidth:Math.round(innerWidth/10)*10,viewportHeight:Math.round((window.visualViewport?.height||innerHeight)/10)*10,unsafeWindowAvailable:typeof unsafeWindow!=="undefined",sameWindow:W===window,fetchAvailable,hookMarker:marker,hookPresent,frameReady,roomKnown:!!roomIdFromUrl(),inRoom:!!roomIdFromUrl(),frameCount:frames.length,visibleFrameCount:visible.length,readyFrameCount:ready.length,hasHostParam:!!new URLSearchParams(location.hash.slice(1)).get("host"),frameHostMatch:!inChatFrame||new URLSearchParams(location.hash.slice(1)).get("host")===HOST_ORIGIN,hasLog:!!document.querySelector('[role="log"]'),domRows:document.querySelectorAll('[role="log"] [data-index][data-key]').length,hasDock:!!document.querySelector('[data-testid="chat-bottom-dock"]'),hasInput:!!document.querySelector('[data-testid="composer-input-box"],textarea[aria-label="내용 입력하기"]'),hasButton:!!document.getElementById("zlm-button"),hasOverlay:!!document.getElementById("zlm-overlay"),hasStyle:!!document.querySelector('style[id^="zlm-"]')||!!document.getElementById("zlm-button")&&!!document.getElementById("zlm-button").shadowRoot?.querySelector("button"),gmGet:typeof GM_getValue==="function",gmSet:typeof GM_setValue==="function",gmDelete:typeof GM_deleteValue==="function",gmRequest:typeof GM_xmlhttpRequest==="function",gmStyle:typeof GM_addStyle==="function",gmMenu:typeof GM_registerMenuCommand==="function",gmModernGet:typeof g?.getValue==="function",gmModernSet:typeof g?.setValue==="function",gmModernRequest:typeof g?.xmlHttpRequest==="function",gmModernStyle:typeof g?.addStyle==="function",gmModernMenu:typeof g?.registerMenuCommand==="function",idbAvailable:typeof indexedDB!=="undefined",cryptoAvailable:!!window.crypto?.subtle,gzipAvailable:typeof CompressionStream==="function",messageChannelAvailable:typeof MessageChannel==="function",stage:diagStage});
+    return diagnosticRecord({...webStructure(),scriptVersion:ZEROBOOK_VERSION,frame:inChatFrame?"iframe":"parent",browserFamily:browser,browserVersion,osFamily:os,osVersion,manager,documentState:document.readyState,online:navigator.onLine!==false,documentHidden:!!document.hidden,viewportWidth:Math.round(innerWidth/10)*10,viewportHeight:Math.round((window.visualViewport?.height||innerHeight)/10)*10,unsafeWindowAvailable:typeof unsafeWindow!=="undefined",sameWindow:W===window,fetchAvailable,hookMarker:marker,hookPresent,frameReady,roomKnown:!!roomIdFromUrl(),inRoom:!!roomIdFromUrl(),frameCount:frames.length,visibleFrameCount:visible.length,readyFrameCount:ready.length,hasHostParam:!!new URLSearchParams(location.hash.slice(1)).get("host"),frameHostMatch:!inChatFrame||new URLSearchParams(location.hash.slice(1)).get("host")===HOST_ORIGIN,hasLog:!!document.querySelector('[role="log"]'),domRows:document.querySelectorAll('[role="log"] [data-index][data-key]').length,hasDock:!!document.querySelector('[data-testid="chat-bottom-dock"]'),hasInput:!!document.querySelector('[data-testid="composer-input-box"],textarea[aria-label="내용 입력하기"]'),hasButton:!!document.getElementById("zlm-button"),hasOverlay:!!document.getElementById("zlm-overlay"),hasStyle:!!document.querySelector('style[id^="zlm-"]')||!!document.getElementById("zlm-button")&&!!document.getElementById("zlm-button").shadowRoot?.querySelector("button"),gmGet:typeof GM_getValue==="function",gmSet:typeof GM_setValue==="function",gmDelete:typeof GM_deleteValue==="function",gmRequest:typeof GM_xmlhttpRequest==="function",gmStyle:typeof GM_addStyle==="function",gmMenu:typeof GM_registerMenuCommand==="function",gmModernGet:typeof g?.getValue==="function",gmModernSet:typeof g?.setValue==="function",gmModernRequest:typeof g?.xmlHttpRequest==="function",gmModernStyle:typeof g?.addStyle==="function",gmModernMenu:typeof g?.registerMenuCommand==="function",idbAvailable:typeof indexedDB!=="undefined",cryptoAvailable:!!window.crypto?.subtle,gzipAvailable:typeof CompressionStream==="function",messageChannelAvailable:typeof MessageChannel==="function",stage:diagStage});
   }
   function diagnosticErrorName(error){
     const name=String(error?.name||"");
@@ -1282,38 +1305,80 @@
     return (h >>> 0).toString(36);
   }
 
-  function collectDomTurns(limit = MAX_TURNS) {
-    const scene = document.querySelector('[role="log"]');
-    if (scene) {
-      const bodies = [...scene.querySelectorAll('[data-sentry-component="BodyView"], [data-index][data-key]')];
-      const rows = bodies.filter(n => !bodies.some(other => other !== n && other.contains(n) && other.matches('[data-index][data-key]')));
-      const turns = [];
-      let pending = null;
-      for (const row of rows) {
-        const body = row.matches('[data-sentry-component="BodyView"]') ? row : row.querySelector('[data-sentry-component="BodyView"]') || row;
-        const userBubble = body.querySelector('[data-sentry-component="RightTextContent"], .message-context-menu-trigger.bg-bubble-user');
-        const isUser = !body.querySelector('.swiper-slide') && Boolean(userBubble);
-        const contentRoot = isUser ? userBubble : body;
-        const chats = [...contentRoot.querySelectorAll('.chat')].filter(n => !n.closest('.swiper-slide') || n.closest('.swiper-slide-active'));
-        const value = clean(chats.length ? chats.map(n => n.innerText || n.textContent || "").join("\n") : (contentRoot.innerText || ""));
-        if (!value) continue;
-        if (isUser) {
-          if (pending?.ai) turns.push(pending);
-          pending = {user:value,ai:""};
-        } else if (pending) pending.ai = [pending.ai,value].filter(Boolean).join("\n");
-      }
-      if (pending?.ai) turns.push(pending);
-      if (turns.length || inChatFrame) return turns.slice(-limit);
+  function captureRoots(root){
+    const roots=new Set(root.querySelectorAll(ZETA_UI.captureRoot));
+    for(const action of root.querySelectorAll(ZETA_UI.captureSave)){
+      let panel=action.closest("header")?.parentElement;
+      while(panel&&panel!==document.body&&!panel.querySelector(ZETA_UI.text)&&!panel.querySelector(ZETA_UI.log))panel=panel.parentElement;
+      if(panel&&panel!==document.body&&!panel.querySelector(ZETA_UI.log))roots.add(panel);
     }
-    const nodes = [...document.querySelectorAll('[id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]')];
-    const texts = [];
-    for (const node of nodes) {
-      const text = clean(node.innerText || "");
-      if (text && texts[texts.length - 1] !== text) texts.push(text);
+    return [...roots];
+  }
+  function chatLayout(root=document){
+    const previews=captureRoots(root);
+    const allowed=n=>!n.closest(ZETA_UI.skip+","+ZETA_UI.plugin)&&!previews.some(p=>p.contains(n));
+    const logs=[...root.querySelectorAll(ZETA_UI.log)].filter(allowed);
+    const scene=logs.find(x=>x.getClientRects().length&&x.querySelector(ZETA_UI.row+","+ZETA_UI.body))||logs.find(x=>x.getClientRects().length);
+    const scope=scene||root;
+    const rows=[...scope.querySelectorAll(ZETA_UI.row+","+ZETA_UI.body)].filter(n=>
+      !n.parentElement?.closest(ZETA_UI.row+","+ZETA_UI.body)&&!n.closest(ZETA_UI.skip)&&!previews.some(p=>p.contains(n)));
+    return {scene,rows,previews};
+  }
+  function chatRow(row){
+    if(row.closest(ZETA_UI.plugin))return {role:"plugin",nodes:[]};
+    const nodes=[...row.querySelectorAll(ZETA_UI.text)].filter(n=>{
+      if(n.closest(ZETA_UI.skip+","+ZETA_UI.plugin)||n.parentElement?.closest(ZETA_UI.text))return false;
+      const slide=n.closest(ZETA_UI.slide);
+      return !slide||slide.matches(ZETA_UI.active);
+    });
+    const user=nodes.filter(n=>n.closest(ZETA_UI.user));
+    const ai=nodes.some(n=>n.closest(ZETA_UI.ai)||n.closest(ZETA_UI.active));
+    const role=user.length?"user":ai?"assistant":row.querySelector(ZETA_UI.plugin)?"plugin":"unknown";
+    return {role,nodes,user};
+  }
+  function webStructure(){
+    try{
+      const {scene,rows,previews}=chatLayout(),stats=rows.map(chatRow);
+      const editing=!!document.querySelector(ZETA_UI.edit);
+      const limit=sel=>Number([...document.querySelectorAll(sel)].find(n=>n.getClientRects().length)?.getAttribute("maxlength"))||0;
+      return {webLog:!!scene,webRows:rows.length,webUserRows:stats.filter(r=>r.role==="user").length,
+        webAiRows:stats.filter(r=>r.role==="assistant").length,webUnknownRows:stats.filter(r=>r.role==="unknown").length,
+        webPluginRows:stats.filter(r=>r.role==="plugin").length,webTextNodes:stats.reduce((n,r)=>n+r.nodes.length,0),
+        webActiveSlides:document.querySelectorAll(ZETA_UI.active).length,webModel:!!document.querySelector(ZETA_UI.model),
+        webCapture:!!previews.length||!!document.querySelector(ZETA_UI.captureAction),webEditing:editing,
+        webFallback:!!rows.length&&(!scene?.matches('[role="log"]')||!rows.some(r=>r.matches("[data-index][data-key]"))),
+        webUnavailable:!rows.length&&(inChatFrame||!!scene),webFrameVersion:inChatFrame?Number(location.pathname.match(/^\/v(\d+)/)?.[1]):undefined,
+        webInputLimit:limit(ZETA_UI.input)||undefined,webEditLimit:editing?limit("textarea[maxlength]")||undefined:undefined};
+    }catch(_){return {webUnavailable:true};}
+  }
+  let lastStructureReport="";
+  function inspectChatLayout(){
+    if(!inChatFrame||!frameRoomId||document.hidden)return;
+    const ui=webStructure();
+    const signature=[frameRoomId,ui.webUnavailable,ui.webFallback,!!ui.webUnknownRows,ui.webCapture,ui.webEditing,ui.webInputLimit,ui.webEditLimit].join("/");
+    if(signature===lastStructureReport)return;
+    lastStructureReport=signature;
+    runtimeDiag("web-structure",{...ui,ok:!ui.webUnavailable&&!ui.webUnknownRows});
+  }
+  function collectDomTurns(limit=MAX_TURNS){
+    const {rows}=chatLayout(),turns=[];
+    let pending=null;
+    const finish=()=>{if(pending?.ai)turns.push(pending);pending=null;};
+    for(const row of rows){
+      const {role,nodes,user}=chatRow(row);
+      if(role==="plugin")continue;
+      if(role==="unknown"){finish();continue;}
+      // OOC markers may span the right bubble and its sibling narrator blocks.
+      const raw=nodes.map(n=>n.innerText||n.textContent||"");
+      const parts=maskCarrierChunks(maskOocChunks(raw));
+      const value=clean(parts.filter((_,i)=>role!=="user"||user.includes(nodes[i])).join("\n"));
+      if(role==="user"){
+        finish();
+        if(value&&!value.includes(USER_OOC_START))pending={user:value,ai:""};
+      }else if(pending&&value)pending.ai=[pending.ai,value].filter(Boolean).join("\n");
     }
-    const turns = [];
-    for (let i = Math.max(0, texts.length - limit * 2); i + 1 < texts.length; i += 2) turns.push({user:texts[i],ai:texts[i+1]});
-    return turns;
+    finish();
+    return turns.slice(-limit);
   }
 
   function domTurnKey(item) { return hashText(`${clean(item.user)}\n${clean(item.ai)}`); }
@@ -1329,13 +1394,13 @@
   }
 
   function findMessageScroller() {
-    const message = document.querySelector('[role="log"] [data-index][data-key], [data-sentry-component="BodyView"], [id^="message-MESSAGE-"], [data-message-id], [data-testid="message"]');
+    const {scene,rows}=chatLayout(),message=rows[0];
     for (let node = message?.parentElement; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 80) return node;
     }
-    const candidates = [...document.querySelectorAll("main div, main section")].filter((node) => node.scrollHeight > node.clientHeight * 1.5 && node.clientHeight > 250);
-    return candidates.sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))[0] || (!inChatFrame ? document.scrollingElement : null);
+    if(scene&&scene.scrollHeight>scene.clientHeight)return scene;
+    return !inChatFrame&&message?document.scrollingElement:null;
   }
 
   function scrollToOlderMessages(scroller) {
@@ -2701,10 +2766,10 @@
   function currentRoomIdentity(id){
     const info={title:"",names:[],plotId:""};
     if(!id||id!==roomIdFromUrl())return info;
-    const d=W.document,header=d.querySelector('[data-testid="chat-header-profile"]');
+    const d=W.document,header=d.querySelector(ZETA_UI.profile);
     let fallbackTitle="";
     if(header){const t=header.querySelector("span");fallbackTitle=String(t?.dataset?.zrmOriginal||t?.textContent||header.textContent||"").replace(/\s+/g," ").trim();}
-    const anchors=[header,...d.querySelectorAll('iframe'),d.querySelector('[data-sentry-component="ChatRoomSceneRun"],[data-sentry-component="WebviewChatRoom"],main#contents')].filter(Boolean);
+    const anchors=[header,...d.querySelectorAll("iframe"),d.querySelector(ZETA_UI.scene)].filter(Boolean);
     const seen=new Set();
     const take=(entity)=>{
       if(!entity||typeof entity!=="object"||!(entity.id===id||entity.roomId===id))return;
@@ -3048,13 +3113,13 @@
       if(!latest||latest.id!==rerollTarget||user(latest))return {target:null,query:"",readOnly:true};
       const at=rows.findLastIndex(m=>user(m)),u=rows[at];
       if(!u)return {target:null,query:"",readOnly:true};
-      query=clean(u.contents?.map(c=>c.text||"").join("\n")||"");
+      query=clean(messageTextParts(u.contents||[]).join("\n"));
       // The rerolled reply itself may not be in the model context. Only reuse a
       // previously stored carrier before the user turn; never edit older replies.
       target=rows.slice(0,at).findLast(m=>!user(m));readOnly=true;
     }else if(kind==="regenerate"){
       if(!latest||!user(latest))return {target:null,query:"",readOnly:false};
-      query=clean(latest.contents?.map(c=>c.text||"").join("\n")||"");
+      query=clean(messageTextParts(latest.contents||[]).join("\n"));
       target=rows.slice(0,-1).findLast(m=>!user(m));
     }
     return {target:target&&!user(target)?target:null,query,readOnly};
@@ -3078,10 +3143,14 @@
       const room=(await getState()).rooms[id]||normalizeRoom({},id),cfg=carrierOptions(await getSettings(),id);
       const target=plan.target,active=await get(carrierKey(id),null);
       const j=target&&(active?.candidateId===target.candidateId?active:await get(parkedCarrierKey(id,target.candidateId),null));
-      const part=target&&plainNarrator(target);
-      const verified=!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
-      memoryDiag(id,"diagnosis-readback",{ok:true,rows:rows.length,carrierSupported:!!part||verified||cfg.multiCarrier&&!!multiCarrier(target),multiExperimental:cfg.multiCarrier,carrierVerified:verified,summaryChars:room.narrative.text.length,summaryStale:room.narrative.stale,limit:cfg.limit,modelRecallVerified:false});
-      status("진단 완료 · 서버 대화 "+rows.length+"개 조회 · "+(verified?"현재 답변 기억 재확인":part?"저장 가능한 답변 확인":"현재 답변 저장 형식 미지원")+" · 실제 회상은 채팅으로 시험하세요.");
+      const plugin=pluginOnly(target)||target?.contents?.some(pluginResult);
+      const part=!plugin&&target&&(plainNarrator(target)||cfg.multiCarrier&&!await get("zetaMemory.v2.multiBlocked."+id,false)&&multiCarrier(target));
+      const verified=!plugin&&!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
+      memoryDiag(id,"diagnosis-readback",{ok:true,rows:rows.length,carrierSupported:!!part||verified,multiExperimental:cfg.multiCarrier,carrierVerified:verified,summaryChars:room.narrative.text.length,summaryStale:room.narrative.stale,limit:cfg.limit,modelRecallVerified:false});
+      const frames=await diagnosticFrames().catch(()=>[]);
+      const web=webDigest({environment:diagnosticEnvironment(),frames});
+      const result=plugin?"플러그인 결과 제외":verified?"현재 답변 기억 재확인":part?"저장 가능한 답변 확인":"현재 답변 저장 형식 미지원";
+      status(["진단 완료","서버 대화 "+rows.length+"개",result,web||"채팅 화면 미확인","모델 회상 여부 미확인"].join(" · "));
     }catch(e){memoryDiag(id,"diagnosis-readback",{ok:false,reason:diagReason(e)});throw e;}
   }
 
@@ -3118,8 +3187,13 @@
     const recent=lines.slice(0,60);
     return [...recent.filter(x=>x.priority).slice(0,5),...recent.filter(x=>!x.priority).slice(0,4)].map(x=>x.line).join("\n");
   }
+  function webDigest(data){
+    const ui=[data.environment,...(data.frames||[]).map(f=>f.environment)].find(e=>e?.frame==="iframe"&&e.webRows!==undefined)
+      ||(data.environment?.webRows?data.environment:null);
+    return ui?["웹 구조",ui.webFrameVersion?"v"+ui.webFrameVersion:"",ui.webUnavailable?"목록 미감지":ui.webFallback?"대체 탐색":"", "행 "+ui.webRows,"사용자 "+ui.webUserRows,"AI "+ui.webAiRows,"미분류 "+ui.webUnknownRows,"플러그인 "+ui.webPluginRows,ui.webCapture?"캡처":"",ui.webEditing?"수정 중":"",ui.webInputLimit?"입력 "+ui.webInputLimit:"",ui.webEditLimit?"수정 "+ui.webEditLimit:""].filter(Boolean).join(" · "):"";
+  }
   function diagnosticNote(data,note){
-    const digest=failureDigest(data);
+    const digest=[webDigest(data),failureDigest(data)].filter(Boolean).join("\n");
     if(!digest||note.length>915)return note;
     return [note,"[최근 진단 · UTC · 단계별 최신순]",digest].filter(Boolean).join("\n").slice(0,1000);
   }
@@ -3255,7 +3329,8 @@
         carrierStep(roomId,"original-check",{...info,ok:true,detailCode:"unchanged"});
         await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
         if(attempt){carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"retry-exhausted"});throw e;}
-        limit=Math.min(10000,Math.floor((desired.length+original.length)/2));
+        // The editor limit is a conservative retry budget, not a server limit.
+        limit=Math.min(5000,Math.floor((desired.length+original.length)/2));
         const smaller=buildPacket(limit);
         if(!smaller||smaller.body.length>=desired.length||smaller.body===original){
           carrierStep(roomId,"retry-stop",{...info,ok:false,detailCode:"no-space"});throw e;
@@ -3283,8 +3358,12 @@
       if(active&&active.roomId!==roomId)throw Error("기억 백업 방 불일치");
       const raw=await carrierFetch(transport,"https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(roomId)+"/messages?limit=10","GET",undefined,roomId,"history",{kind});
       const list=parseRoomResponse(raw).messages,plan=carrierHistoryPlan(list,roomId,kind,expectedReply);
-      assertCurrent();
       const target=plan.target;
+      if(pluginOnly(target)||target?.contents?.some(pluginResult)){
+        if(capture)capture.outcome="plugin";
+        memoryDiag(roomId,"carrier-skipped",{kind,reason:"unsupported-or-unverified-multi-content"});
+        return false;
+      }
       if(kind==="reroll"||kind==="regenerate")query=plan.query;
       memoryDiag(roomId,"carrier-context",{kind,queryChars:query.length,found:!!target,readOnly:plan.readOnly});
       if(expectedReply&&kind!=="reroll"&&target?.id!==expectedReply){memoryDiag(roomId,"carrier-skipped",{kind,reason:"target-not-latest"});return false;}
@@ -3391,7 +3470,7 @@
   }
 
   function injectionStatus(x){
-    const labels={verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
+    const labels={plugin:"플러그인 결과 제외",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
     const op={send:"전송",regenerate:"재전송",reroll:"리롤"}[x.operation]||"";
     return [op,labels[x.outcome]||"",x.retried?"축소 재시도":"",x.reason,x.generation].filter(Boolean).join(" · ");
   }
@@ -3446,11 +3525,15 @@
       consume(buffer+dec.decode());
     }finally{try{reader.releaseLock();}catch(_){}}
     if(!complete){memoryDiag(roomId,"stream-incomplete",{reason:"chat-complete-not-observed"});return;}
-    const user=complete.requestMessage?.contents?.map(c=>c.text).filter(Boolean).join("")||"";
+    if(pluginOnly(complete.requestMessage)||pluginOnly(complete.replyMessage)){
+      await finishInjection(roomId,turnUsage,complete.replyMessage?.id||null,"플러그인 결과 수집 제외");
+      return;
+    }
+    const user=messageTextParts(complete.requestMessage?.contents||[]).filter(Boolean).join("");
     const ai=speakerAwareText(complete.replyMessage);
     await finishInjection(roomId,turnUsage,complete.replyMessage?.id||null);
     if(statusRequest?.turnAdded){const found=!!sceneMarker({ai},statusRequest.template);memoryDiag(roomId,"status-output",{kind:"send",found,turnAdded:true});}else if(statusRequest?.statusAdded){const found=/```\s*infobox/i.test(ai);memoryDiag(roomId,"status-output",{kind:"send",found,statusAdded:true});}
-    let collectionError=null;try{if(!complete.requestMessage?.id){memoryDiag(roomId,"reply-without-new-user",{kind:"regenerate"});if(!inChatFrame)scheduleArchiveRefresh(roomId,true);else window.parent.postMessage({bridge:BRIDGE,type:"lifecycle-refresh",roomId},HOST_ORIGIN);}else await storeCompletedTurn(roomId,user,ai,{requestMessage:{id:complete.requestMessage?.id,createdAt:complete.requestMessage?.createdAt,messageTime:complete.requestMessage?.messageTime},replyMessage:{id:complete.replyMessage?.id,createdAt:complete.replyMessage?.createdAt,messageTime:complete.replyMessage?.messageTime,contents:(complete.replyMessage?.contents||[]).map(c=>({speakerName:c.speakerName,type:c.type,position:c.position}))}});
+    let collectionError=null;try{if(!complete.requestMessage?.id){memoryDiag(roomId,"reply-without-new-user",{kind:"regenerate"});if(!inChatFrame)scheduleArchiveRefresh(roomId,true);else window.parent.postMessage({bridge:BRIDGE,type:"lifecycle-refresh",roomId},HOST_ORIGIN);}else await storeCompletedTurn(roomId,user,ai,{requestMessage:{id:complete.requestMessage?.id,createdAt:complete.requestMessage?.createdAt,messageTime:complete.requestMessage?.messageTime},replyMessage:{id:complete.replyMessage?.id,createdAt:complete.replyMessage?.createdAt,messageTime:complete.replyMessage?.messageTime,contents:(complete.replyMessage?.contents||[]).filter(c=>!pluginResult(c)).map(c=>({speakerName:c.speakerName,type:c.type,position:c.position}))}});
     }catch(e){collectionError=e;memoryDiag(roomId,"completion-error",{reason:diagReason(e)});if(!inChatFrame)scheduleArchiveRefresh(roomId,true);}
     memoryDiag(roomId,"stream-complete",{userPresent:!!complete.requestMessage?.id,replyPresent:!!complete.replyMessage?.id});if(transport&&!collectionError)await moveCarrier(roomId,complete.replyMessage,query+"\n"+ai,transport);if(collectionError)throw collectionError;
   }
@@ -3733,7 +3816,7 @@
   }
   function restoreReusedOocBlocks(scope){
     for(const el of scope.querySelectorAll("["+OOC_EMPTY_ATTR+"]")){
-      if(el.tagName==="BR"){const chat=el.closest(".chat");if(chat&&oocHasContentAfter(el,chat))el.removeAttribute(OOC_EMPTY_ATTR);continue;}
+      if(el.tagName==="BR"){const chat=el.closest(ZETA_UI.text);if(chat&&oocHasContentAfter(el,chat))el.removeAttribute(OOC_EMPTY_ATTR);continue;}
       if(!oocEmptyContent(el))el.removeAttribute(OOC_EMPTY_ATTR);
     }
   }
@@ -3757,32 +3840,29 @@
     const chats=new Set();
     for(const el of touched){
       if(!el.isConnected)continue;
-      const chat=el.closest(".chat");if(chat)chats.add(chat);
+      const chat=el.closest(ZETA_UI.text);if(chat)chats.add(chat);
       for(let p=el;p;p=p.parentElement){
-        if(p.matches("p,li,pre,blockquote,h1,h2,h3,h4,h5,h6,ul,ol,.chat,[data-zeta-capture-original]"))markOocEmpty(p);
+        if(p.matches("p,li,pre,blockquote,h1,h2,h3,h4,h5,h6,ul,ol,[data-zeta-capture-original],"+ZETA_UI.text))markOocEmpty(p);
         if(p===chat||!chat)break;
       }
     }
     for(const chat of chats){
       trimOocChatTail(chat);
       if(!oocEmptyContent(chat))continue;
-      const bubble=chat.closest('[data-sentry-component="NarratorBubble"],.message-context-menu-trigger.bg-gray-main');
+      const bubble=chat.closest(ZETA_UI.narrator);
       if(!bubble||!oocEmptyContent(bubble))continue;
       markOocEmpty(bubble);
       // Collapse the actual narrator row shell, not the virtual-list item or a
       // neighboring real message. This removes its independent py-3 padding.
       const shell=bubble.parentElement;
-      if(shell&&!shell.matches('[data-index][data-key],[role="log"]')&&shell.querySelectorAll(".chat").length===1&&oocEmptyContent(shell))markOocEmpty(shell);
+      if(shell&&!shell.matches(ZETA_UI.row+","+ZETA_UI.log)&&shell.querySelectorAll(ZETA_UI.text).length===1&&oocEmptyContent(shell))markOocEmpty(shell);
     }
   }
-  const OOC_CAPTURE_SAVE='button[aria-label="Save captured image"],button[aria-label="Share captured image"],button[aria-label="캡처 이미지 저장"],button[aria-label="캡처 이미지 공유"],[data-testid="capture-preview-save"],[data-testid="capture-preview-share"]';
-  const OOC_CAPTURE_ROOT='[data-sentry-component="CapturePreview"],[data-testid="capture-preview"],[data-capture-page],section:has(> header :is('+OOC_CAPTURE_SAVE+')),div.absolute.inset-0:has(> header :is('+OOC_CAPTURE_SAVE+'))';
+  const OOC_CAPTURE_ROOT=ZETA_UI.captureRoot;
   function oocMaskScopes(el){
-    // Capture can render a fresh copy beside the still-mounted chat log.
-    // Keep independent trees separate, but scan a preview even if a log exists.
-    const selector='[role="log"],'+OOC_CAPTURE_ROOT;
-    const roots=[...(el.matches?.(selector)?[el]:[]),...el.querySelectorAll(selector)];
-    return roots.length?roots.filter((scope,i)=>roots.indexOf(scope)===i&&!roots.some(other=>other!==scope&&other.contains(scope))):[el];
+    const selector=ZETA_UI.log+","+ZETA_UI.captureRoot;
+    const roots=[...new Set([...(el.matches?.(selector)?[el]:[]),...el.querySelectorAll(selector),...captureRoots(el)])];
+    return roots.length?roots.filter(scope=>!roots.some(other=>other!==scope&&other.contains(scope))):[el];
   }
   // Highlight unfinished output without altering text nodes that the renderer is still writing.
   function hideStreamingTail(chat,highlight){
@@ -3817,7 +3897,19 @@
         const node=walker.currentNode;
         if(!node.parentElement?.closest(excluded))nodes.push(node);
       }
-      const chunks=nodes.map(n=>n.nodeValue||""),oocMasked=maskOocChunks(chunks),masked=SHOW_INJECTED_CONTEXT?oocMasked:maskCarrierChunks(oocMasked);
+      // Never join an unmatched marker to another message or another swipe candidate.
+      const chunks=nodes.map(n=>n.nodeValue||""),masked=chunks.slice(),groups=new Map();
+      for(let i=0;i<nodes.length;i++){
+        const parent=nodes[i].parentElement;
+        const owner=parent?.closest(ZETA_UI.slide)||parent?.closest(ZETA_UI.row)||parent?.closest(ZETA_UI.body)||scope;
+        if(!groups.has(owner))groups.set(owner,[]);
+        groups.get(owner).push(i);
+      }
+      for(const indexes of groups.values()){
+        const ooc=maskOocChunks(indexes.map(i=>chunks[i]));
+        const safe=SHOW_INJECTED_CONTEXT?ooc:maskCarrierChunks(ooc);
+        indexes.forEach((index,j)=>{masked[index]=safe[j];});
+      }
       const touched=new Set(),nameMasks=new Set();
       for(let i=0;i<nodes.length;i++)if(chunks[i]!==masked[i]){
         const parent=nodes[i].parentElement;if(parent){touched.add(parent);const nameMask=parent.closest("[data-zeta-capture-original]");if(nameMask)nameMasks.add(nameMask);}
@@ -3843,7 +3935,7 @@
       if(SHOW_INJECTED_CONTEXT||!globalThis.CSS?.highlights||typeof Highlight!=="function")return;
       const pendingRanges=new Highlight();
       if(partial){
-        for(const chat of document.querySelectorAll(".chat")){
+        for(const chat of document.querySelectorAll(ZETA_UI.text)){
           if(!isZerobookUiNode(chat)&&!chat.closest("[contenteditable=true]"))hideStreamingTail(chat,pendingRanges);
         }
       }
@@ -3867,7 +3959,7 @@
     // Also clean synchronously before the site's capture/save handler reads
     // the preview. This covers a render immediately before a tap.
     document.addEventListener("click",event=>{
-      if(event.target?.closest?.(OOC_CAPTURE_SAVE))maskUserOoc(document.body);
+      if(event.target?.closest?.(ZETA_UI.captureSave))maskUserOoc(document.body);
     },true);
     schedule();
   }
@@ -3989,7 +4081,7 @@
   let launcherParent=null;
   const launcherVisible=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=="hidden";
   function launcherCaptureMode(){
-    const marked='[data-zts-capture-header],[data-capture-page],[data-sentry-component="CapturePreview"],[data-sentry-component="CaptureModeHeader"],[data-testid="capture-mode-header-back"],header:has([data-testid^="capture-mode-header-"])';
+    const marked=[ZETA_UI.captureHeader,ZETA_UI.captureAction,ZETA_UI.captureSave].join(",");
     if([...document.querySelectorAll(marked)].some(launcherVisible))return true;
     return [...document.querySelectorAll('header,h1,h2,h3,[role="heading"]')].some(e=>e.textContent.trim().replace(/\s/g,"")==="대화캡처"&&launcherVisible(e));
   }
@@ -4052,7 +4144,8 @@
     const id=roomIdFromUrl(),existing=document.getElementById("zlm-button"),none={docked:false,capturing:false};
     if(!document.body||!id){setLauncherParent(null);existing?.remove();if(!inChatFrame)document.getElementById("zlm-overlay")?.setAttribute("hidden","");return none;}
     const remote=frameLauncherStatus(id),capturing=launcherCaptureMode()||remote.capturing;
-    const candidate=document.querySelector('[data-testid="chat-header-model"]'),model=!capturing&&!remote.docked&&launcherVisible(candidate)?candidate:null;
+    const candidate=[...document.querySelectorAll(ZETA_UI.model)].find(launcherVisible);
+    const model=!capturing&&!remote.docked?candidate:null;
     if(inChatFrame&&!model){setLauncherParent(null);existing?.remove();return {docked:false,capturing};}
     // Wait for a real header; never flash the old bottom-right launcher during hydration.
     const placement=model?"header":"hidden";
@@ -4065,10 +4158,17 @@
     return {docked:placement==="header",capturing};
   }
   function startFrameLauncher(){
-    let queued=false;
-    const update=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;ensureButton();});};
+    let queued=false,checkTimer=0;
+    const update=()=>{
+      if(queued)return;
+      queued=true;
+      requestAnimationFrame(()=>{
+        queued=false;ensureButton();
+        if(!checkTimer)checkTimer=setTimeout(()=>{checkTimer=0;inspectChatLayout();},800);
+      });
+    };
     const observer=new MutationObserver(records=>{if(records.some(r=>!isZerobookUiMutation(r)))update();});
-    observer.observe(document.documentElement,{childList:true,subtree:true});
+    observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["aria-label","data-testid","maxlength","role"]});
     window.addEventListener("pageshow",update);document.addEventListener("visibilitychange",()=>{if(!document.hidden)update();});update();
   }
   function panelOpen() { return Boolean(document.getElementById("zlm-overlay") && !document.getElementById("zlm-overlay").hidden); }
@@ -6537,8 +6637,14 @@
     const rows=Array.isArray(value?.rows)?value.rows.filter(x=>x&&typeof x.id==="string"&&typeof x.text==="string"&&["user","assistant"].includes(x.role)).map(x=>({id:x.id,role:x.role,text:x.text,spoken:typeof x.spoken==="string"?x.spoken:x.text,candidate:String(x.candidate||""),hash:String(x.hash||"")})):[];
     return {verifiedAt:Number(value?.verifiedAt)||0,rows};
   }
+  function pluginResult(p){
+    return !!p&&([p.type,p.messageType].some(t=>/^(?:PLUGIN|PLUGIN_RESULT|PLUGIN_OUTPUT|PLUGIN_RESPONSE)$/i.test(String(t||"")))||p.isPluginResult===true||p.pluginResult!=null&&p.pluginResult!==false||p.pluginOutput!=null&&p.pluginOutput!==false);
+  }
+  function pluginOnly(m){
+    return pluginResult(m)||Array.isArray(m?.contents)&&m.contents.length>0&&m.contents.every(pluginResult);
+  }
   function messageTextParts(parts){
-    const raw=parts.map(p=>p.type==="TEXT"?String(p.text||""):p.type==="TOPIC"?[p.title,p.body].filter(Boolean).join("\n"):"");
+    const raw=maskOocChunks(parts.map(p=>!p||pluginResult(p)?"":p.type==="TEXT"?String(p.text||""):p.type==="TOPIC"?[p.title,p.body].filter(Boolean).join("\n"):""));
     const safe=hasMemoryBoundary(raw.join(""))?maskCarrierChunks(raw):raw;
     // A partial block may span several bubbles, but never cross a message boundary.
     const text=safe.join("");
@@ -6547,9 +6653,10 @@
     return safe.map(s=>{const part=s.slice(0,left);left-=part.length;return part;});
   }
   function speakerAwareText(message){
+    if(pluginOnly(message))return "";
     const user=String(message?.sender?.type||"").toUpperCase()==="USER";
-    const parts=(message?.contents||[]).filter(p=>p?.type==="TEXT"||p?.type==="TOPIC");
-    if(user)return clean(parts.map(p=>p.type==="TEXT"?p.text:[p.title,p.body].filter(Boolean).join("\n")).filter(Boolean).join("\n"));
+    const parts=(message?.contents||[]).filter(p=>!pluginResult(p)&&(p?.type==="TEXT"||p?.type==="TOPIC"));
+    if(user)return clean(messageTextParts(parts).filter(Boolean).join("\n"));
     const safeParts=messageTextParts(parts);
     return parts.map((p,i)=>{
       const text=clean(safeParts[i]);
@@ -6559,7 +6666,7 @@
     }).filter(Boolean).join("\n\n");
   }
   function ledgerRows(messages){
-    return sortExportRows(messages).map(m=>{
+    return sortExportRows(messages.filter(m=>!pluginOnly(m))).map(m=>{
       const id=apiMessageId(m.id),role=String(m.sender?.type||"").toUpperCase()==="USER"?"user":"assistant";
       if(!Array.isArray(m.contents))throw Error("메시지 본문 확인 실패");
       const text=clean(messageTextParts(m.contents).filter(Boolean).join("\n"));
@@ -7444,7 +7551,7 @@
   `);
 
   if (globalThis.__ZLM_TEST__) {
-    globalThis.__ZLM_TEST_API__ = { recoverArchivePrefix, evidenceDiversity, prepareApiNarrative, noteDeltaInstructions, mergeInjectionHistory, mergeLastTurnInjection, injectionWidgetData, injectionStatus, sharedBranchSource, matchingRevision, messageTextParts, sourceRecency, speakerAwareText, ledgerRows, sceneKnowledgeGuard, narrativeQuality, apiRetryDelay, splitBuildPart, fetchHookPresent, cleanCopiedText, installClipboardCleaner, statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocMaskScopes, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
+    globalThis.__ZLM_TEST_API__ = { webDigest, pluginOnly, webStructure, chatLayout, chatRow, collectDomTurns, recoverArchivePrefix, evidenceDiversity, prepareApiNarrative, noteDeltaInstructions, mergeInjectionHistory, mergeLastTurnInjection, injectionWidgetData, injectionStatus, sharedBranchSource, matchingRevision, messageTextParts, sourceRecency, speakerAwareText, ledgerRows, sceneKnowledgeGuard, narrativeQuality, apiRetryDelay, splitBuildPart, fetchHookPresent, cleanCopiedText, installClipboardCleaner, statusSettingsPatch, validateTopStatusTemplate, configuredStatusTemplate, trimOocChatTail, maskUserOoc, oocMaskScopes, oocVisibleText, safeInjectedOoc, maskOocChunks, maskCarrierChunks, sceneMarker, sceneChanged, roomDisplayName,replySpeakerNames,roomParticipantList,ledgerParticipantNames,namesFromRoomEntity,roomHeaderIdentity, bulkChangeCards,similarMemoryPairs,mergeMemoryPair,storyRecords,episodeGroups,relationshipEdges,knowledgeRows,changeKnowledge,selectedDraftRaw,categoryGuideMap,normalizeGuidePresets,combinedGuide,storedUserNote,validateUserNote,appendRawUserNote,compareMemoryCards,memoryCardDisplay,diagnosticRecord, diagnosticEntries, sanitizeDetailedReport, legacyDiagnosticPayload, alignSpeakerHashes, selectBookmarkedTurns, memoryPeople, cardBelongsToPerson, semanticDocuments, semanticFingerprint, semanticRequest, quantizeVector, vectorCosine, validSemanticRows, combineRecallScore, cardEvidence, timelineCards, validCloudSlot, validCloudVersion, cloudEndpoint, normalizeCloudSettings, validateCloudSettings, cloudRoomPayload, storageBackend, readArchiveState, writeArchiveState, switchArchiveStorage, backupSettings, archiveBackupBlob, archiveBackupText, carryRoomMemories, summaryGuide, guideText, retentionTurns, memoryImportance, memoryNames, memoryLife, noteRecallPlan, nextRecall, addSegment, normalizeSegments, captureMemoryRevision, restoreMemoryRevision, normalizeMemoryHistory, exactDuplicates, mergeExactDuplicates, importedTurns, importedJob, finishImportedCards, speakerAwareText, ledgerRows, multiCarrier, sameCarrierPart, carrierWire, displayMode, completedRpTurnCount, turnNumberInstruction, narrativeMax, appendUserInstructions, notePromptContext, noteScore, noteRank, noteVersion, applyNoteUpdates, parseNoteUpdates, narrativePrompt, parseRoomResponse, lifecycleRoute, carrierHistoryPlan, diagReason, prepareCarrier, appendConfiguredOoc, stripUserOoc, configuredOocSuffix, clean, normalizeNarrative, narrativePrefix, applyNarrative, parseNarrativeResult, narrativeManualManifest, parseNarrativeManual, loreTerms, manualJsonManifest, manualJsonPacket, parseManualJsonResult, buildPlan, checkInitialSource, makeInitialJob, initialPartTurns, makeInitialCards, parsePastedSummary, textSummaryPrompt, archiveTurns, archiveChanges, normalizeArchiveLedger, invalidateArchive, parseArchiveCards, eligibleArchiveTurns, archiveInterval, emptyState, normalizeTurn, normalizeRoom, uniqueBy, normalizeBlocks, blocksToMarkdown, mergeMemory, mergeStates, sanitizeForSync, encryptState, decryptState, hashText, buildInitialHistoryChunks, INITIAL_CHUNK_MAX_CHARS, MAX_TURNS, plainNarrator, sameCarrierPart, candidateFromResponse, memoryCarrierText, carrierOptions, normalizeCards, isOoc, legacyCards, visibleCards, memoryWithCards };
     return;
   }
 
