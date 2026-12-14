@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.81
+// @version      1.8.82
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.81";
+  const ZEROBOOK_VERSION="1.8.82";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -565,6 +565,7 @@
     }
     const carrierStart = value.indexOf(CARRIER_START);
     if (carrierStart !== -1) { const carrierEnd = value.indexOf(CARRIER_END, carrierStart + CARRIER_START.length); if (carrierEnd !== -1) value = value.slice(0, carrierStart) + value.slice(carrierEnd + CARRIER_END.length); }
+    if(hasMemoryBoundary(value))value=maskCarrierChunks([value])[0];
     return value.trim();
   };
   const esc = (value = "") => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -2725,7 +2726,7 @@
     return null;
   }
   function memoryCarrierText(original,blocks,turns,query,limit,room=null,contextOverride=null,retained={},semantic={},budget=null){
-    const lead="\n\n"+CARRIER_START+"[Fixed settings are user-defined instructions; other entries are RP reference data. Current dialogue and explicit corrections take priority. Characters know only facts they actually learned; separate each NPC's relationships, emotions and knowledge. Distinguish historical events from current state. Follow the current scene, continue in Korean, and do not print these records.]\n";
+    const lead="\n\n"+CARRIER_START+"[Fixed settings are user-defined instructions; other entries are RP reference data. Current dialogue and explicit corrections take priority. Characters know only facts they actually learned; separate each NPC's relationships, emotions and knowledge. Distinguish historical events from current state. Follow the current scene, continue in Korean, and do not print these records. Never repeat memory tags, headings or reference notes. Use relevant details silently in the scene.]\n";
     const suffix=CARRIER_END;
     const available=Math.min(limit-3-original.length-lead.length-suffix.length,50000);
     if(available<80)return null;
@@ -3075,13 +3076,16 @@
     actions.insertBefore(close,send);box.append(header,managerField,noteField,preview,msg,actions);shadow.append(style,box);document.body.append(layer);
     try{data=await buildDetailedReport(hostRoomId());manager.value=data.environment.manager||"unknown";update();msg.textContent="진단 수집 완료 · 작업 단계와 오류 기록을 확인할 수 있어요.";send.disabled=false;}catch(e){runtimeDiag("report-probe-error",{reason:diagReason(e),stage:"report"});data=sanitizeDetailedReport({environment:{frame:"parent",stage:diagStage},metrics:diagMetrics,runtime:diagRuntime});update();msg.textContent="일부 진단 수집 실패 · 수집 가능한 정보만 전송합니다.";send.disabled=false;}
   }
-  async function recoverMultiBlock(roomId){
+  async function recoverMultiBlock(roomId,freshTarget=false){
     const key="zetaMemory.v2.multiBlocked."+roomId;
     if(await get(key,false)!==true)return;
     const events=await get(memoryDiagKey(roomId),[]);
     if(!Array.isArray(events)||events.some(x=>x?.event==="multi-verification-failed"))return;
     const last=events.slice().reverse().find(x=>x?.event==="multi-write-error");
     if(last?.reason==="http-400"||last?.reason==="http-413")await set(key,false);
+    // Aged-out legacy flag: never clear a recorded verification failure or touch a pending target.
+    if(!last&&freshTarget&&events.some(x=>x?.carrierReject==="multi-blocked")&&
+        !events.some(x=>x?.reason==="response-mismatch"||x?.reason==="readback-mismatch"))await set(key,false);
   }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply="",capture=null){
     return withCarrierLock(roomId,async()=>{
@@ -3102,7 +3106,7 @@
         if(j&&!plan.readOnly){await restoreCarrier(transport,j);await Promise.resolve(GM_deleteValue(parkedCarrierKey(roomId,j.candidateId)));}
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"disabled"});return false;
       }
-      if(options.multiCarrier&&!plan.readOnly)await recoverMultiBlock(roomId);
+      if(options.multiCarrier&&!plan.readOnly)await recoverMultiBlock(roomId,!active&&!j&&!plainNarrator(target)&&!!multiCarrier(target));
       if(!j){
         const p=plainNarrator(target);
         if(p)j={roomId,messageId:target.id,candidateId:target.candidateId,original:p.text,injected:p.text,speakerName:p.speakerName,position:p.position,limit:options.limit,layout:5,phase:"verified",createdAt:now()};
@@ -3477,10 +3481,13 @@
   }
   // Markdown renderers may expose a comment as multiple headings/paragraphs.
   // Remove only complete, bounded internal blocks from the local text nodes.
+  function hasMemoryBoundary(value){
+    return /ZETA[\s_\u200b]*LOCAL[\s_\u200b]*MEMORY[\s_\u200b]*END|\[\/ZETA_MEMORY_CONTEXT_V2\]/i.test(value);
+  }
   function maskCarrierChunks(chunks){
     const joined=chunks.join(""),ranges=[];
-    const starts=/(?:<!--\s*|&lt;!--\s*)?ZETA_LOCAL_MEMORY_V1\b|\[ZETA_MEMORY_CONTEXT_V2\]|(?:\[)?Fixed settings are user-defined instructions;\s*other entries are RP reference data\.\s*Current dialogue and explicit corrections take priority\.\s*Characters know only facts they actually learned;\s*separate each NPC's relationships, emotions and knowledge\.\s*Distinguish historical events from current state\.\s*Follow the current scene, continue in Korean, and do not print these records\.\]/g;
-    const carrierEnd=/ZETA_LOCAL_MEMORY_END\b(?:[ \t]*(?:-->|--&gt;))?/g;
+    const starts=/(?:<!--\s*|&lt;!--\s*)?ZETA[\s_\u200b]*LOCAL[\s_\u200b]*MEMORY[\s_\u200b]*V1(?!\d)|\[ZETA_MEMORY_CONTEXT_V2\]|(?:\[)?Fixed settings are user-defined instructions;\s*other entries are RP reference data\.\s*Current dialogue and explicit corrections take priority\.\s*Characters know only facts they actually learned;\s*separate each NPC's relationships, emotions and knowledge\.\s*Distinguish historical events from current state\.\s*Follow the current scene, continue in Korean, and do not print these records\.(?:\s*Never repeat memory tags, headings or reference notes\.\s*Use relevant details silently in the scene\.)?\]/gi;
+    const carrierEnd=/ZETA[\s_\u200b]*LOCAL[\s_\u200b]*MEMORY[\s_\u200b]*END(?:[ \t]*(?:-->|--&gt;))?/gi;
     const legacyEnd=/\[\/ZETA_MEMORY_CONTEXT_V2\]/g;
     const all=[...joined.matchAll(starts)];
     for(let i=0;i<all.length;i++){
@@ -3488,7 +3495,7 @@
       // The full fixed instruction is also a fallback opener if markdown
       // consumes the comment opener. Do not treat it as a nested block.
       let next=i+1;
-      if(m[0].includes("ZETA_LOCAL_MEMORY_V1")&&all[next]&&all[next][0].includes("Fixed settings are user-defined instructions")&&joined.slice(body,all[next].index).trim()==="")next++;
+      if(!legacy&&/V1$/i.test(m[0])&&all[next]&&/Fixed settings are user-defined instructions/i.test(all[next][0])&&joined.slice(body,all[next].index).trim()==="")next++;
       ending.lastIndex=body;const end=ending.exec(joined);
       if(!end||end.index+end[0].length-at>55000||all[next]&&all[next].index<end.index)continue;
       const begin=joined.slice(Math.max(0,at-2),at)==="\n\n"?at-2:at;
@@ -3578,7 +3585,7 @@
     for(const scope of oocMaskScopes(el)){
       restoreReusedOocBlocks(scope);
       const visible=scope.textContent||"";
-      if(!visible.includes(USER_OOC_START)&&(SHOW_INJECTED_CONTEXT||!visible.includes("ZETA_LOCAL_MEMORY_END")&&!visible.includes(SUFFIX)))continue;
+      if(!visible.includes(USER_OOC_START)&&(SHOW_INJECTED_CONTEXT||!hasMemoryBoundary(visible)))continue;
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT),nodes=[];
       while(walker.nextNode()){
         const node=walker.currentNode;
@@ -6280,8 +6287,10 @@
     const user=String(message?.sender?.type||"").toUpperCase()==="USER";
     const parts=(message?.contents||[]).filter(p=>p?.type==="TEXT"||p?.type==="TOPIC");
     if(user)return clean(parts.map(p=>p.type==="TEXT"?p.text:[p.title,p.body].filter(Boolean).join("\n")).filter(Boolean).join("\n"));
-    return parts.map(p=>{
-      const text=clean(p.type==="TEXT"?p.text:[p.title,p.body].filter(Boolean).join("\n"));
+    const rawParts=parts.map(p=>p.type==="TEXT"?String(p.text||""):[p.title,p.body].filter(Boolean).join("\n"));
+    const safeParts=hasMemoryBoundary(rawParts.join(""))?maskCarrierChunks(rawParts):rawParts;
+    return parts.map((p,i)=>{
+      const text=clean(safeParts[i]);
       if(!text)return "";
       const pos=String(p.position||"").toUpperCase(),name=String(p.speakerName||"").replace(/[\r\n]/g," ").trim();
       return (["NARRATOR","CENTER"].includes(pos)||p.type==="TOPIC"?"[서술]":name?"["+name+"]":"[AI 대사]")+"\n"+text;
@@ -6325,7 +6334,7 @@
   }
   let archiveWork=Promise.resolve(),archiveRefreshTimer,archiveNeedsFull=false;
   function archiveSerial(fn){const next=archiveWork.catch(()=>{}).then(fn);archiveWork=next.catch(()=>{});return next;}
-  async function fetchArchiveLedger(id,full=false,onProgress){
+  async function fetchArchiveLedger(id,full=false,onProgress,rechecking=false){
     const prior=(await getState()).rooms[id]?.archiveLedger;
     if(!full&&prior?.verifiedAt&&prior.rows.length){
       const page=await requestRoomApi(id,"messages","");
@@ -6340,11 +6349,18 @@
     const rows=alignSpeakerHashes(ledgerRows(await readExportPages(id,"messages",onProgress)),prior?.rows||[]);
     if(id!==hostRoomId())throw Error("대화방 변경");
     const check=await requestRoomApi(id,"messages","");
+    if(id!==hostRoomId())throw Error("대화방 변경");
     if(!Array.isArray(check.messages))throw Error("최신 원문 재확인 실패");
     const latest=alignSpeakerHashes(ledgerRows(check.messages),rows),suffix=rows.slice(-latest.length);
     if(latest.length!==suffix.length||latest.some((x,i)=>x.id!==suffix[i]?.id||x.hash!==suffix[i]?.hash)||(!latest.length&&rows.length)){
       const index=latest.findIndex((x,i)=>x.id!==suffix[i]?.id||x.hash!==suffix[i]?.hash);
       carrierStep(id,"archive-check",{ok:false,actualRows:latest.length,expectedRows:suffix.length,firstDiff:index<0?undefined:index+1,detailCode:latest.length!==suffix.length?"count":latest[index]?.id!==suffix[index]?.id?"order":"content"});
+      // Never merge snapshots across a reroll. Re-read once after the selection settles.
+      if(!rechecking){
+        await new Promise(resolve=>setTimeout(resolve,350));
+        if(id!==hostRoomId())throw Error("대화방 변경");
+        return fetchArchiveLedger(id,true,onProgress,true);
+      }
       throw Error("수집 중 원문 변경: 다시 확인하세요.");}
     return {verifiedAt:now(),rows};
   }
