@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.85
+// @version      1.8.86
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -73,7 +73,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.85";
+  const ZEROBOOK_VERSION="1.8.86";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -97,6 +97,7 @@
   DIAG_EVENTS.add("summary-validation-error");
   DIAG_EVENTS.add("summary-validation-end");
   DIAG_EVENTS.add("carrier-report-error");
+  DIAG_ENUMS.reportStage=["snapshot","latest-write","history-write","widget-view","history-view"];
   DIAG_EVENTS.add("status-output");
   for(const e of ["api-response-meta","api-retry","initial-response-cache","initial-split","hook-recovery"])DIAG_EVENTS.add(e);
   for(const k of ["inputTokens","outputTokens","totalTokens","thinkingTokens","transportAttempt","qualityAttempt","retryDelayMs","stagedChars","stagedTurns"])DIAG_NUMERIC.add(k);
@@ -231,8 +232,8 @@
     const start=Date.now(),read=operation==="read";
     try{
       const result=read?await GM_getValue(key,value):await GM_setValue(key,value);
-      diagnosticPerf(read?"gmRead":"gmWrite",start,true);return result;
-    }catch(e){runtimeDiag("gm-error",{operation,key:diagnosticKey(key),elapsedMs:diagnosticPerf(read?"gmRead":"gmWrite",start,false),reason:typeof (read?globalThis.GM_getValue:globalThis.GM_setValue)==="undefined"?"gm-unavailable":diagReason(e)});throw e;}
+      try{diagnosticPerf(read?"gmRead":"gmWrite",start,true);}catch(_){} return result;
+    }catch(e){try{runtimeDiag("gm-error",{operation,key:diagnosticKey(key),elapsedMs:diagnosticPerf(read?"gmRead":"gmWrite",start,false),reason:typeof (read?globalThis.GM_getValue:globalThis.GM_setValue)==="undefined"?"gm-unavailable":diagReason(e)});}catch(_){}throw e;}
   }
   async function diagnosticFrames(){
     if(inChatFrame)return [];
@@ -3064,6 +3065,9 @@
     return "other";
   }
   function memoryDiag(id,event,data={},runtimeAlready=false){
+    try{queueMemoryDiag(id,event,data,runtimeAlready);}catch(_){/* Diagnostics must never interrupt the operation being observed. */}
+  }
+  function queueMemoryDiag(id,event,data,runtimeAlready){
     const entry=diagnosticRecord({at:new Date().toISOString(),event,frame:inChatFrame?"iframe":"parent",...data});
     if(!entry.event)return;
     if(!runtimeAlready&&(inChatFrame||!safeCarrierId(id)))runtimeDiag(event,data);
@@ -3177,7 +3181,7 @@
     const events=[...data.entries,...data.runtime,...data.frames.flatMap(f=>f.runtime)].sort((a,b)=>b.at.localeCompare(a.at));
     for(const x of events){
       if(!x.checkPoint&&!(x.ok===false||x.event.endsWith("-error")||x.event.endsWith("-blocked")||x.event==="carrier-skipped"))continue;
-      const label=stage[x.checkPoint]||x.event;
+      const label=stage[x.checkPoint]||({snapshot:"주입 기록 준비","latest-write":"최근 주입량 저장","history-write":"주입 이력 저장","widget-view":"최근 주입량 화면 갱신","history-view":"주입 이력 화면 갱신"})[x.reportStage]||x.event;
       const key=[label,x.reason,x.detailCode,x.at.slice(0,19),x.attemptNo].join("/");
       if(seen.has(key))continue;
       seen.add(key);
@@ -3482,17 +3486,35 @@
     if(next?.key)list.unshift(next);
     return list.sort((a,b)=>(b.started||b.at||0)-(a.started||a.at||0)).slice(0,INJECTION_HISTORY_LIMIT);
   }
+  function injectionReportFailure(id,reportStage,error){
+    try{memoryDiag(id,"carrier-report-error",{reportStage,reason:diagReason(error)});}catch(_){}
+  }
+  async function persistInjectionOutput(id,history,next,usage,report){
+    const domain=history?"turn-injection:":"latest-injection:";
+    try{
+      await serializedMutation(domain+id,async()=>{
+        if(history){
+          const key=injectionHistoryKey(id),previous=await get(key,[]);
+          const entry={...next,key:usage.attemptId||uid("attempt"),report:report||null};
+          await set(key,mergeInjectionHistory(previous,entry));
+        }else{
+          const key=lastTurnInjectionKey(id);
+          await set(key,mergeLastTurnInjection(await get(key,null),next));
+        }
+      });
+    }catch(e){injectionReportFailure(id,history?"history-write":"latest-write",e);}
+    try{
+      if(inChatFrame||id!==hostRoomId()||!panelOpen())return;
+      if(!history)await refreshInjectionWidget(id);
+      else if(archiveTab==="injection")await refreshInjectionHistory(id);
+    }catch(e){injectionReportFailure(id,history?"history-view":"widget-view",e);}
+  }
   async function saveLastTurnInjection(id,replyId,usage){
-    await serializedMutation("turn-injection:"+id,async()=>{
-      const old=await get(lastTurnInjectionKey(id),null),{report,...measurement}=usage,next={...measurement,replyId,at:now()};
-      await set(lastTurnInjectionKey(id),mergeLastTurnInjection(old,next));
-      if(usage.enabled){
-        const previous=await get(injectionHistoryKey(id),[]);
-        const entry={...next,key:usage.attemptId||uid("attempt"),report:report||null};
-        await set(injectionHistoryKey(id),mergeInjectionHistory(previous,entry));
-      }
-    });
-    if(!inChatFrame&&id===hostRoomId()&&panelOpen()){void refreshInjectionWidget(id).catch(()=>{});if(archiveTab==="injection")void refreshInjectionHistory(id).catch(()=>{});}
+    const {report,...measurement}=usage,next={...measurement,replyId,at:now()};
+    // Enqueue both writes before yielding, so a subsequent clear stays last.
+    const latest=persistInjectionOutput(id,false,next,usage,report);
+    const history=usage.enabled?persistInjectionOutput(id,true,next,usage,report):null;
+    await Promise.all([latest,history]);
   }
   async function readInjectionHistory(id){
     if(!id)return [];
@@ -3509,7 +3531,7 @@
     if(!usage||usage.recorded)return;
     usage.recorded=true;
     try{await saveLastTurnInjection(id,replyId,{...usage,generation});}
-    catch(e){memoryDiag(id,"carrier-report-error",{reason:diagReason(e)});}
+    catch(e){injectionReportFailure(id,"snapshot",e);}
   }
   async function observeComplete(response,roomId,query,transport,statusRequest=null,turnUsage=null){
     const reader=response.clone().body?.getReader();if(!reader)return;
@@ -3526,13 +3548,13 @@
     }finally{try{reader.releaseLock();}catch(_){}}
     if(!complete){memoryDiag(roomId,"stream-incomplete",{reason:"chat-complete-not-observed"});return;}
     if(pluginOnly(complete.requestMessage)||pluginOnly(complete.replyMessage)){
-      await finishInjection(roomId,turnUsage,complete.replyMessage?.id||null,"플러그인 결과 수집 제외");
+      void finishInjection(roomId,turnUsage,complete.replyMessage?.id||null,"플러그인 결과 수집 제외");
       return;
     }
     const user=messageTextParts(complete.requestMessage?.contents||[]).filter(Boolean).join("");
     const ai=speakerAwareText(complete.replyMessage);
-    await finishInjection(roomId,turnUsage,complete.replyMessage?.id||null);
-    if(statusRequest?.turnAdded){const found=!!sceneMarker({ai},statusRequest.template);memoryDiag(roomId,"status-output",{kind:"send",found,turnAdded:true});}else if(statusRequest?.statusAdded){const found=/```\s*infobox/i.test(ai);memoryDiag(roomId,"status-output",{kind:"send",found,statusAdded:true});}
+    void finishInjection(roomId,turnUsage,complete.replyMessage?.id||null);
+    try{if(statusRequest?.turnAdded){const found=!!sceneMarker({ai},statusRequest.template);memoryDiag(roomId,"status-output",{kind:"send",found,turnAdded:true});}else if(statusRequest?.statusAdded){const found=/```\s*infobox/i.test(ai);memoryDiag(roomId,"status-output",{kind:"send",found,statusAdded:true});}}catch(_){/* Optional status inspection. */}
     let collectionError=null;try{if(!complete.requestMessage?.id){memoryDiag(roomId,"reply-without-new-user",{kind:"regenerate"});if(!inChatFrame)scheduleArchiveRefresh(roomId,true);else window.parent.postMessage({bridge:BRIDGE,type:"lifecycle-refresh",roomId},HOST_ORIGIN);}else await storeCompletedTurn(roomId,user,ai,{requestMessage:{id:complete.requestMessage?.id,createdAt:complete.requestMessage?.createdAt,messageTime:complete.requestMessage?.messageTime},replyMessage:{id:complete.replyMessage?.id,createdAt:complete.replyMessage?.createdAt,messageTime:complete.replyMessage?.messageTime,contents:(complete.replyMessage?.contents||[]).filter(c=>!pluginResult(c)).map(c=>({speakerName:c.speakerName,type:c.type,position:c.position}))}});
     }catch(e){collectionError=e;memoryDiag(roomId,"completion-error",{reason:diagReason(e)});if(!inChatFrame)scheduleArchiveRefresh(roomId,true);}
     memoryDiag(roomId,"stream-complete",{userPresent:!!complete.requestMessage?.id,replyPresent:!!complete.replyMessage?.id});if(transport&&!collectionError)await moveCarrier(roomId,complete.replyMessage,query+"\n"+ai,transport);if(collectionError)throw collectionError;
@@ -3629,7 +3651,7 @@
           .catch(e=>{memoryDiag(roomId,"reroll-stream-error",{reason:diagReason(e)});return finishInjection(roomId,turnUsage,route.target,"리롤 중단");});
       }
       if(response.ok&&operation!=="reroll"){
-        const task=observeComplete(response,roomId,query,transport,statusRequest,turnUsage).catch(e=>{memoryDiag(roomId,"completion-error",{kind:operation,reason:diagReason(e)});carrierWarning("기억 처리 중단: "+e.message);}).finally(()=>finishInjection(roomId,turnUsage,null,"응답 완료 미확인"));
+        const task=observeComplete(response,roomId,query,transport,statusRequest,turnUsage).catch(e=>{memoryDiag(roomId,"completion-error",{kind:operation,reason:diagReason(e)});carrierWarning("기억 처리 중단: "+e.message);}).finally(()=>void finishInjection(roomId,turnUsage,null,"응답 완료 미확인"));
         if(transport)rememberTask(roomId,task);
       }
       return response;
