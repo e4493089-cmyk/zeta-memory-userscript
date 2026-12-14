@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.79
+// @version      1.8.80
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -52,7 +52,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.79";
+  const ZEROBOOK_VERSION="1.8.80";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2744,7 +2744,7 @@
     return null;
   }
   async function readCarrierBody(response){
-    if(!response.ok)throw Error("저장 API HTTP "+response.status);
+    if(!response.ok)throw Object.assign(Error("저장 API HTTP "+response.status),{carrierStatus:response.status});
     const reader=response.body?.getReader();
     if(!reader)throw Error("응답 본문 없음");
     const dec=new TextDecoder();let raw="",bytes=0;
@@ -2760,7 +2760,7 @@
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
     try{
       const response=await transport.fetch(url,{method,headers,credentials:transport.credentials,mode:transport.mode,redirect:"error",signal:controller.signal,...(body===undefined?{}:{body})});
-      return await readCarrierBody(response);
+      try{return await readCarrierBody(response);}catch(e){if(e.carrierStatus)e.carrierMethod=method;throw e;}
     }finally{clearTimeout(timer);}
   }
   async function readCarrier(transport,j){
@@ -2776,9 +2776,9 @@
     const url="https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(j.roomId)+"/messages/"+encodeURIComponent(j.messageId)+"/candidates/"+encodeURIComponent(j.candidateId);
     const raw=await carrierFetch(transport,url,"PUT",JSON.stringify({requestId:id,text:carrierWire(j,text)}));
     const v=candidateFromResponse(raw,j.candidateId);
-    if(!sameCarrierPart(v,j,text)){if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,true);memoryDiag(j.roomId,"multi-verification-failed",{reason:"response-mismatch"});}throw Error("저장 응답 원문·화자 불일치 · 백업 유지");}
+    if(!sameCarrierPart(v,j,text)){if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,"verification-failed");memoryDiag(j.roomId,"multi-verification-failed",{reason:"response-mismatch"});}throw Error("저장 응답 원문·화자 불일치 · 백업 유지");}
     const confirmed=await readCarrier(transport,j);
-    if(!sameCarrierPart(confirmed,j,text)){if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,true);memoryDiag(j.roomId,"multi-verification-failed",{reason:"readback-mismatch"});}throw Error("서버 재조회 불일치 · 백업 유지");}
+    if(!sameCarrierPart(confirmed,j,text)){if(j.layout===6){await set("zetaMemory.v2.multiBlocked."+j.roomId,"verification-failed");memoryDiag(j.roomId,"multi-verification-failed",{reason:"readback-mismatch"});}throw Error("서버 재조회 불일치 · 백업 유지");}
   }
   async function restoreCarrier(transport,j){
     if(hostRoomId()!==j.roomId)throw Error("방 변경으로 복원 중단");
@@ -3021,6 +3021,14 @@
     actions.insertBefore(close,send);box.append(header,managerField,noteField,preview,msg,actions);shadow.append(style,box);document.body.append(layer);
     try{data=await buildDetailedReport(hostRoomId());manager.value=data.environment.manager||"unknown";update();msg.textContent="진단 수집 완료 · 작업 단계와 오류 기록을 확인할 수 있어요.";send.disabled=false;}catch(e){runtimeDiag("report-probe-error",{reason:diagReason(e),stage:"report"});data=sanitizeDetailedReport({environment:{frame:"parent",stage:diagStage},metrics:diagMetrics,runtime:diagRuntime});update();msg.textContent="일부 진단 수집 실패 · 수집 가능한 정보만 전송합니다.";send.disabled=false;}
   }
+  async function recoverMultiBlock(roomId){
+    const key="zetaMemory.v2.multiBlocked."+roomId;
+    if(await get(key,false)!==true)return;
+    const events=await get(memoryDiagKey(roomId),[]);
+    if(!Array.isArray(events)||events.some(x=>x?.event==="multi-verification-failed"))return;
+    const last=events.slice().reverse().find(x=>x?.event==="multi-write-error");
+    if(last?.reason==="http-400"||last?.reason==="http-413")await set(key,false);
+  }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply="",capture=null){
     return withCarrierLock(roomId,async()=>{
       let active=await get(carrierKey(roomId),null);
@@ -3040,6 +3048,7 @@
         if(j&&!plan.readOnly){await restoreCarrier(transport,j);await Promise.resolve(GM_deleteValue(parkedCarrierKey(roomId,j.candidateId)));}
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"disabled"});return false;
       }
+      if(options.multiCarrier&&!plan.readOnly)await recoverMultiBlock(roomId);
       if(!j){
         const p=plainNarrator(target);
         if(p)j={roomId,messageId:target.id,candidateId:target.candidateId,original:p.text,injected:p.text,speakerName:p.speakerName,position:p.position,limit:options.limit,layout:5,phase:"verified",createdAt:now()};
@@ -3059,10 +3068,13 @@
       if(kind==="send"&&(Object.keys(recall.active).length||room.cards.some(c=>c.mode==="auto"&&(c.retention>1||!noteKind(c)&&normalizeLoreRules(c.rules).cooldown>0)))){const latest=alignSpeakerHashes(ledgerRows(list),room.archiveLedger.rows).at(-1),known=room.archiveLedger.rows.at(-1);if(latest?.id!==known?.id||latest?.hash!==known?.hash){try{room=(await reconcileArchive(roomId,false)).room;recall=noteRecallPlan(room,await get(recallKey(roomId),{}));}catch(_){recall={...recall,valid:false,active:{}};}}}
       let semantic={};try{semantic=await semanticRecall(roomId,room,query,kind);}catch(e){memoryDiag(roomId,"semantic-fallback",{reason:diagReason(e)});}
       if(Object.keys(semantic).length)memoryDiag(roomId,"semantic-recall",{count:Object.keys(semantic).length});
-      const packet=memoryCarrierText(j.original,normalizeBlocks(room.longMemory.blocks,room.longMemory.content),room.turns,query,options.limit,room,context,recall.active,semantic,options.budget);
-      const desired=packet?.body||j.original;
+      let limit=options.limit;
+      const buildPacket=()=>memoryCarrierText(j.original,normalizeBlocks(room.longMemory.blocks,room.longMemory.content),room.turns,query,limit,room,context,recall.active,semantic,options.budget);
+      let packet=buildPacket();
+      let desired=packet?.body||j.original;
       recordSelection(roomId,packet,kind,options.limit,j.original);
-      const report=packet?{method:kind==="regenerate"?"삭제 후 재전송":kind==="send"?"전송 직전":kind==="reroll"?"다시 생성":"AI 답변",at:now(),chars:packet.selection.text.length,picked:packet.selection.picked,skipped:packet.selection.skipped,sections:packet.selection.sections,text:packet.selection.text}:null;
+      const makeReport=()=>packet?{method:kind==="regenerate"?"삭제 후 재전송":kind==="send"?"전송 직전":kind==="reroll"?"다시 생성":"AI 답변",at:now(),chars:packet.selection.text.length,picked:packet.selection.picked,skipped:packet.selection.skipped,sections:packet.selection.sections,text:packet.selection.text}:null;
+      let report=makeReport();
       if(plan.readOnly){
         const reused=!!packet&&sameCarrierPart(target,j,desired);
         if(reused&&capture){capture.carrier=packet.usage;capture.report=report;}
@@ -3075,8 +3087,32 @@
           await restoreCarrier(transport,j);
         }
         if(desired!==j.original){
-          const next={...j,injected:desired,limit:options.limit,phase:"pending"};await set(carrierKey(roomId),next);
-          try{await putCarrier(transport,next,desired);}catch(e){if(next.layout===6){await set("zetaMemory.v2.multiBlocked."+roomId,true);memoryDiag(roomId,"multi-write-error",{reason:diagReason(e)});}throw e;}await set(carrierKey(roomId),{...next,phase:"verified"});
+          for(let attempt=0;;attempt++){
+            const next={...j,injected:desired,limit,phase:"pending"};
+            await set(carrierKey(roomId),next);
+            try{
+              await putCarrier(transport,next,desired);
+            }catch(e){
+              if(next.layout===6)memoryDiag(roomId,"multi-write-error",{reason:diagReason(e)});
+              if(e.carrierMethod!=="PUT"||![400,413].includes(e.carrierStatus))throw e;
+              const fresh=await readCarrier(transport,next);
+              if(hostRoomId()!==roomId||!sameCarrierPart(fresh,next,j.original)||
+                (j.layout===6&&!multiCarrier(fresh)))throw Error("저장 거절 후 원문 변경 · 백업 유지");
+              await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
+              if(attempt)throw e;
+              limit=Math.min(10000,Math.floor((desired.length+j.original.length)/2));
+              const smaller=buildPacket();
+              if(!smaller||smaller.body.length>=desired.length||smaller.body===j.original)throw e;
+              packet=smaller;
+              desired=packet.body;
+              report=makeReport();
+              recordSelection(roomId,packet,kind,limit,j.original);
+              continue;
+            }
+            await set(carrierKey(roomId),{...next,phase:"verified"});
+            break;
+          }
+
         }
       }else if(desired!==j.original){
         await set(carrierKey(roomId),{...j,injected:desired,limit:options.limit,phase:"verified"});
@@ -3758,6 +3794,7 @@
   const HTTP_ERROR_TEXT={400:["요청 오류","모델 ID와 요청 형식을 확인하세요."],401:["인증 실패","API 키를 확인하세요."],402:["결제·잔액 제한","API 잔액과 사용 한도를 확인하세요."],403:["접근 권한 오류","API 계정 또는 사이트 접근 권한을 확인하세요."],404:["요청 대상 없음","모델 ID 또는 연결 주소를 확인하세요."],408:["요청 시간 초과","연결을 확인한 뒤 다시 시도하세요."],413:["요청 크기 초과","입력 크기와 모델 허용량을 확인하세요."],422:["요청 형식 오류","모델이 지원하는 요청 형식을 확인하세요."],429:["요청 한도 초과","사용량·할당량을 확인한 뒤 다시 시도하세요."],500:["서버 내부 오류","서비스 상태를 확인하세요."],502:["상위 서버 연결 오류","API 제공자 상태를 확인하세요."],503:["서비스 일시 불가","서비스 복구 후 다시 시도하세요."],504:["서버 응답 시간 초과","제공자 상태를 확인하세요."],524:["서버 응답 시간 초과","제공자 상태를 확인하세요."],529:["서버 과부하","서비스 상태를 확인하거나 다른 모델을 사용하세요."]};
   function errorDetails(message,error=null,stage=""){
     const raw=String(message||error?.message||"작업에 실패했습니다.").trim(),code=diagReason(error||raw),http=code.match(/^http-(\d{3})$/);
+    if(/저장 API HTTP (400|413)\b/.test(raw))return {message:raw,reason:"제타 답변 저장 거절",help:"답변 형식과 주입 분량을 확인하세요.",stage:String(stage||""),code};
     const [reason,help]=(http?HTTP_ERROR_TEXT[Number(http[1])]||["HTTP "+http[1]+" 오류","연결 서비스의 응답 상태를 확인하세요."]:ERROR_REASON_TEXT[code])||["상세 원인 확인 필요","반복되면 오류 제보를 이용하세요."];
     return {message:raw,reason,help,stage:String(stage||""),code};
   }
