@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.87
+// @version      1.8.88
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -73,7 +73,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.87";
+  const ZEROBOOK_VERSION="1.8.88";
   const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3944,18 +3944,19 @@
     }
     return partial;
   }
-  const ZEROBOOK_UI_SELECTOR="#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
+  const ZEROBOOK_UI_SELECTOR="#zeta-theme-studio,#zts-header-control,style#zts-chat-style,style#zts-base-theme-style,style#zlm-ooc-mask-style,#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
   function isZerobookUiNode(node){const e=node?.nodeType===1?node:node?.parentElement;return !!e?.closest?.(ZEROBOOK_UI_SELECTOR);}
   function isZerobookUiMutation(record){if(isZerobookUiNode(record.target))return true;const nodes=[...record.addedNodes,...record.removedNodes];return nodes.length>0&&nodes.every(isZerobookUiNode);}
   function startOocMask(){
     if(!document.documentElement)return setTimeout(startOocMask,25);
-    if(!document.getElementById("zlm-ooc-mask-style")){const style=document.createElement("style");style.id="zlm-ooc-mask-style";style.textContent="["+OOC_EMPTY_ATTR+"]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}::highlight(zlm-pending-memory){color:transparent;text-shadow:none;}";document.documentElement.append(style);}
+    if(!document.getElementById("zlm-ooc-mask-style")){const style=document.createElement("style");style.id="zlm-ooc-mask-style";style.textContent="html:not(#zlm-ooc-mask-style):not(#zts-chat-style):not(#zts-base-theme-style) ["+OOC_EMPTY_ATTR+"]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}::highlight(zlm-pending-memory){color:transparent;text-shadow:none;}";document.documentElement.append(style);}
     let pending=false;
     const scan=()=>{
       pending=false;
       const partial=maskUserOoc(document.body);
       if(SHOW_INJECTED_CONTEXT||!globalThis.CSS?.highlights||typeof Highlight!=="function")return;
       const pendingRanges=new Highlight();
+      if("priority" in pendingRanges)pendingRanges.priority=100;
       if(partial){
         for(const chat of document.querySelectorAll(ZETA_UI.text)){
           if(!isZerobookUiNode(chat)&&!chat.closest("[contenteditable=true]"))hideStreamingTail(chat,pendingRanges);
