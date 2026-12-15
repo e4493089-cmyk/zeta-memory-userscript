@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.94
+// @version      1.8.95
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -80,7 +80,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.94";
+  const ZEROBOOK_VERSION="1.8.95";
   const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -6184,6 +6184,36 @@
     root.querySelector("#zlm-api-hint").textContent=provider==="vertex"?"Express API 키 · 유료":provider==="gemini"?"AI Studio 키 · 무료 한도 초과 시 과금 가능":"사용량에 따라 과금";
     updateGptWarning(root);
   }
+  async function connectRequest(key,message,signal){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const body=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode("zb-request")},key,new TextEncoder().encode(JSON.stringify({...message,time:Date.now()})));
+    const packet=new Uint8Array(12+body.byteLength);
+    packet.set(iv);packet.set(new Uint8Array(body),12);
+    let answer;
+    try{
+      const response=await fetch("http://127.0.0.1:47931/refine",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:packet,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal});
+      if(!response.ok)throw Error();
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:iv},key,bytes.slice(12));
+      answer=JSON.parse(new TextDecoder().decode(plain));
+    }catch{throw Error("연결 실패 · Windows Connect 실행 여부, 연결 코드, 브라우저의 로컬 네트워크 허용을 확인하세요.");}
+    if(answer.error)throw Error(answer.error);
+    return answer;
+  }
+  function refineChanges(before,after){
+    const a=before.split("\n"),b=after.split("\n");
+    if(a.length>600||b.length>600)return [{a,b}];
+    const dp=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+    for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+      dp[i][j]=a[i]===b[j]?1+dp[i+1][j+1]:Math.max(dp[i+1][j],dp[i][j+1]);
+    const parts=[];let i=0,j=0,change=null;
+    while(i<a.length||j<b.length){
+      if(i<a.length&&j<b.length&&a[i]===b[j]){parts.push({same:a[i++]});j++;change=null;continue;}
+      if(!change){change={a:[],b:[]};parts.push(change);}
+      if(j===b.length||(i<a.length&&dp[i+1][j]>=dp[i][j+1]))change.a.push(a[i++]);else change.b.push(b[j++]);
+    }
+    return parts;
+  }
   function mountRefine(slot,id){
   function request(original,context,memory,guide){
     if(!original.trim())return "";
@@ -6197,18 +6227,20 @@
     app.innerHTML='<p>원문을 붙여 넣거나 마지막 대화를 불러오세요. 교정안은 이곳에서만 보여요. 방을 바꾸면 작업 내용이 사라져요.</p>'+
       '<div class="zlm-actions" style="flex-wrap:wrap">'+button("latest","마지막 대화 불러오기")+'</div>'+
       area("original","AI 답변 원문",9)+area("context","직전 대화 · 선택",4)+
-      button("memory","관련 기억 불러오기")+area("memory","참고할 기억 · 보낼 내용만 남기세요",5)+area("guide","추가 요청 · 예를 들어 존댓말 유지",3)+
-      '<p>아래 요청문에 위 내용이 모두 들어가요. 제로북 AI는 설정한 API 요금이 적용돼요. ChatGPT는 계정 연동 없이 요청을 복사해 직접 붙여 넣으세요.</p>'+
+      button("memory","관련 기억 불러오기")+area("memory","참고할 기억 · 보낼 내용만 남기세요",5)+'<label class="zlm-field">검수 초점<select data-zb-field="focus"><option value="">전체 검토</option><option value="직전 대화와 현재 장면의 연결, 위치와 행동을 먼저 확인한다.">현재 장면 우선</option><option value="참고 기억과 충돌하는 명확한 설정 오류를 먼저 확인한다. 최신 변화는 유지한다.">기억과 모순 우선</option></select></label>'+area("guide","추가 요청 · 예를 들어 존댓말 유지",3)+
+      '<p>아래 요청문에 위 내용이 모두 들어가요. 제로북 AI는 설정한 API 요금이 적용돼요. ChatGPT는 Windows Connect로 교정하거나 요청을 직접 복사해 보낼 수 있어요.</p>'+
       '<details><summary>보낼 내용 확인</summary><textarea readonly style="width:100%;min-height:10em" data-zb-field="prompt"></textarea></details>'+
       '<div class="zlm-actions">'+button("review","제로북 AI로 교정")+button("prompt","ChatGPT용 요청 복사",true)+'<a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div>'+
+      '<details><summary>ChatGPT Connect · Windows 실험판</summary><p>도우미에서 로그인한 뒤 표시된 48자리 연결 코드를 입력하세요. 로그인 주소나 비밀번호는 입력하지 마세요. 방을 바꾸거나 새로고침하면 다시 연결해야 해요.</p><a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/connect" target="_blank" rel="noopener noreferrer">도우미 설치 및 사용법</a><div class="zlm-actions" style="flex-wrap:wrap">'+button("pair","연결 코드 입력")+button("unpair","이 방 연결 끊기")+'</div><label class="zlm-field">구독 모델<select data-zb-field="subscription"><option value="">연결 전</option></select></label>'+button("subscriptionReview","ChatGPT 구독으로 교정")+'</details>'+
       '<p role="status" aria-live="polite" data-zb-field="status"></p>'+area("result","교정안 · 직접 수정하거나 ChatGPT 결과를 붙여 넣으세요",10)+
-      button("result","교정안 복사",true)+'<p>제타의 답변 수정 창에 붙여 넣고 확인하세요. 기존 대화와 기억은 자동으로 바뀌지 않아요.</p>';
+      button("compare","바뀐 부분 골라 보기",true)+'<div data-zb-field="changes" style="overflow-wrap:anywhere;white-space:pre-wrap"></div>'+button("result","교정안 복사",true)+'<p>제타의 답변 수정 창에 붙여 넣고 확인하세요. 기존 대화와 기억은 자동으로 바뀌지 않아요.</p>';
     const field=k=>app.querySelector('[data-zb-field="'+k+'"]');
     const status=field("status");
     function update(){
-      field("prompt").value=request(...["original","context","memory","guide"].map(k=>field(k).value));
+      field("prompt").value=request(field("original").value,field("context").value,field("memory").value,[field("focus").value,field("guide").value].filter(Boolean).join("\n"));
     }
     app.addEventListener("input",e=>{
+      field("changes").textContent="";
       if(e.target===field("result"))return;
       update();
       status.textContent=field("result").value?"입력이 바뀌었어요. 아래 교정안은 이전 결과예요.":"";
@@ -6217,12 +6249,30 @@
       const key=e.target.closest("button")?.dataset.refine;
       if(!e.isTrusted)return;
       if(room()!==id||!app.isConnected){e.stopPropagation();return;}
-      if(e.target.closest("button")?.dataset.zbService==="review"){
+      if(["review","subscriptionReview"].includes(e.target.closest("button")?.dataset.zbService)){
         update();
         if(!field("prompt").value){e.stopPropagation();status.textContent="먼저 AI 답변을 넣어 주세요.";}
       }
       if(!key)return;
       update();
+      if(key==="compare"){
+        const box=field("changes"),result=field("result"),original=field("original").value;
+        box.replaceChildren();
+        if(!original||!result.value){status.textContent="원문과 교정안을 먼저 넣어 주세요.";return;}
+        if(original===result.value){status.textContent="원문과 같아요.";return;}
+        const parts=refineChanges(original,result.value);
+        for(const part of parts){
+          if(!part.a)continue;
+          const label=document.createElement("label"),check=document.createElement("input");
+          check.type="checkbox";check.checked=true;label.style.display="block";label.style.margin="12px 0";
+          part.check=check;
+          label.append(check, " 이 수정 사용\n원문  "+(part.a.join("\n")||"(없음)")+"\n교정  "+(part.b.join("\n")||"(삭제)"));
+          check.addEventListener("change",()=>{result.value=parts.flatMap(p=>p.a?(p.check.checked?p.b:p.a):[p.same]).join("\n");});
+          box.append(label);
+        }
+        status.textContent="체크를 풀면 그 부분만 원문으로 돌아가요. 아래 복사 버튼으로 선택한 결과를 복사하세요.";
+        return;
+      }
       const box=field(key);
       if(!box.value.trim()){status.textContent="복사할 내용이 없어요.";return;}
       try{await navigator.clipboard.writeText(box.value);status.textContent="복사했어요.";}
@@ -6239,7 +6289,7 @@
     function show(mode,id){
       slot.replaceChildren();
       const title=document.createElement("h3"),info=document.createElement("p"),actions=document.createElement("div");
-      title.textContent="응답 교정 v0.2.0 · "+({off:"미사용",paused:"꺼짐",on:"사용 중"})[mode];
+      title.textContent="응답 교정 v0.3.0 · "+({off:"미사용",paused:"꺼짐",on:"사용 중"})[mode];
       info.textContent="저장된 마지막 답변이나 붙여 넣은 글을 검토해요. 기억은 직접 불러온 경우에만 포함돼요. 원래 채팅은 그대로 남아요.";
       actions.className="zlm-actions";actions.style.flexWrap="wrap";
       slot.append(title,info,actions);
@@ -6265,7 +6315,7 @@
       }
       if(mode==="on"&&id)mountRefine(slot,id);
       const note=document.createElement("p");
-      note.textContent="ChatGPT 구독 자동 연결은 아직 지원하지 않아요. 응답 교정에서 ‘ChatGPT용 요청 복사’를 사용하세요.";
+      note.textContent="응답 교정을 켜면 Windows용 ChatGPT Connect도 사용할 수 있어요. 별도 도우미가 필요해요.";
       slot.append(note);
     }
     async function refresh(){
@@ -6285,7 +6335,7 @@
   }
 
   function bindAddonSlot(slot){
-    const pending=new WeakSet();
+    const pending=new WeakSet(),connections=new WeakMap();
     slot.addEventListener("click",async event=>{
       const button=event.target.closest("button[data-zb-service]");
       if(!event.isTrusted||!button)return;
@@ -6294,10 +6344,33 @@
       if(!valid())return;
       const field=name=>app.querySelector("[data-zb-field='"+name+"']");
       const status=field("status");
-      if(!status||pending.has(app))return;
+      if(!status)return;
+      const service=button.dataset.zbService;
+      const reset=()=>{
+        connections.get(app)?.ctrl.abort();connections.delete(app);
+        field("subscription").replaceChildren(new Option("연결 전",""));
+      };
+      if(service==="unpair"){
+        reset();status.textContent="이 방의 연결을 끊었어요. 계정 로그아웃은 도우미에서 하세요.";return;
+      }
+      if(pending.has(app))return;
       pending.add(app);button.disabled=true;
       try{
-        if(button.dataset.zbService==="memory"){
+        if(service==="pair"){
+          const code=window.prompt("Windows Connect 창의 48자리 연결 코드만 입력하세요.")?.trim();
+          if(!code)return;
+          if(!/^[a-f0-9]{48}$/i.test(code))throw Error("연결 코드 형식을 확인하세요.");
+          reset();
+          const ctrl=new AbortController();connections.set(app,{ctrl});
+          const key=await crypto.subtle.importKey("raw",Uint8Array.from(code.match(/../g),v=>parseInt(v,16)),"AES-GCM",false,["encrypt","decrypt"]);
+          status.textContent="구독 모델 확인 중…";
+          const {models}=await connectRequest(key,{action:"models"},ctrl.signal);
+          if(!valid()||ctrl.signal.aborted)return;
+          if(!models?.length)throw Error("사용 가능한 구독 모델이 없어요.");
+          field("subscription").replaceChildren(...models.map(m=>new Option(m,m)));
+          connections.set(app,{key,ctrl});
+          status.textContent="연결됐어요. 모델을 선택하고 교정할 내용을 확인하세요.";
+        }else if(button.dataset.zbService==="memory"){
           const room=(await getState()).rooms[id];
           if(!valid())return;
           const query=field("context").value+"\n"+field("original").value;
@@ -6316,19 +6389,29 @@
           field("memory").value="";field("original").dispatchEvent(new Event("input",{bubbles:true}));
           field("result").value="";
           status.textContent="저장된 마지막 대화를 불러왔어요. 현재 답변과 같은지 확인해 주세요.";
-        }else if(button.dataset.zbService==="review"){
+        }else if(service==="review"||service==="subscriptionReview"){
           const prompt=field("prompt").value,previousResult=field("result").value;
           if(!prompt||prompt.length>32000)throw Error("교정 요청은 32,000자 이내로 작성해 주세요.");
+          let result;
+          if(service==="subscriptionReview"){
+            const conn=connections.get(app),model=field("subscription").value;
+            if(!conn?.key||!model)throw Error("먼저 Windows Connect를 연결하세요.");
+            if(!window.confirm("교정 요청 "+prompt.length+"자를 ChatGPT "+model+"에 보낼까요? 구독 사용량 또는 허용한 크레딧이 쓰일 수 있어요."))return;
+            status.textContent="ChatGPT가 검토하고 있어요…";
+            result=(await connectRequest(conn.key,{action:"review",prompt,model},conn.ctrl.signal)).text;
+            if(conn.ctrl.signal.aborted)return;
+          }else{
           const settings=await getSettings(),provider=settings.apiProvider;
           if(!valid())return;
           if(!provider||provider==="none")throw Error("제로북 설정에서 AI를 연결하거나 ChatGPT용 요청을 복사하세요.");
           const model=settings.apiModels[provider];
           if(!window.confirm("교정 요청 "+prompt.length+"자를 "+provider+" / "+model+"에 보낼까요? API 비용이 발생할 수 있어요."))return;
           status.textContent="AI가 검토하고 있어요…";
-          const result=await askAI(prompt,false,"",{expectedModel:provider+"/"+model});
+          result=await askAI(prompt,false,"",{expectedModel:provider+"/"+model});
+          }
           if(!valid())return;
           if(prompt!==field("prompt").value||field("result").value!==previousResult){status.textContent="입력이 바뀌어 이전 결과를 버렸어요.";return;}
-          field("result").value=result;
+          field("changes").textContent="";field("result").value=result;
           status.textContent=result.trim()===field("original").value.trim()?"원문과 같은 답변이에요.":"교정이 끝났어요. 원문과 비교하고 필요한 부분만 반영하세요.";
         }
       }catch(e){if(valid())status.textContent=e.message||"교정 요청 실패";}
