@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.91
+// @version      1.8.92
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -73,8 +73,8 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.91";
-  const DIAG_EVENTS=new Set(["api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
+  const ZEROBOOK_VERSION="1.8.92";
+  const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
   const DIAG_ENUMS={"frame":["parent","iframe"],"kind":["send","reroll","regenerate","post-reply","post-select","select-or-edit","edit","delete","full","recent","visible","send-empty","manual","api","post-delete","restore","unknown","other"],"reason":["timeout","source-changed-or-mismatch","size-limit","response-format","lock-unavailable","api-auth-or-key","network","room-changed","readback-unverified","incomplete","other","target-not-latest","no-context-carrier","disabled","unsupported-or-unverified-multi-content","multi-disabled-or-blocked","no-room-memory","readback-match","older-context-not-editable","stale-summary","no-memory-or-budget","response-mismatch","readback-mismatch","body-unavailable","iframe-transport","chat-complete-not-observed","cloud-backup-failed","gm-unavailable","storage-quota","storage-security","storage-unavailable","scene-request-unavailable","script-type-error","script-reference-error","script-syntax-error","script-abort-error","script-error","frame-unreachable","storage-conflict","not-observed","http-error","probe-failed","missing-fetch"],"stage":["startup","style","bridge","hook","menu","mask","migration","dom","room","report","runtime"],"provider":["none","openrouter","gemini","vertex","drive","r2","other"],"cloudProvider":["none","drive","r2","other"],"api":["openrouter","gemini","vertex","cloud","other"],"resource":["messages","bookmarks"],"storage":["gm","idb","unknown"],"displayMode":["none","turn","status"],"turnPosition":["top","bottom","none"],"summaryState":["idle","pending","running","success","error","paused","unknown"],"phase":["verified","pending","prepared","parked","restore-pending","unknown"],"browserFamily":["Safari","Chrome","Edge","Firefox","Samsung","Other"],"osFamily":["iOS","iPadOS","Android","Windows","macOS","Linux","Other"],"manager":["Tampermonkey","Userscripts","Stay","Violentmonkey","Greasemonkey","unknown","other"],"documentState":["loading","interactive","complete","unknown"],"key":["state","settings","secrets","snapshot","journal","diagnostic","storage","other"],"operation":["read","write","delete","network","other"]};
@@ -82,7 +82,7 @@
   for(const e of ["ui-action-start","ui-action-end","ui-action-error","ui-action-blocked","summary-task-start","summary-task-stage","summary-task-wait","summary-task-end","summary-eligibility","archive-page-start","archive-page-end","archive-read-start","archive-read-end","archive-save-start","archive-save-end","archive-error","initial-part-stage","import-part-stage","manual-result-stage","api-transport-start","api-transport-end","report-probe"])DIAG_EVENTS.add(e);
   for(const k of ["taskNumber","actionNumber","step","stageElapsedMs","page","pageCount","pendingRpTurns","targetTurns","updateCount","resultCardCount","jsonChars","fileBytes","timeoutMs","userNoteChars","activeTaskAgeMs","activeActionAgeMs","activeTaskStep","remainingParts"])DIAG_NUMERIC.add(k);
   for(const k of ["taskActive","actionActive","hasMore","initialComplete","hasDraft","hasNarrative","force","hasApiKey","autoReview","uiBusy","archiveQueued","fullRead","requestStarted","requestSettled","reportFullTrace"])DIAG_BOOLEAN.add(k);
-  DIAG_ENUMS.action=["close","refresh","save-user-note","save-status","open-legacy-ooc","collect-dialogue","draft-compare","batch-toggle","batch-all","batch-none","batch-apply","batch-delete","find-similar","merge-similar","new-spine","new-episode","new-record","record-edit","record-source","knowledge-save","build-story-records","apply-story-records","save-engine","analyze-lore","redo-narrative","reconcile-engine","generate-engine","manual-engine","text-packet","manual-packet","export-full-prompt","text-paste","manual-import","choose-result-file","save-text-build","apply-engine","discard-engine","export-bookmarks","export-chat","pin-bookmark","choose-chat-import","continue-chat-import","cancel-chat-import","cancel-initial","collect-full","collect-past","restore-carrier","copy-carrier-original","save-memory","summarize","delete-room","save-main","test-ai","new-card","edit-card","card-source","card-review","merge-exact","view-memory-revision","restore-memory-revision","compress-segments","save-card","delete-card","organize-cards","compress-cards","import-cards","memory-diag-check","memory-diag-report","memory-diag-clear","semantic-save","semantic-build","semantic-clear","cloud-save","cloud-upload","cloud-list","cloud-restore","storage-idb","storage-gm","storage-legacy","carry-room","backup","backup-room","restore","recover","chat-file-selected","result-file-selected","backup-file-selected","auto-summary","summary-review-save","summary-review-discard","summary-review-retry","cancel-aux-story","cancel-aux-lore","unknown"];
+  DIAG_ENUMS.action=["copy-echo-original","close","refresh","save-user-note","save-status","open-legacy-ooc","collect-dialogue","draft-compare","batch-toggle","batch-all","batch-none","batch-apply","batch-delete","find-similar","merge-similar","new-spine","new-episode","new-record","record-edit","record-source","knowledge-save","build-story-records","apply-story-records","save-engine","analyze-lore","redo-narrative","reconcile-engine","generate-engine","manual-engine","text-packet","manual-packet","export-full-prompt","text-paste","manual-import","choose-result-file","save-text-build","apply-engine","discard-engine","export-bookmarks","export-chat","pin-bookmark","choose-chat-import","continue-chat-import","cancel-chat-import","cancel-initial","collect-full","collect-past","restore-carrier","copy-carrier-original","save-memory","summarize","delete-room","save-main","test-ai","new-card","edit-card","card-source","card-review","merge-exact","view-memory-revision","restore-memory-revision","compress-segments","save-card","delete-card","organize-cards","compress-cards","import-cards","memory-diag-check","memory-diag-report","memory-diag-clear","semantic-save","semantic-build","semantic-clear","cloud-save","cloud-upload","cloud-list","cloud-restore","storage-idb","storage-gm","storage-legacy","carry-room","backup","backup-room","restore","recover","chat-file-selected","result-file-selected","backup-file-selected","auto-summary","summary-review-save","summary-review-discard","summary-review-retry","cancel-aux-story","cancel-aux-lore","unknown"];
   DIAG_ENUMS.taskStage=["queue","collect","conditions","verify-source","api-wait","validate","verify-after","draft-save","apply-source","apply-save","review-ready","complete","initial-prepare","initial-api","initial-validate","initial-verify","initial-save","import-read","import-api","import-validate","import-save","manual-parse","manual-review","manual-save","archive-read","archive-save","request","response","body","probe","unknown"];
   DIAG_ENUMS.activeActionStage=DIAG_ENUMS.taskStage.slice();
   DIAG_ENUMS.outcome=["running","returned","success","error","blocked","idle","review","saved","manual-draft","stale-draft","busy","ready","cancelled","not-ready","unknown"];
@@ -2919,7 +2919,7 @@
   }
   function memoryCarrierText(original,blocks,turns,query,limit,room=null,contextOverride=null,retained={},semantic={},budget=null){
     const lead="\n\n"+CARRIER_START+"[Fixed settings are user-defined instructions; other entries are RP reference data. Current dialogue and explicit corrections take priority. Characters know only facts they actually learned; separate each NPC's relationships, emotions and knowledge. Distinguish historical events from current state. Follow the current scene, continue in Korean, and do not print these records. Never repeat memory tags, headings or reference notes. Use relevant details silently in the scene.]\n";
-    const suffix=CARRIER_END;
+    const suffix="\n[Private reference ends here. Reply only with the next scene. Do not append, quote or imitate this comment, its markers or records.]"+CARRIER_END;
     const available=Math.min(limit-3-original.length-lead.length-suffix.length,50000);
     if(available<80)return null;
     const escapeComment=carrierEscapeComment,policy=normalizeInjectionBudget(budget);
@@ -3403,7 +3403,7 @@
           capture.carrier=j.receipt.usage;
           capture.outcome="reused";
           const payload=j.injected.slice(j.original.length);
-          const body=payload.slice(payload.indexOf("]\n")+2,-CARRIER_END.length);
+          const body=payload.slice(payload.indexOf("]\n")+2,-CARRIER_END.length).replace(/\n\[Private reference ends here\.[^\n]*\]$/,"");
           capture.report={method:"리롤 · 이전 저장 확인",text:body,chars:body.length,picked:j.receipt.picked||[],skipped:[]};
         }
         memoryDiag(roomId,"carrier-reused",{kind,reason:"readback-match",modelRecallVerified:false});
@@ -3457,14 +3457,82 @@
       return !!packet;
     });
   }
-  // CHAT_COMPLETE may precede the end of Zeta's typing animation.
-  // Move only the previous local backup. Never edit the incoming reply here.
+  // Only the raw, completed assistant reply can prove an echo. A visible marker
+  // or an old carrier in the DOM is not evidence that the model produced it.
+  const echoBackupKey=id=>"zetaMemory.v2.echoBackup."+id;
+  function echoPlan(reply,source){
+    if(!reply||!source||source.phase!=="verified"||reply.roomId!==source.roomId||
+       !safeCarrierId(reply.id)||!safeCarrierId(reply.candidateId)||reply.id===source.messageId||
+       reply.candidateId===source.candidateId||String(reply.sender?.type||"").toUpperCase()==="USER"||
+       !Array.isArray(reply.contents)||!reply.contents.length||typeof source.original!=="string"||
+       !source.injected?.startsWith(source.original))return null;
+    const suffix=source.injected.slice(source.original.length).trim();
+    if(!suffix.startsWith(CARRIER_START+"[Fixed settings are user-defined instructions;")||!suffix.endsWith(CARRIER_END))return null;
+    const parts=reply.contents,last=parts.at(-1),raw=last?.text;
+    if(typeof raw!=="string"||last.type!=="TEXT")return null;
+    // Require a standalone trailing block. Do not delete a paraphrase, a
+    // quotation, a second role, a whole answer, or prose after the marker.
+    const at=raw.indexOf(CARRIER_START);
+    if(at<0||at>0&&raw[at-1]!=="\n")return null;
+    const tail=raw.slice(at).trimEnd(),prefix=raw.slice(0,at).trimEnd();
+    const headerEnd=suffix.indexOf("]\n");
+    if(tail!==suffix&&(headerEnd<0||tail.length<headerEnd+82||!suffix.startsWith(tail)))return null;
+    if(parts.some(p=>p?.type!=="TEXT"||typeof p.text!=="string"||Object.keys(p).some(k=>!["type","text","position","speakerName"].includes(k)&&p[k]!=null&&p[k]!==false&&p[k]!=="")))return null;
+    const kept=parts.slice(0,-1);
+    if(prefix)kept.push({...last,text:prefix});
+    if(!kept.length||kept.some(p=>/ZETA_LOCAL_MEMORY_|\[\/?ZETA_MEMORY_CONTEXT_V2\]/i.test(p.text))||
+       (kept.map(p=>p.text).join("\n").match(/\x60\x60\x60/g)||[]).length%2)return null;
+    const cleanReply={...reply,contents:kept},multi=multiCarrier(cleanReply);
+    if(!multi)return null;
+    const plain=plainNarrator(cleanReply);
+    const j={roomId:reply.roomId,messageId:reply.id,candidateId:reply.candidateId};
+    if(plain)Object.assign(j,{layout:5,original:plain.text,position:plain.position,speakerName:plain.speakerName});
+    else Object.assign(j,{layout:6,original:multi.original,parts:multi.parts});
+    if(!sameCarrierPart(cleanReply,j,j.original))return null;
+    return {j,removed:raw.length-prefix.length};
+  }
+  function sameEchoTarget(target,reply){
+    return target?.roomId===reply.roomId&&target.id===reply.id&&target.candidateId===reply.candidateId&&
+      target.contents?.length===reply.contents.length&&reply.contents.every((p,i)=>{
+        const x=target.contents[i];return x?.text===p.text&&x.type===p.type&&x.position===p.position&&x.speakerName===p.speakerName;
+      });
+  }
+  async function removeVerifiedEcho(roomId,reply,source,epoch){
+    const plan=echoPlan(reply,source);
+    if(!plan){memoryDiag(roomId,"echo-skipped",{reason:"source-changed-or-mismatch"});return;}
+    const {j,removed}=plan,transport=carrierTransport.get(roomId);
+    const current=()=>hostRoomId()===roomId&&epoch===archiveSourceEpoch&&transport&&transport===carrierTransport.get(roomId);
+    if(!current())return;
+    const options=carrierOptions(await getSettings(),roomId);
+    if(!options.enabled||j.layout===6&&(!options.multiCarrier||await get("zetaMemory.v2.multiBlocked."+roomId,false)))return;
+    if(await get(parkedCarrierKey(roomId,j.candidateId),null)||await get(carrierKey(roomId),null))return;
+    if(!current())return;
+    const backup={at:now(),messageId:j.messageId,candidateId:j.candidateId,contents:reply.contents.map(({type,position,speakerName,text})=>({type,position,speakerName:speakerName??null,text}))};
+    await set(echoBackupKey(roomId),backup);
+    if(JSON.stringify(await get(echoBackupKey(roomId),null))!==JSON.stringify(backup)||!current())return;
+    const raw=await carrierFetch(transport,"https://api.zeta-ai.io/v1/rooms/"+encodeURIComponent(roomId)+"/messages?limit=10","GET",undefined,roomId,"history",{kind:"edit"});
+    const latest=carrierHistoryPlan(parseRoomResponse(raw).messages,roomId,"send").target;
+    if(!current()||!sameEchoTarget(latest,reply)||!echoPlan(latest,source)){
+      memoryDiag(roomId,"echo-skipped",{reason:"target-not-latest"});return;
+    }
+    await putCarrier(transport,j,j.original,{kind:"edit"});
+    memoryDiag(roomId,"echo-cleaned",{chars:removed,ok:true});
+    if(current())showToast("답변 끝에 복제된 기억만 정리했어요. 설정에서 정리 전 원문을 볼 수 있어요.");
+  }
+  // No pre-injection. Only remove an independently verified trailing copy.
   async function moveCarrier(roomId,reply,sent){
     if(!sent?.candidateId||!reply?.id||reply.id===sent.messageId||reply.roomId!==roomId||hostRoomId()!==roomId)return;
     await withCarrierLock(roomId,async()=>{
       const j=await get(carrierKey(roomId),null);
       if(hostRoomId()===roomId&&j?.roomId===roomId&&j.phase==="verified"&&
-         j.messageId===sent.messageId&&j.candidateId===sent.candidateId)await parkCarrier(j);
+         j.messageId===sent.messageId&&j.candidateId===sent.candidateId){
+        await parkCarrier(j);
+        if(reply.contents?.some(p=>typeof p?.text==="string"&&hasPartialCarrier(p.text))){
+          memoryDiag(roomId,"echo-complete",{found:true});
+          try{await removeVerifiedEcho(roomId,reply,j,sent.epoch);}
+          catch(e){memoryDiag(roomId,"echo-error",{reason:diagReason(e)});carrierWarning("복제된 기억 정리 확인 실패 · 원문을 확인하세요.");}
+        }
+      }
     });
   }
   async function requestCarrierRestore(roomId){
@@ -3539,11 +3607,25 @@
   }
   async function observeComplete(response,roomId,query,sent,statusRequest=null,turnUsage=null){
     const reader=response.clone().body?.getReader();if(!reader)return;
-    let buffer="",count=0,complete=null;
+    let buffer="",count=0,complete=null,echoWindow="",echoSeen=false;
     const dec=new TextDecoder();
     function consume(line){
       const candidate=line.replace(/^data:\s*/,"").trim();
-      if(!candidate.includes('"CHAT_COMPLETE"'))return;
+      if(!candidate.includes('"CHAT_COMPLETE"')){
+        if(sent?.candidateId&&!echoSeen&&candidate.startsWith("{")){
+          try{
+            const frame=JSON.parse(candidate),piece=frame.delta?.text??frame.delta?.content??frame.content?.text??frame.text??frame.delta;
+            if(typeof piece==="string"&&!frame.requestMessage){
+              const combined=echoWindow+piece;
+              if(combined.includes("ZETA_LOCAL_MEMORY_V1")&&combined.includes("Fixed settings are user-defined instructions;")){
+                echoSeen=true;memoryDiag(roomId,"echo-stream",{found:true});
+              }
+              echoWindow=combined.slice(-600);
+            }
+          }catch(_){}
+        }
+        return;
+      }
       try{const e=JSON.parse(candidate);if(e.event==="CHAT_COMPLETE")complete=e;}catch(_){}
     }
     try{
@@ -3641,7 +3723,7 @@
             const t=transportFor(input,init);carrierTransport.clear();carrierTransport.set(roomId,t);
             try{
               if(operation!=="send")await reconcileArchive(roomId,false);
-              if(options.enabled&&operation!=="reroll")sent={};
+              if(options.enabled&&operation!=="reroll")sent={epoch:archiveSourceEpoch};
               await prepareCarrier(roomId,t,options,query,operation,route.target||"",turnUsage,sent);
             }catch(e){turnUsage.outcome="failed";turnUsage.reason=diagReason(e);memoryDiag(roomId,"carrier-error",{kind:operation,reason:diagReason(e)});carrierWarning("답변 기억 확인 실패: "+e.message);}
           }
@@ -3901,8 +3983,9 @@
   }
   function hideStreamingTail(chat,highlight){
     const text=chat.textContent||"";
-    if(!hasPartialCarrier(text)||chat.querySelector(OOC_MEDIA_SELECTOR))return;
-    let offset=stripCarrierTail(text).length;
+    if(chat.querySelector(OOC_MEDIA_SELECTOR))return;
+    const early=hasMemoryBoundary(text)?-1:text.search(/(?:<!--|&lt;!--)\s*ZETA[_\u200b\s]*LOCAL[_\u200b\s]*MEMORY[_\u200b\s]*V1(?!\d)\s*(?:\[?Fixed settings[^\n]*)?$/i);
+    let offset=early>=0?text.slice(0,early).trimEnd().length:stripCarrierTail(text).length;
     if(offset===text.length)return;
     if(offset&&chat.getAttribute(pendingClip)==="empty")clearPendingClip(chat);
     const walker=document.createTreeWalker(chat,NodeFilter.SHOW_TEXT);
@@ -3938,7 +4021,7 @@
     for(const scope of oocMaskScopes(el)){
       restoreReusedOocBlocks(scope);
       const visible=scope.textContent||"";
-      if(!SHOW_INJECTED_CONTEXT&&hasPartialCarrier(visible))partial=true;
+      if(!SHOW_INJECTED_CONTEXT&&(hasPartialCarrier(visible)||/(?:<!--|&lt;!--)\s*ZETA[_\u200b\s]*LOCAL[_\u200b\s]*MEMORY[_\u200b\s]*V1(?!\d)/i.test(visible)))partial=true;
       if(!visible.includes(USER_OOC_START)&&(SHOW_INJECTED_CONTEXT||!hasMemoryBoundary(visible)))continue;
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT),nodes=[];
       while(walker.nextNode()){
@@ -5726,7 +5809,7 @@
         <div class="zlm-actions"><button class="zlm-btn primary" data-action="save-main">설정 저장</button><button class="zlm-btn" data-action="test-ai" id="zlm-api-test">연결 시험</button></div>
       </section>
       <section class="zlm-panel zlm-setting-group"><h2>주입 설정</h2><div class="zlm-setting-row"><div><strong>자동 주입</strong></div><label class="zlm-check"><input id="zlm-carrier-enabled" type="checkbox" aria-label="자동 주입" role="switch"></label></div><label class="zlm-field" style="margin-top:12px"><span>주입 용량</span><select id="zlm-carrier-limit"><option value="10000">10,000자 · 낮은 용량</option><option value="20000">20,000자 · 제타 권장</option><option value="30000">30,000자 · 제타 가능</option><option value="40000">40,000자 · 코지/루카 권장</option><option value="50000">50,000자 · 코지/루카 가능</option></select></label><p class="zlm-setting-hint">답변 원문을 포함한 최대 용량</p>
-<p id="zlm-capacity-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 8px" hidden>※ 기억 누락이나 응답 오류가 발생할 수 있습니다.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업</summary><p class="zlm-setting-hint">자동 주입은 서버 답변을 수정합니다. 원문 복원 확인 전 다른 기기에서 사용하거나 스크립트를 제거하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button></details></section>
+<p id="zlm-capacity-warning" class="zlm-setting-hint" style="color:#b76b70;font-size:12px;line-height:1.5;margin:5px 0 8px" hidden>※ 기억 누락이나 응답 오류가 발생할 수 있습니다.</p><div id="zlm-carrier-status" class="zlm-meta"></div><div class="zlm-actions"><button class="zlm-btn" data-action="restore-carrier">해제 및 원문 복원</button></div><details class="zlm-advanced"><summary>원문 백업</summary><p class="zlm-setting-hint">자동 주입은 서버 답변을 수정합니다. 원문 복원 확인 전 다른 기기에서 사용하거나 스크립트를 제거하지 마세요.</p><button class="zlm-btn" data-action="copy-carrier-original">백업 원문 보기</button><p>AI가 직전 주입문을 그대로 따라 쓰면 답변 끝의 복제문만 정리해요. 이 방의 최근 정리 전 답변 한 건을 보관해요.</p><button class="zlm-btn" data-action="copy-echo-original">복제문 정리 전 답변 보기</button></details></section>
       <section class="zlm-panel zlm-setting-group"><h2>오류 제보</h2><p class="zlm-setting-hint">대화 원문과 API 키는 전송하지 않아요.</p><div class="zlm-actions"><button class="zlm-btn" data-action="memory-diag-check">현재 상태 진단</button><button class="zlm-btn" data-action="memory-diag-report">오류 제보</button><button class="zlm-btn" data-action="memory-diag-clear">진단 기록 삭제</button></div></section><section class="zlm-panel zlm-setting-group"><h2>데이터 관리</h2><details><summary>의미검색 (Gemini · 선택)</summary><p class="zlm-setting-hint">관련 기억 검색 보조 · Google API로 기억과 검색문을 전송하며 비용이 발생할 수 있어요. 로어북은 제외.</p><label class="zlm-check"><input type="checkbox" id="zlm-semantic-enabled" role="switch">현재 방에서 의미검색 사용</label><div class="zlm-actions"><button class="zlm-btn" data-action="semantic-save">설정 저장</button><button class="zlm-btn" data-action="semantic-build">신규·변경 기억 인덱스 구축</button><button class="zlm-btn" data-action="semantic-clear">인덱스 삭제</button></div><div id="zlm-semantic-status" class="zlm-note"></div></details><details><summary>개인 클라우드 백업 (선택)</summary><p class="zlm-setting-hint">개인 서버에 암호화 백업 · 최근 3개 버전 보존. <a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/cloud" target="_blank" rel="noopener noreferrer">연결 설정 안내</a></p><label class="zlm-field"><span>서비스</span><select id="zlm-cloud-provider"><option value="none">사용 안 함</option><option value="drive">Google Drive (개인 Apps Script)</option><option value="r2">Cloudflare R2 (개인 Worker)</option></select></label><label class="zlm-field"><span>개인 배포 HTTPS 주소</span><input id="zlm-cloud-endpoint" type="url"></label><label class="zlm-field"><span>접근 토큰 (32자 이상)</span><input id="zlm-cloud-token" type="password" autocomplete="new-password"></label><label class="zlm-field"><span>별도 백업 암호 (12자 이상)</span><input id="zlm-cloud-password" type="password" autocomplete="new-password"></label><label class="zlm-check"><input id="zlm-cloud-auto" type="checkbox" role="switch">요약 완료 시 방별 자동 백업</label><div class="zlm-actions"><button class="zlm-btn" data-action="cloud-save">설정 저장·연결 확인</button><button class="zlm-btn" data-action="cloud-upload">현재 방 백업</button><button class="zlm-btn" data-action="cloud-list">백업 목록</button></div><div id="zlm-cloud-status" class="zlm-note"></div><select id="zlm-cloud-versions"><option value="">백업 목록 먼저 확인</option></select><button class="zlm-btn" data-action="cloud-restore">선택 백업 복원</button></details><div id="zlm-storage-info" class="zlm-note"></div><div class="zlm-actions"><button class="zlm-btn" data-action="storage-idb">암호화 IndexedDB 전환</button><button class="zlm-btn" data-action="storage-gm">GM 저장소 전환</button><button class="zlm-btn" data-action="storage-legacy">이전 GM 저장본 사용</button></div><p class="zlm-setting-hint">IndexedDB 사용 시 브라우저 데이터 삭제에 주의하세요. 기존 GM 원본은 유지됩니다.</p><label class="zlm-field"><span>다른 대화방의 기억 가져오기</span><select id="zlm-carry-source"></select></label><label class="zlm-check"><input type="checkbox" id="zlm-carry-branch">분기된 방 · 처음부터 일치하는 구간만 가져오기</label><button class="zlm-btn" data-action="carry-room">선택한 방의 기억 복사</button><p class="zlm-setting-hint">현재 방 원문·턴 수 유지 · OOC 제외</p><div class="zlm-actions"><button class="zlm-btn" data-action="backup">전체 백업</button><button class="zlm-btn" data-action="backup-room">현재 방 백업</button><button class="zlm-btn" data-action="restore">백업 파일 복원</button><input id="zlm-file" type="file" accept=".json,.gz,application/json,application/gzip" hidden></div><details class="zlm-advanced"><summary>복구 및 초기화</summary><div class="zlm-actions"><button class="zlm-btn" data-action="recover">이전 저장본 복구</button></div></details></section>
 </div></div></div>
     </main></div>`;
@@ -6364,7 +6447,7 @@
     if (!confirm("이 방의 최근 대화, 요약 대기열, 장기기억을 로컬에서 삭제할까요? 다른 기기나 제타 서버의 대화에는 영향을 주지 않습니다.")) return false;
     const state = await getState(), room = state.rooms[roomId];
     for (const t of room?.turns || []) state.tombstones.push({ id: t.turnId, timestamp: now(), type: "turn" });
-    delete state.rooms[roomId]; await saveState(state, "방 삭제"); await clearInjectionHistory(roomId); return true;
+    delete state.rooms[roomId]; await saveState(state, "방 삭제"); await clearInjectionHistory(roomId); await Promise.resolve(GM_deleteValue(echoBackupKey(roomId))); return true;
   }
 
   // Adapted from the account's Zeta Full Chat Export v0.3.22.
@@ -7505,6 +7588,15 @@
       else if (action === "collect-full") { await saveMainForm(); const id=hostRoomId(),result = await archiveSerial(()=>collectFullHistory(id)); status(result.paused?`${result.next}/${result.chunks}구간 저장 · 일시정지됨 · 이어하기 가능`:result.rebuilt === false ? "전체 기억 다시 만들기를 취소했어요." : (result.message||`전체 기억 만들기 완료 · ${result.found}턴 · ${result.chunks}구간`)); }
       else if (action === "collect-past") { const result = await collectPastTurns(roomIdFromUrl()); status(`과거 대화 수집 완료 · 화면에서 ${result.found}턴 확인 · 새로 ${result.added}턴 저장`); }
       else if (action === "restore-carrier") { await requestCarrierRestore(roomIdFromUrl()); status("원문 복원 요청 · 자동 주입 해제"); }
+      else if(action==="copy-echo-original"){
+        const id=hostRoomId(),backup=id&&await get(echoBackupKey(id),null);
+        if(id!==hostRoomId())return;
+        if(!backup?.contents?.length){status("이 방에는 복제문 정리 전 백업이 없어요.");return;}
+        const box=document.createElement("textarea");box.readOnly=true;box.style.cssText="width:100%;min-height:180px";
+        box.value=backup.contents.map(p=>"@"+(String(p.position).toUpperCase()==="NARRATOR"?"":p.speakerName)+": "+p.text).join("\n");
+        document.getElementById("zlm-carrier-status").replaceChildren(document.createTextNode("정리 전 답변 · 기억 원문 포함 · "+new Date(backup.at).toLocaleString()),box);
+        box.focus();return;
+      }
       else if (action === "copy-carrier-original") { const j=await get(carrierKey(roomIdFromUrl()),null); if(!j){status("현재 복원용 AI 답변 백업이 없어요.");return;} const box=document.createElement("textarea");box.value=j.original;box.readOnly=true;box.style.cssText="width:100%;min-height:180px";const target=document.getElementById("zlm-carrier-status");target.replaceChildren(document.createTextNode("원문 백업 (직접 복사 가능)"),box);box.select();return; }
       else if (action === "save-memory") { await saveMemoryDocument(); status("장기기억을 저장했습니다."); }
       else if (action === "summarize") {
