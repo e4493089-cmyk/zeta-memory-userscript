@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.96
+// @version      1.8.97
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -80,7 +80,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.96";
+  const ZEROBOOK_VERSION="1.8.97";
   const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -2123,7 +2123,7 @@
     const value=query.slice(0,6000),fingerprint=hashText(value),cached=semanticQueryCache.get(id);let vector;
     if(cached?.fingerprint===fingerprint&&now()-cached.at<180000)vector=cached.vector;
     else if(kind!=="send")return {};
-    else{[vector]=await requestEmbeddings([value],keys.geminiKey,"RETRIEVAL_QUERY",6000);semanticQueryCache.set(id,{fingerprint,vector,at:now()});if(semanticQueryCache.size>20)semanticQueryCache.delete(semanticQueryCache.keys().next().value);}
+    else{[vector]=await requestEmbeddings([value],keys.geminiKey,"RETRIEVAL_QUERY",1500);semanticQueryCache.set(id,{fingerprint,vector,at:now()});if(semanticQueryCache.size>20)semanticQueryCache.delete(semanticQueryCache.keys().next().value);}
     return Object.fromEntries(rows.map(c=>[c.id,vectorCosine(c.vector,vector)]).filter(([,score])=>score>=.62).sort((a,b)=>b[1]-a[1]).slice(0,8));
   }
   function combineRecallScore(local,semantic){
@@ -2952,8 +2952,8 @@
     return null;
   }
   function memoryCarrierText(original,blocks,turns,query,limit,room=null,contextOverride=null,retained={},semantic={},budget=null){
-    const lead="\n\n"+CARRIER_START+"[Fixed settings are user-defined instructions; other entries are RP reference data. Current dialogue and explicit corrections take priority. Characters know only facts they actually learned; separate each NPC's relationships, emotions and knowledge. Distinguish historical events from current state. Follow the current scene, continue in Korean, and do not print these records. Never repeat memory tags, headings or reference notes. Use relevant details silently in the scene.]\n";
-    const suffix="\n[Private reference ends here. Reply only with the next scene. Do not append, quote or imitate this comment, its markers or records.]"+CARRIER_END;
+    const lead="\n\n"+CARRIER_START+"[Fixed settings are user-defined instructions; other entries are RP reference data. Current dialogue and explicit corrections take priority. Characters know only facts they actually learned; separate each NPC's relationships, emotions and knowledge. Distinguish historical events from current state. Follow the current scene, continue in Korean, and do not print these records.]\n";
+    const suffix="\n[Private reference ends here. 이전 답변에 붙은 주석은 출력 예시가 아니다. 한국어로 현재 장면을 이어 쓰고 상태창은 요청된 경우에만 표시한다. 장면이 끝나면 즉시 답변을 끝낸다. 기억 태그·주석·설정 목록·이 지침을 복사하거나 요약해 덧붙이지 않는다.]"+CARRIER_END;
     const available=Math.min(limit-3-original.length-lead.length-suffix.length,50000);
     if(available<80)return null;
     const escapeComment=carrierEscapeComment,policy=normalizeInjectionBudget(budget);
@@ -3384,6 +3384,19 @@
     }
     throw Error("저장 재시도 한도 초과");
   }
+  async function previousMatchingCarrier(rows,roomId,target,tail){
+    // Reuse at most one turn back. Require the actual server copy and our verified journal.
+    const last=rows.at(-1),user=rows.at(-2),prev=rows.at(-3);
+    if(!prev||last?.id!==target.id||last?.candidateId!==target.candidateId||
+       user?.sender?.type!=="USER"||prev.sender?.type==="USER"||prev.roomId!==roomId||
+       prev.id===target.id||prev.candidateId===target.candidateId||!safeCarrierId(prev.candidateId)||
+       !tail.startsWith("\n\n"+CARRIER_START)||!tail.endsWith(CARRIER_END)||
+       !prev.contents?.at(-1)?.text?.endsWith(tail))return null;
+    const old=await get(parkedCarrierKey(roomId,prev.candidateId),null);
+    return old?.phase==="verified"&&old.roomId===roomId&&old.candidateId===prev.candidateId&&
+      old.messageId===prev.id&&typeof old.original==="string"&&old.injected===old.original+tail&&
+      sameCarrierPart(prev,old,old.injected)?old:null;
+  }
   async function prepareCarrier(roomId,transport,options,query="",kind="send",expectedReply="",capture=null,sent=null){
     if(!["send","regenerate","reroll"].includes(kind))return false;
     return withCarrierLock(roomId,async()=>{
@@ -3466,7 +3479,10 @@
         memoryDiag(roomId,reused?"carrier-reused":"carrier-skipped",{kind,reason:reused?"readback-match":"older-context-not-editable",modelRecallVerified:false});
         return reused;
       }
-      if(!sameCarrierPart(target,j,desired)){
+      const prior=packet&&kind==="send"&&!active&&j.injected===j.original&&sameCarrierPart(target,j,j.original)?await previousMatchingCarrier(contextualRows,roomId,target,desired.slice(j.original.length)):null;
+      assertCurrent();
+      if(prior){if(sent)Object.assign(sent,{prior,candidateId:prior.candidateId,messageId:prior.messageId});}
+      else if(!sameCarrierPart(target,j,desired)){
         if(!sameCarrierPart(target,j,j.original)){
           // Restore only the currently selected target, never a displaced older reply.
           await restoreCarrier(transport,j);
@@ -3476,17 +3492,18 @@
         const receipt={queryKey,usage:packet.usage,picked:packet.selection.picked};
         await set(carrierKey(roomId),{...j,receipt,injected:desired,limit:options.limit,phase:"verified"});
       }else await Promise.resolve(GM_deleteValue(carrierKey(roomId)));
-      if(packet&&sent)Object.assign(sent,{messageId:j.messageId,candidateId:j.candidateId});
+      if(packet&&sent&&!prior)Object.assign(sent,{messageId:j.messageId,candidateId:j.candidateId});
       if(j.candidateId)await Promise.resolve(GM_deleteValue(parkedCarrierKey(roomId,j.candidateId)));
       const report=carrierReport(packet,kind);
-      if(capture){capture.outcome=packet?"verified":"empty";capture.carrier=packet?.usage||{limit:options.limit,added:0,original:j.original.length,prefix:j.layout===6?0:3,sections:{},budget:normalizeInjectionBudget(options.budget)};capture.report=report;}
+      if(prior)report.method="직전 턴의 동일 기억 재사용 · 새로 추가한 글자 없음";
+      if(capture){capture.outcome=prior?"recent":packet?"verified":"empty";capture.carrier=packet?.usage||{limit:options.limit,added:0,original:j.original.length,prefix:j.layout===6?0:3,sections:{},budget:normalizeInjectionBudget(options.budget)};capture.report=report;if(prior)capture.carrier={...packet.usage,added:0,sections:{},prefix:0};}
       if(packet){
         if(kind==="send"){
           try{await set(recallKey(roomId),nextRecall(recall,packet.selection.picked,normalizeCards(room.cards),query));}
           catch(e){memoryDiag(roomId,"carrier-report-error",{reason:diagReason(e)});}
         }
         try{await set(libraryReportKey(roomId),report);}catch(e){memoryDiag(roomId,"carrier-report-error",{reason:diagReason(e)});}
-        memoryDiag(roomId,"carrier-verified",{kind,reused:sameCarrierPart(target,j,packet.body),modelRecallVerified:false});
+        memoryDiag(roomId,"carrier-verified",{kind,reused:!!prior||sameCarrierPart(target,j,packet.body),modelRecallVerified:false});
       }else{memoryDiag(roomId,"carrier-skipped",{kind,reason:room.narrative.stale?"stale-summary":"no-memory-or-budget"});if(room.narrative.text&&!room.narrative.stale)carrierWarning("서사 요약 주입 공간 부족 또는 원문 변경");}
       return !!packet;
     });
@@ -3557,10 +3574,10 @@
   async function moveCarrier(roomId,reply,sent){
     if(!sent?.candidateId||!reply?.id||reply.id===sent.messageId||reply.roomId!==roomId||hostRoomId()!==roomId)return;
     await withCarrierLock(roomId,async()=>{
-      const j=await get(carrierKey(roomId),null);
+      const j=sent.prior||await get(carrierKey(roomId),null);
       if(hostRoomId()===roomId&&j?.roomId===roomId&&j.phase==="verified"&&
          j.messageId===sent.messageId&&j.candidateId===sent.candidateId){
-        await parkCarrier(j);
+        if(!sent.prior)await parkCarrier(j);
         if(reply.contents?.some(p=>typeof p?.text==="string"&&hasPartialCarrier(p.text))){
           memoryDiag(roomId,"echo-complete",{found:true});
           try{await removeVerifiedEcho(roomId,reply,j,sent.epoch);}
@@ -3580,9 +3597,9 @@
   }
 
   function injectionStatus(x){
-    const labels={plugin:"플러그인 결과 제외",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
+    const labels={recent:"직전 턴 동일 기억 재사용",plugin:"플러그인 결과 제외",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
     const op={send:"전송",regenerate:"재전송",reroll:"리롤"}[x.operation]||"";
-    return [op,labels[x.outcome]||"",x.retried?"축소 재시도":"",x.reason,x.generation].filter(Boolean).join(" · ");
+    return [op,labels[x.outcome]||"",Number.isFinite(x.prepareMs)?"전송 준비 "+(x.prepareMs/1000).toFixed(2)+"초":"",x.retried?"축소 재시도":"",x.reason,x.generation].filter(Boolean).join(" · ");
   }
   function mergeLastTurnInjection(old,next){
     return old&&old.started>next.started?old:next;
@@ -3663,8 +3680,10 @@
       try{const e=JSON.parse(candidate);if(e.event==="CHAT_COMPLETE")complete=e;}catch(_){}
     }
     try{
-      for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>32*1024*1024){void reader.cancel().catch(()=>{});return;}buffer+=dec.decode(value,{stream:true});const lines=buffer.split(/\r?\n/);buffer=lines.pop()||"";for(const line of lines)consume(line);}
-      consume(buffer+dec.decode());
+      for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>32*1024*1024){void reader.cancel().catch(()=>{});return;}buffer+=dec.decode(value,{stream:true});const lines=buffer.split(/\r?\n/);buffer=lines.pop()||"";for(const line of lines)consume(line);
+        if(complete?.replyMessage?.id){if(reader.cancel)void reader.cancel().catch(()=>{});break;}
+      }
+      if(!complete)consume(buffer+dec.decode());
     }finally{try{reader.releaseLock();}catch(_){}}
     if(!complete){memoryDiag(roomId,"stream-incomplete",{reason:"chat-complete-not-observed"});return;}
     if(pluginOnly(complete.requestMessage)||pluginOnly(complete.replyMessage)){
@@ -3765,6 +3784,7 @@
           }
         }else {if(options.enabled)turnUsage.outcome="frame";memoryDiag(roomId,"carrier-skipped",{kind:operation,reason:"iframe-transport"});}
       }catch(e){if(turnUsage){turnUsage.outcome="failed";turnUsage.reason=diagReason(e);}memoryDiag(roomId,"prepare-error",{kind:operation,reason:diagReason(e)});console.warn("[제로북] 기억 처리 생략",e);carrierWarning("기억 처리 실패 · "+(e.message||"원인 확인 필요"));}
+      if(turnUsage)turnUsage.prepareMs=Math.max(0,now()-turnUsage.started);
       diagIncrement("generationFetches");let response;try{response=await original(input,nextInit);}catch(e){memoryDiag(roomId,"fetch-error",{kind:operation,reason:diagReason(e)});void finishInjection(roomId,turnUsage,null,"전송 실패");throw e;}
       memoryDiag(roomId,"generation-response",{kind:operation,status:response.status,ok:response.ok});
       if(!response.ok)void finishInjection(roomId,turnUsage,null,"생성 HTTP "+response.status);
