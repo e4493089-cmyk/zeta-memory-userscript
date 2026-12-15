@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.92
+// @version      1.8.93
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -30,7 +30,6 @@
   "use strict";
 
   if (globalThis.__zetaLongMemoryV2Installed) return;
-  globalThis.__zetaLongMemoryV2Installed = true;
 
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
   const HOST_ORIGIN = "https://zeta-ai.io";
@@ -40,6 +39,14 @@
   if (inChatFrame && !/^\/v\d+\/index\.html$/.test(location.pathname)) return;
   if (inChatFrame && (window.parent === window || new URLSearchParams(location.hash.slice(1)).get("host") !== HOST_ORIGIN)) return;
   if (!inChatFrame && window.top !== window.self) return;
+  // The loader and standalone install may live in different isolated worlds.
+  // Claim this document synchronously without modifying other scripts' globals.
+  if(!globalThis.__ZLM_TEST__){
+    const claim="zerobook:claim-runtime:v2";
+    if(!document.dispatchEvent(new Event(claim,{cancelable:true})))return;
+    document.addEventListener(claim,e=>e.preventDefault());
+  }
+  globalThis.__zetaLongMemoryV2Installed = true;
   let frameRoomId = null;
   let frameReady = false;
   const readyFrames = new WeakMap(), launcherFrames = new WeakMap();
@@ -73,7 +80,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.92";
+  const ZEROBOOK_VERSION="1.8.93";
   const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -142,8 +149,32 @@
   const REPORT_ROOM_LIMIT=600;
   const diagMetrics={},diagRuntime=[];let diagSequence=0,diagActiveAction=null,diagLastAction=null,diagLastSummary=null;
   let diagStage="startup",diagHookRef=null,diagPersistTimer=0,diagCoreReady=false,hookEpoch=0,hookRecoveryAt=0;
-  function fetchHookPresent(){try{return typeof W.fetch==="function"&&(!!diagHookRef&&W.fetch===diagHookRef||!!W.__zetaLongMemoryFetchHook&&W.fetch.name==="zetaMemoryFetch");}catch(_){return false;}}
-  function ensureFetchHook(){if(document.hidden||fetchHookPresent()||Date.now()-hookRecoveryAt<5000)return;hookRecoveryAt=Date.now();try{installFetchHook();runtimeDiag("hook-recovery",{ok:fetchHookPresent(),hookPresent:fetchHookPresent()});}catch(e){runtimeDiag("hook-recovery",{ok:false,reason:diagnosticErrorName(e)});}}
+  let chainedFetch=null,hookProbe=null;
+  function fetchHookPresent(){
+    try{return typeof W.fetch==="function"&&(W.fetch===diagHookRef||W.fetch===chainedFetch||
+      (!diagHookRef&&!!W.__zetaLongMemoryFetchHook&&W.fetch.name==="zetaMemoryFetch"));}catch(_){return false;}
+  }
+  async function ensureFetchHook(){
+    if(document.hidden||hookProbe||fetchHookPresent()||Date.now()-hookRecoveryAt<5000)return;
+    hookRecoveryAt=Date.now();
+    try{
+      const outer=W.fetch;
+      if(typeof outer!=="function")return;
+      if(diagHookRef){
+        // A later wrapper is fine if calls still reach us. Local data only.
+        const check=hookProbe={url:"data:text/plain,zerobook-hook-"+Date.now(),reached:false};
+        let timer;
+        try{
+          await Promise.race([Promise.resolve().then(()=>outer.call(W,check.url)).then(()=>true,()=>false),
+            new Promise(resolve=>{timer=setTimeout(resolve,1200);})]);
+        }finally{clearTimeout(timer);hookProbe=null;}
+        if(W.fetch!==outer)return;
+        if(check.reached){chainedFetch=outer;runtimeDiag("hook-recovery",{ok:true,hookPresent:true,reused:true});return;}
+      }
+      installFetchHook();
+      runtimeDiag("hook-recovery",{ok:fetchHookPresent(),hookPresent:fetchHookPresent()});
+    }catch(e){runtimeDiag("hook-recovery",{ok:false,reason:diagnosticErrorName(e)});}
+  }
   let reportOpen=false,reportBusy=false;
   const diagIncrement=k=>{diagMetrics[k]=Math.min(1e12,(diagMetrics[k]||0)+1);};
   function runtimeDiag(event,data={}){
@@ -468,7 +499,10 @@
       const root=document.head||document.documentElement;if(!root)return false;
       const script=document.createElement("script"),nonce=document.querySelector("script[nonce]")?.nonce;
       if(nonce)script.nonce=nonce;
-      script.textContent="("+installClipboardCleaner.toString()+")(window,("+cleanCopiedText.toString()+"));";
+      // Page-world fallback must carry every local dependency of the cleaner.
+      script.textContent="(()=>{const PREFIX="+JSON.stringify(PREFIX)+",partialCarrierStart="+partialCarrierStart.toString()+";"+
+        [hasMemoryBoundary,maskCarrierChunks,hasPartialCarrier,stripCarrierTail,cleanCopiedText,installClipboardCleaner].map(fn=>fn.toString()).join("\n")+
+        "\ninstallClipboardCleaner(window,cleanCopiedText);})();";
       try{root.appendChild(script);return true;}catch(_){return false;}finally{script.remove();}
     };
     if(!attach()){
@@ -3661,12 +3695,14 @@
   }
   function installFetchHook(){
     if(fetchHookPresent()||typeof W.fetch!=="function"){runtimeDiag("fetch-hook",{ok:false,hookMarker:!!W.__zetaLongMemoryFetchHook,reason:typeof W.fetch!=="function"?"missing-fetch":"not-observed"});return;}
-    W.__zetaLongMemoryFetchHook=true;
-    const original=W.fetch.bind(W),epoch=++hookEpoch;
+    const original=W.fetch.bind(W),epoch=hookEpoch+1;
     const transportFor=(input,init)=>({fetch:original,headers:new Headers(init?.headers||input?.headers||{}),credentials:init?.credentials||input?.credentials||"same-origin",mode:init?.mode||input?.mode||"cors"});
     function rememberTask(id,task){carrierTasks.set(id,task);const cleanup=()=>{if(carrierTasks.get(id)===task)carrierTasks.delete(id);};task.then(cleanup,cleanup);}
-    W.fetch=async function zetaMemoryFetch(input,init){
+    const nextFetch=async function zetaMemoryFetch(input,init){
       if(epoch!==hookEpoch)return original(input,init);
+      if(hookProbe&&(input===hookProbe.url||input?.url===hookProbe.url||input?.href===hookProbe.url)){
+        hookProbe.reached=true;return new Response(null,{status:204});
+      }
       let url;try{url=new URL(typeof input==="string"?input:input?.url||String(input),location.href);}catch(_){return original(input,init);}
       const verb=String(init?.method||input?.method||"GET").toUpperCase(),route=lifecycleRoute(url,verb);
       if(!route||route.roomId!==roomIdFromUrl())return original(input,init);
@@ -3743,7 +3779,9 @@
       }
       return response;
     };
-    diagHookRef=W.fetch;runtimeDiag("fetch-hook",{ok:fetchHookPresent(),hookPresent:fetchHookPresent()});
+    W.fetch=nextFetch;hookEpoch=epoch;chainedFetch=null;diagHookRef=W.fetch;
+    try{W.__zetaLongMemoryFetchHook=true;}catch(_){}
+    runtimeDiag("fetch-hook",{ok:fetchHookPresent(),hookPresent:fetchHookPresent()});
   }
 
   async function deriveKey(password, salt) {
@@ -3973,7 +4011,10 @@
   function oocMaskScopes(el){
     const selector=ZETA_UI.log+","+ZETA_UI.captureRoot+","+REPORT_PREVIEW;
     const roots=[...new Set([...(el.matches?.(selector)?[el]:[]),...el.querySelectorAll(selector),...captureRoots(el)])];
-    return roots.length?roots.filter(scope=>!roots.some(other=>other!==scope&&other.contains(scope))):[el];
+    if(roots.length)return roots.filter(scope=>!roots.some(other=>other!==scope&&other.contains(scope)));
+    // Never treat an unrelated application, dialog or extension panel as a single chat.
+    return el===document.body||el===document.documentElement?[...el.querySelectorAll(ZETA_UI.text)].filter(chat=>
+      !isZerobookUiNode(chat)&&!!chat.closest(ZETA_UI.row+","+ZETA_UI.body+","+ZETA_UI.ai+","+ZETA_UI.user)):[el];
   }
   // Clip only a confirmed unfinished memory tail; the renderer owns its live text.
   const pendingClip="data-zlm-pending-tail";
@@ -4053,7 +4094,7 @@
     }
     return partial;
   }
-  const ZEROBOOK_UI_SELECTOR="#zeta-theme-studio,#zts-header-control,style#zts-chat-style,style#zts-base-theme-style,style#zlm-ooc-mask-style,#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
+  const ZEROBOOK_UI_SELECTOR="#zlm-panel-style,#zerobook-ios-loader-notice,#zeta-theme-studio,#zts-header-control,style#zts-chat-style,style#zts-base-theme-style,style#zlm-ooc-mask-style,#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
   function isZerobookUiNode(node){const e=node?.nodeType===1?node:node?.parentElement;return !!e?.closest?.(ZEROBOOK_UI_SELECTOR);}
   function isZerobookUiMutation(record){if(isZerobookUiNode(record.target))return true;const nodes=[...record.addedNodes,...record.removedNodes];return nodes.length>0&&nodes.every(isZerobookUiNode);}
   function startOocMask(){
@@ -4087,6 +4128,7 @@
           if(target?.matches?.(OOC_CAPTURE_ROOT)||target?.closest?.(OOC_CAPTURE_ROOT)){schedule();break;}
           continue;
         }
+        if(record.type==="characterData"&&!target?.closest?.(ZETA_UI.log+","+ZETA_UI.text+","+OOC_CAPTURE_ROOT+","+REPORT_PREVIEW))continue;
         if(record.type==="characterData"||record.addedNodes.length){schedule();break;}
       }
     });
@@ -4103,18 +4145,38 @@
   function startDom() {
     if (!document.documentElement) return setTimeout(startDom, 25);
     new MutationObserver((mutations) => {
-      const pageMutations=mutations.filter(m=>!isZerobookUiMutation(m));if(!pageMutations.length)return;
+      if(!mutations.some(m=>!isZerobookUiMutation(m)))return;
+      const launcher=document.getElementById("zlm-button");
+      if(hostRoomId()===lastRoom&&launcher?.dataset.placement==="header"&&launcher.isConnected&&
+         mutations.every(m=>m.target?.closest?.(ZETA_UI.log)))return;
       // Display masking is handled by startOocMask in both host and chat frame.
       clearTimeout(domTimer); domTimer = setTimeout(onRoomChange, 300);
     }).observe(document.documentElement, { childList: true, subtree: true });
     onRoomChange();
   }
 
+  // Do not inject 22 large style blocks during page hydration.
+  const panelSheets=[];
+  let installedPanelStyle=null;
+  function ensurePanelStyle(){
+    if(inChatFrame||installedPanelStyle?.isConnected)return;
+    const style=document.createElement("style");
+    style.id="zlm-panel-style";
+    const nonce=document.querySelector("script[nonce],style[nonce]")?.nonce;
+    if(nonce)style.nonce=nonce;
+    style.textContent=panelSheets.join("\n");
+    (document.head||document.documentElement).append(style);
+    installedPanelStyle=style;
+    if(!style.sheet&&typeof GM_addStyle==="function"){
+      try{Promise.resolve(GM_addStyle(style.textContent)).catch(()=>runtimeDiag("own-script-error",{stage:"style"}));}
+      catch(_){runtimeDiag("own-script-error",{stage:"style"});}
+    }
+  }
   const archiveFontFaces = ["Thin","ExtraLight","Light","Regular","Medium","SemiBold","Bold","ExtraBold","Black"].map((name,index)=>
     "@font-face{font-family:'ZLM Pretendard';src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-"+name+".woff2') format('woff2');font-weight:"+((index+1)*100)+";font-display:swap;}"
   ).join("\n");
   if(!globalThis.__ZLM_TEST__)diagStage="style";
-  if(!inChatFrame) GM_addStyle(archiveFontFaces + `
+  if(!inChatFrame) panelSheets.push(archiveFontFaces + `
     @font-face{font-family:"ZLM Pretendard Variable";src:url("https://cdn.jsdelivr.net/gh/Project-Noonnu/2611030106@font-variable-694/variable-694/PretendardVariable.woff2") format("woff2");font-weight:45 930;font-display:swap}
 
     #zlm-button,#zlm-overlay,#zlm-toast{font-family:"ZLM Pretendard Variable","ZLM Pretendard",PretendardVariable,Pretendard,-apple-system,BlinkMacSystemFont,sans-serif!important;font-synthesis:none}
@@ -4205,12 +4267,12 @@
     @media(max-width:540px){#zlm-overlay{padding:0}.zlm-shell{width:100%;min-height:100dvh;border:0;border-radius:0}.zlm-head{padding:12px 14px;gap:8px}.zlm-head h1{font-size:18px}.zlm-head-btn{padding:6px 8px;font-size:11px}.zlm-head-actions{gap:3px}.zlm-body{padding:10px}.zlm-panel{padding:15px}.zlm-grid{grid-template-columns:minmax(0,1fr)}.zlm-wide{grid-column:auto}.zlm-health{gap:6px}.zlm-health-card{padding:8px}.zlm-health-card strong{font-size:20px}.zlm-health-card span{font-size:11px}.zlm-settings-content{padding:10px}.zlm-field textarea{min-height:180px}}
   `);
 
-  if(!inChatFrame) GM_addStyle("\n    #zlm-overlay .zlm-shell{width:min(1440px,100%)}\n    #zlm-overlay .zlm-head{min-height:62px;padding:13px 24px}\n    #zlm-overlay .zlm-head h1{font-size:21px}\n    #zlm-overlay .zlm-body{display:flex;flex-direction:column;gap:0;padding:0;min-height:0;overflow:hidden}\n    #zlm-overlay #zlm-status:not(:empty){margin:12px 20px 0;flex:none}\n    #zlm-overlay .zlm-tab-workspace{display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}\n    #zlm-overlay .zlm-tab-nav{display:flex;flex-direction:column;gap:4px;padding:22px 12px;background:#fff;border-right:1px solid #e7e7e7;overflow:auto}\n    #zlm-overlay .zlm-tab{border:0;background:transparent;color:#666;text-align:left;padding:11px 14px;border-radius:7px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}\n    #zlm-overlay .zlm-tab:hover{background:#f5f5f5;color:#222}\n    #zlm-overlay .zlm-tab[aria-selected=true]{background:#eee;color:#222;font-weight:700}\n    #zlm-overlay .zlm-tab-content{min-width:0;min-height:0;overflow:auto;padding:24px;scrollbar-width:thin;scrollbar-color:#ccc transparent}\n    #zlm-overlay .zlm-tab-page{min-height:0;max-width:1160px;margin:0 auto;border:0;border-radius:0;padding:6px 6px 28px;background:transparent;overflow:visible}\n    #zlm-overlay .zlm-tab-page>h2{font-size:23px;letter-spacing:-.6px;margin:0 0 8px}\n    #zlm-overlay .zlm-tab-page>p{font-size:14px;color:#777;margin-bottom:22px}\n    #zlm-overlay .zlm-tab-page .zlm-health{gap:14px;margin:20px 0}\n    #zlm-overlay .zlm-health-card{background:#fff;padding:20px;border-radius:10px}\n    #zlm-overlay .zlm-health-card strong{font-size:30px}\n    #zlm-overlay .zlm-health-card span{font-size:13px}\n    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:14px 16px;border-radius:9px;background:#fff;border:1px solid #e7e7e7}\n    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=error]{background:#fcf1f2;border-color:#efd9dc}\n    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=success]{background:#edf5ef;border-color:#dce9df}\n    #zlm-overlay .zlm-memory-editor{padding:14px 18px;background:#fff;border:1px solid #e5e5e5;border-radius:9px;margin:0 0 16px!important}\n    #zlm-overlay #zlm-memory{min-height:340px}\n    #zlm-overlay .zlm-memory-blocks{gap:12px}\n    #zlm-overlay .zlm-memory-block{border-radius:9px;padding:17px 19px}\n    #zlm-overlay #zlm-memory-blocks{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}\n    #zlm-overlay #zlm-memory-blocks>.zlm-memory-block:nth-child(6),#zlm-overlay #zlm-memory-blocks>.zlm-memory-block:last-child{grid-column:1/-1}\n    #zlm-overlay #zlm-card-list{grid-template-columns:minmax(0,1fr)}\n    #zlm-overlay #zlm-card-list summary{font-size:14px!important}\n    #zlm-overlay [data-archive-page=library]>.zlm-grid{grid-template-columns:minmax(160px,240px) minmax(0,1fr)}\n    #zlm-overlay [data-archive-page=library]>.zlm-grid:has(>label[hidden]){grid-template-columns:minmax(0,1fr)}\n    #zlm-overlay #zlm-card-editor,#zlm-overlay #zlm-card-draft-box{background:#fff;padding:16px 18px}\n    #zlm-overlay #zlm-turn-list{display:grid;gap:12px}\n    #zlm-overlay .zlm-turn{background:#fff;border:1px solid #e5e5e5;border-radius:9px;padding:17px 20px;margin:0;font-size:14px}\n    #zlm-overlay #zlm-injection-report{background:#fff;border:1px solid #e5e5e5;border-radius:9px;padding:20px;max-height:none;overflow:visible;font-size:14px!important;line-height:1.65}\n    #zlm-overlay .zlm-settings-content{display:flex;flex-direction:column;gap:12px;padding:0;align-items:stretch}\n    #zlm-overlay .zlm-settings-content>.zlm-panel{background:#fff;padding:16px 18px;border:1px solid #e5e5e5;border-radius:9px;margin:0}\n    #zlm-overlay .zlm-settings-content>.zlm-panel:last-child{grid-column:1/-1}\n    #zlm-overlay .zlm-settings-content .zlm-grid{gap:12px}\n    #zlm-overlay .zlm-tab-page[hidden],#zlm-overlay [hidden]{display:none!important}\n    @media(max-width:899px){\n      #zlm-overlay .zlm-shell{height:calc(100dvh - 24px);min-height:0}\n      #zlm-overlay .zlm-tab-workspace{display:flex;flex-direction:column}\n      #zlm-overlay .zlm-tab-nav{flex-direction:row;flex:none;overflow-x:auto;border-right:0;border-bottom:1px solid #e7e7e7;padding:8px 10px;gap:5px}\n      #zlm-overlay .zlm-tab{padding:9px 12px;flex:none;font-size:13px}\n      #zlm-overlay .zlm-tab-content{flex:1;padding:16px}\n      #zlm-overlay .zlm-settings-content,#zlm-overlay #zlm-memory-blocks{grid-template-columns:minmax(0,1fr)}\n      #zlm-overlay #zlm-memory-blocks>.zlm-memory-block{grid-column:auto}\n    }\n    @media(max-width:540px){\n      #zlm-overlay .zlm-shell{height:100dvh}\n      #zlm-overlay .zlm-head{padding:10px 12px}\n      #zlm-overlay .zlm-head h1{font-size:18px}\n      #zlm-overlay .zlm-tab-content{padding:12px}\n      #zlm-overlay .zlm-tab-page{padding:4px 0 18px}\n      #zlm-overlay .zlm-tab-page>h2{font-size:20px}\n      #zlm-overlay .zlm-health-card{padding:10px}\n      #zlm-overlay .zlm-health-card strong{font-size:23px}\n      #zlm-overlay .zlm-health-card span{font-size:11px}\n      #zlm-overlay [data-archive-page=library]>.zlm-grid{grid-template-columns:minmax(0,1fr)}\n    }\n");
+  if(!inChatFrame) panelSheets.push("\n    #zlm-overlay .zlm-shell{width:min(1440px,100%)}\n    #zlm-overlay .zlm-head{min-height:62px;padding:13px 24px}\n    #zlm-overlay .zlm-head h1{font-size:21px}\n    #zlm-overlay .zlm-body{display:flex;flex-direction:column;gap:0;padding:0;min-height:0;overflow:hidden}\n    #zlm-overlay #zlm-status:not(:empty){margin:12px 20px 0;flex:none}\n    #zlm-overlay .zlm-tab-workspace{display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}\n    #zlm-overlay .zlm-tab-nav{display:flex;flex-direction:column;gap:4px;padding:22px 12px;background:#fff;border-right:1px solid #e7e7e7;overflow:auto}\n    #zlm-overlay .zlm-tab{border:0;background:transparent;color:#666;text-align:left;padding:11px 14px;border-radius:7px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}\n    #zlm-overlay .zlm-tab:hover{background:#f5f5f5;color:#222}\n    #zlm-overlay .zlm-tab[aria-selected=true]{background:#eee;color:#222;font-weight:700}\n    #zlm-overlay .zlm-tab-content{min-width:0;min-height:0;overflow:auto;padding:24px;scrollbar-width:thin;scrollbar-color:#ccc transparent}\n    #zlm-overlay .zlm-tab-page{min-height:0;max-width:1160px;margin:0 auto;border:0;border-radius:0;padding:6px 6px 28px;background:transparent;overflow:visible}\n    #zlm-overlay .zlm-tab-page>h2{font-size:23px;letter-spacing:-.6px;margin:0 0 8px}\n    #zlm-overlay .zlm-tab-page>p{font-size:14px;color:#777;margin-bottom:22px}\n    #zlm-overlay .zlm-tab-page .zlm-health{gap:14px;margin:20px 0}\n    #zlm-overlay .zlm-health-card{background:#fff;padding:20px;border-radius:10px}\n    #zlm-overlay .zlm-health-card strong{font-size:30px}\n    #zlm-overlay .zlm-health-card span{font-size:13px}\n    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:14px 16px;border-radius:9px;background:#fff;border:1px solid #e7e7e7}\n    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=error]{background:#fcf1f2;border-color:#efd9dc}\n    #zlm-overlay .zlm-tab-page .zlm-summary-state[data-state=success]{background:#edf5ef;border-color:#dce9df}\n    #zlm-overlay .zlm-memory-editor{padding:14px 18px;background:#fff;border:1px solid #e5e5e5;border-radius:9px;margin:0 0 16px!important}\n    #zlm-overlay #zlm-memory{min-height:340px}\n    #zlm-overlay .zlm-memory-blocks{gap:12px}\n    #zlm-overlay .zlm-memory-block{border-radius:9px;padding:17px 19px}\n    #zlm-overlay #zlm-memory-blocks{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}\n    #zlm-overlay #zlm-memory-blocks>.zlm-memory-block:nth-child(6),#zlm-overlay #zlm-memory-blocks>.zlm-memory-block:last-child{grid-column:1/-1}\n    #zlm-overlay #zlm-card-list{grid-template-columns:minmax(0,1fr)}\n    #zlm-overlay #zlm-card-list summary{font-size:14px!important}\n    #zlm-overlay [data-archive-page=library]>.zlm-grid{grid-template-columns:minmax(160px,240px) minmax(0,1fr)}\n    #zlm-overlay [data-archive-page=library]>.zlm-grid:has(>label[hidden]){grid-template-columns:minmax(0,1fr)}\n    #zlm-overlay #zlm-card-editor,#zlm-overlay #zlm-card-draft-box{background:#fff;padding:16px 18px}\n    #zlm-overlay #zlm-turn-list{display:grid;gap:12px}\n    #zlm-overlay .zlm-turn{background:#fff;border:1px solid #e5e5e5;border-radius:9px;padding:17px 20px;margin:0;font-size:14px}\n    #zlm-overlay #zlm-injection-report{background:#fff;border:1px solid #e5e5e5;border-radius:9px;padding:20px;max-height:none;overflow:visible;font-size:14px!important;line-height:1.65}\n    #zlm-overlay .zlm-settings-content{display:flex;flex-direction:column;gap:12px;padding:0;align-items:stretch}\n    #zlm-overlay .zlm-settings-content>.zlm-panel{background:#fff;padding:16px 18px;border:1px solid #e5e5e5;border-radius:9px;margin:0}\n    #zlm-overlay .zlm-settings-content>.zlm-panel:last-child{grid-column:1/-1}\n    #zlm-overlay .zlm-settings-content .zlm-grid{gap:12px}\n    #zlm-overlay .zlm-tab-page[hidden],#zlm-overlay [hidden]{display:none!important}\n    @media(max-width:899px){\n      #zlm-overlay .zlm-shell{height:calc(100dvh - 24px);min-height:0}\n      #zlm-overlay .zlm-tab-workspace{display:flex;flex-direction:column}\n      #zlm-overlay .zlm-tab-nav{flex-direction:row;flex:none;overflow-x:auto;border-right:0;border-bottom:1px solid #e7e7e7;padding:8px 10px;gap:5px}\n      #zlm-overlay .zlm-tab{padding:9px 12px;flex:none;font-size:13px}\n      #zlm-overlay .zlm-tab-content{flex:1;padding:16px}\n      #zlm-overlay .zlm-settings-content,#zlm-overlay #zlm-memory-blocks{grid-template-columns:minmax(0,1fr)}\n      #zlm-overlay #zlm-memory-blocks>.zlm-memory-block{grid-column:auto}\n    }\n    @media(max-width:540px){\n      #zlm-overlay .zlm-shell{height:100dvh}\n      #zlm-overlay .zlm-head{padding:10px 12px}\n      #zlm-overlay .zlm-head h1{font-size:18px}\n      #zlm-overlay .zlm-tab-content{padding:12px}\n      #zlm-overlay .zlm-tab-page{padding:4px 0 18px}\n      #zlm-overlay .zlm-tab-page>h2{font-size:20px}\n      #zlm-overlay .zlm-health-card{padding:10px}\n      #zlm-overlay .zlm-health-card strong{font-size:23px}\n      #zlm-overlay .zlm-health-card span{font-size:11px}\n      #zlm-overlay [data-archive-page=library]>.zlm-grid{grid-template-columns:minmax(0,1fr)}\n    }\n");
 
-  if(!inChatFrame) GM_addStyle("\n    @media(min-width:900px){#zlm-overlay{display:grid;place-items:center;padding:24px}#zlm-overlay .zlm-shell{width:min(1120px,calc(100vw - 48px));height:min(740px,calc(100dvh - 88px));min-height:0;margin:0}#zlm-overlay .zlm-tab-workspace{grid-template-columns:170px minmax(0,1fr)}}\n    #zlm-overlay .zlm-head{min-height:52px;padding:10px 18px}#zlm-overlay .zlm-head h1{font-size:19px}#zlm-overlay .zlm-tab-nav{padding:12px 9px;gap:3px}#zlm-overlay .zlm-tab{padding:9px 11px;font-size:13px}\n    #zlm-overlay .zlm-tab-content{padding:16px 18px}#zlm-overlay .zlm-tab-page{padding:0 0 12px}#zlm-overlay .zlm-tab-page>h2{font-size:20px}#zlm-overlay .zlm-tab-page>p{margin-bottom:12px}\n    #zlm-overlay #zlm-status:not(:empty){flex:none;margin:0;padding:6px 12px;min-height:0;max-height:56px;overflow:auto;border:0;border-top:1px solid #e5e5e5;border-radius:0;line-height:1.4;font-size:12px;background:#fff;color:#555}\n    #zlm-overlay #zlm-status:empty{display:none!important}\n    #zlm-overlay .zlm-health-card{padding:12px}#zlm-overlay .zlm-health-card strong{font-size:25px}#zlm-overlay .zlm-tab-page .zlm-health{margin:12px 0;gap:9px}\n    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:8px 11px;margin:8px 0;line-height:1.45;font-size:12px}\n    @media(max-width:899px){#zlm-overlay .zlm-tab-nav{padding:6px 8px}#zlm-overlay .zlm-tab-content{padding:12px}}\n");
+  if(!inChatFrame) panelSheets.push("\n    @media(min-width:900px){#zlm-overlay{display:grid;place-items:center;padding:24px}#zlm-overlay .zlm-shell{width:min(1120px,calc(100vw - 48px));height:min(740px,calc(100dvh - 88px));min-height:0;margin:0}#zlm-overlay .zlm-tab-workspace{grid-template-columns:170px minmax(0,1fr)}}\n    #zlm-overlay .zlm-head{min-height:52px;padding:10px 18px}#zlm-overlay .zlm-head h1{font-size:19px}#zlm-overlay .zlm-tab-nav{padding:12px 9px;gap:3px}#zlm-overlay .zlm-tab{padding:9px 11px;font-size:13px}\n    #zlm-overlay .zlm-tab-content{padding:16px 18px}#zlm-overlay .zlm-tab-page{padding:0 0 12px}#zlm-overlay .zlm-tab-page>h2{font-size:20px}#zlm-overlay .zlm-tab-page>p{margin-bottom:12px}\n    #zlm-overlay #zlm-status:not(:empty){flex:none;margin:0;padding:6px 12px;min-height:0;max-height:56px;overflow:auto;border:0;border-top:1px solid #e5e5e5;border-radius:0;line-height:1.4;font-size:12px;background:#fff;color:#555}\n    #zlm-overlay #zlm-status:empty{display:none!important}\n    #zlm-overlay .zlm-health-card{padding:12px}#zlm-overlay .zlm-health-card strong{font-size:25px}#zlm-overlay .zlm-tab-page .zlm-health{margin:12px 0;gap:9px}\n    #zlm-overlay .zlm-tab-page .zlm-note,#zlm-overlay .zlm-tab-page .zlm-summary-state{padding:8px 11px;margin:8px 0;line-height:1.45;font-size:12px}\n    @media(max-width:899px){#zlm-overlay .zlm-tab-nav{padding:6px 8px}#zlm-overlay .zlm-tab-content{padding:12px}}\n");
 
-  if(!inChatFrame) GM_addStyle("#zlm-overlay [data-archive-page=settings]{max-width:720px}\n#zlm-overlay .zlm-setting-group h2{font-size:15px;font-weight:700;margin:0 0 12px}\n#zlm-overlay .zlm-setting-group h3{font-size:13px;font-weight:600;margin:0 0 8px}\n#zlm-overlay .zlm-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n#zlm-overlay .zlm-stage{display:flex;flex-direction:column;gap:8px;min-width:0}\n#zlm-overlay .zlm-api-keys{display:grid;gap:8px;margin-top:14px}\n#zlm-overlay .zlm-setting-hint{font-size:12px;color:#777;line-height:1.5;margin:8px 0}\n#zlm-overlay .zlm-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #eee}\n#zlm-overlay .zlm-setting-row strong{font-size:13px;font-weight:600}\n#zlm-overlay .zlm-setting-row p{margin:3px 0 0;font-size:12px;color:#777}\n#zlm-overlay .zlm-setting-row input[type=number]{width:100px;flex:none}\n#zlm-overlay .zlm-setting-group .zlm-actions{margin:10px 0 0;gap:6px}\n#zlm-overlay .zlm-advanced>summary{font-size:13px;font-weight:600;cursor:pointer}\n#zlm-overlay .zlm-advanced[open]>summary{margin-bottom:12px}\n#zlm-overlay .zlm-advanced .zlm-field{margin:10px 0}\n@media(max-width:540px){#zlm-overlay .zlm-stage-grid{grid-template-columns:minmax(0,1fr)}}");
-  if(!inChatFrame) GM_addStyle("#zlm-overlay .zlm-ooc-list{display:flex;flex-direction:column;gap:6px}\n#zlm-overlay .zlm-ooc-entry{border:1px solid #e4e4e4;background:#fff;border-radius:8px;overflow:hidden;padding:0}\n#zlm-overlay .zlm-ooc-title{display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 15px;list-style:none;font-size:14px;font-weight:600;line-height:1.5}\n#zlm-overlay .zlm-ooc-title::-webkit-details-marker{display:none}\n#zlm-overlay .zlm-ooc-title:after{content:\"\";width:7px;height:7px;border-right:1.5px solid #888;border-bottom:1.5px solid #888;transform:rotate(45deg);margin:0 3px 3px 4px;flex:none}\n#zlm-overlay .zlm-ooc-entry[open]>.zlm-ooc-title:after{transform:rotate(225deg);margin-bottom:-3px}\n#zlm-overlay .zlm-ooc-title>span{min-width:0;flex:1;overflow-wrap:anywhere}\n#zlm-overlay .zlm-ooc-title>small{flex:none;font-size:11px;font-weight:400;color:#888}\n#zlm-overlay .zlm-ooc-chat{display:flex;flex-direction:column;gap:18px;background:#fafafa;border-top:1px solid #eee;padding:18px 16px}\n#zlm-overlay .zlm-ooc-line{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}\n#zlm-overlay .zlm-ooc-line.user{align-items:flex-end}\n#zlm-overlay .zlm-ooc-speaker{font-size:11px;color:#888;padding:0 3px}\n#zlm-overlay .zlm-ooc-bubble{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;background:#ededee;color:#242424;border-radius:4px 14px 14px 14px;padding:11px 14px;font-size:14px;line-height:1.7;text-align:left;box-sizing:border-box}\n#zlm-overlay .zlm-ooc-line.user .zlm-ooc-bubble{background:#ecdfe0;border-radius:14px 4px 14px 14px}\n#zlm-overlay .zlm-ooc-line.legacy .zlm-ooc-bubble{background:#fff;border:1px solid #e5e5e5;max-width:100%;border-radius:10px}\n#zlm-overlay .zlm-ooc-entry>.zlm-actions{padding:0 12px 10px;justify-content:flex-end}\n#zlm-overlay .zlm-ooc-edit{display:grid;gap:10px}\n#zlm-overlay .zlm-ooc-edit textarea{min-height:110px}\n#zlm-overlay .zlm-ooc-edit #zlm-ooc-reply{min-height:180px}\n@media(max-width:540px){#zlm-overlay .zlm-ooc-chat{padding:14px 10px}#zlm-overlay .zlm-ooc-bubble{max-width:93%}}");
+  if(!inChatFrame) panelSheets.push("#zlm-overlay [data-archive-page=settings]{max-width:720px}\n#zlm-overlay .zlm-setting-group h2{font-size:15px;font-weight:700;margin:0 0 12px}\n#zlm-overlay .zlm-setting-group h3{font-size:13px;font-weight:600;margin:0 0 8px}\n#zlm-overlay .zlm-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}\n#zlm-overlay .zlm-stage{display:flex;flex-direction:column;gap:8px;min-width:0}\n#zlm-overlay .zlm-api-keys{display:grid;gap:8px;margin-top:14px}\n#zlm-overlay .zlm-setting-hint{font-size:12px;color:#777;line-height:1.5;margin:8px 0}\n#zlm-overlay .zlm-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #eee}\n#zlm-overlay .zlm-setting-row strong{font-size:13px;font-weight:600}\n#zlm-overlay .zlm-setting-row p{margin:3px 0 0;font-size:12px;color:#777}\n#zlm-overlay .zlm-setting-row input[type=number]{width:100px;flex:none}\n#zlm-overlay .zlm-setting-group .zlm-actions{margin:10px 0 0;gap:6px}\n#zlm-overlay .zlm-advanced>summary{font-size:13px;font-weight:600;cursor:pointer}\n#zlm-overlay .zlm-advanced[open]>summary{margin-bottom:12px}\n#zlm-overlay .zlm-advanced .zlm-field{margin:10px 0}\n@media(max-width:540px){#zlm-overlay .zlm-stage-grid{grid-template-columns:minmax(0,1fr)}}");
+  if(!inChatFrame) panelSheets.push("#zlm-overlay .zlm-ooc-list{display:flex;flex-direction:column;gap:6px}\n#zlm-overlay .zlm-ooc-entry{border:1px solid #e4e4e4;background:#fff;border-radius:8px;overflow:hidden;padding:0}\n#zlm-overlay .zlm-ooc-title{display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 15px;list-style:none;font-size:14px;font-weight:600;line-height:1.5}\n#zlm-overlay .zlm-ooc-title::-webkit-details-marker{display:none}\n#zlm-overlay .zlm-ooc-title:after{content:\"\";width:7px;height:7px;border-right:1.5px solid #888;border-bottom:1.5px solid #888;transform:rotate(45deg);margin:0 3px 3px 4px;flex:none}\n#zlm-overlay .zlm-ooc-entry[open]>.zlm-ooc-title:after{transform:rotate(225deg);margin-bottom:-3px}\n#zlm-overlay .zlm-ooc-title>span{min-width:0;flex:1;overflow-wrap:anywhere}\n#zlm-overlay .zlm-ooc-title>small{flex:none;font-size:11px;font-weight:400;color:#888}\n#zlm-overlay .zlm-ooc-chat{display:flex;flex-direction:column;gap:18px;background:#fafafa;border-top:1px solid #eee;padding:18px 16px}\n#zlm-overlay .zlm-ooc-line{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}\n#zlm-overlay .zlm-ooc-line.user{align-items:flex-end}\n#zlm-overlay .zlm-ooc-speaker{font-size:11px;color:#888;padding:0 3px}\n#zlm-overlay .zlm-ooc-bubble{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;background:#ededee;color:#242424;border-radius:4px 14px 14px 14px;padding:11px 14px;font-size:14px;line-height:1.7;text-align:left;box-sizing:border-box}\n#zlm-overlay .zlm-ooc-line.user .zlm-ooc-bubble{background:#ecdfe0;border-radius:14px 4px 14px 14px}\n#zlm-overlay .zlm-ooc-line.legacy .zlm-ooc-bubble{background:#fff;border:1px solid #e5e5e5;max-width:100%;border-radius:10px}\n#zlm-overlay .zlm-ooc-entry>.zlm-actions{padding:0 12px 10px;justify-content:flex-end}\n#zlm-overlay .zlm-ooc-edit{display:grid;gap:10px}\n#zlm-overlay .zlm-ooc-edit textarea{min-height:110px}\n#zlm-overlay .zlm-ooc-edit #zlm-ooc-reply{min-height:180px}\n@media(max-width:540px){#zlm-overlay .zlm-ooc-chat{padding:14px 10px}#zlm-overlay .zlm-ooc-bubble{max-width:93%}}");
 
   // A self-contained header launcher. Only the parent owns the memory editor.
   let launcherParent=null;
@@ -4265,7 +4327,7 @@
       host.style.cssText="all:initial!important;box-sizing:border-box!important;display:"+(placement==="hidden"?"none":"inline-flex")+"!important;align-items:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;min-width:30px!important;max-width:30px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:relative!important;right:auto!important;bottom:auto!important;z-index:auto!important;vertical-align:middle!important;";
     }
     if(model){
-      const parent=model.parentElement;setLauncherParent(parent.matches("header,nav")?null:parent);
+      const parent=model.parentElement;setLauncherParent(parent.matches("header,nav,[role=navigation]")||parent.querySelector('[aria-label="Go back"],[aria-label="Open chat menu"],[aria-label="Open plot profile"]')?null:parent);
       const studio=[...parent.children].find(e=>e.id==="zts-header-control");
       // Old Studio insists on being directly after the model; coexist without moving it.
       // Updated Studio accepts Zerobook before it and advertises that slot.
@@ -4293,6 +4355,7 @@
     return {docked:placement==="header",capturing};
   }
   function startFrameLauncher(){
+    if(!document.documentElement)return setTimeout(startFrameLauncher,25);
     let queued=false,checkTimer=0;
     const update=()=>{
       if(queued)return;
@@ -4465,7 +4528,7 @@
 
 
 
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay .zlm-tab-content{background:#fafafa}
     #zlm-overlay .zlm-tab-page{max-width:1050px;background:transparent}
     #zlm-overlay .zlm-tab-page>h2{margin-bottom:7px}
@@ -4523,7 +4586,7 @@
 
 
   // Shared visual rhythm. Keep spacing rules together, after legacy component styles.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay {
       --zlm-space-1:4px;--zlm-space-2:8px;--zlm-space-3:12px;--zlm-space-4:16px;
       --zlm-space-5:20px;--zlm-space-6:24px;--zlm-space-8:32px;
@@ -4677,7 +4740,7 @@
 
 
   // Nordic slate / white palette, independent of memory and injection logic.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay{
       --za-bg:#FFFFFF;--za-paper:#FFFFFF;--za-text:#26343D;--za-sub:#63727C;--za-border:#DFE5E8;--za-accent:#4A6274;
       --zlm-slate:#4A6274;--zlm-blue-gray:#B6C3CB;--zlm-tint:#EAF0F3;--zlm-muted:#F2F5F6;
@@ -4761,7 +4824,7 @@
 
 
   // Compact controls and consistent disclosure cards.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay{--zlm-control-height:32px;font-size:13px;isolation:isolate}
     #zlm-overlay .zlm-shell{isolation:isolate;background:#fff}
     #zlm-overlay .zlm-head{min-height:52px;padding:10px 24px}
@@ -4842,7 +4905,7 @@
 
 
   // Minimal, uniform line icons; retain text for workflow and irreversible actions.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay .zlm-svg{display:block;flex:none;width:16px;height:16px;pointer-events:none}
     #zlm-overlay .zlm-icon-only{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:none;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border:1px solid transparent;background:transparent;color:#526A7B;box-shadow:none;border-radius:6px}
     #zlm-overlay .zlm-icon-only:not(:disabled):hover{background:#EAF0F3;border-color:transparent;color:#3D5668}
@@ -4865,7 +4928,7 @@
 
 
   // Native select labels are vertically centered at every control size.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay select,#zlm-overlay .zlm-field select{box-sizing:border-box!important;height:34px!important;min-height:34px!important;max-height:34px!important;padding:0 38px 0 12px!important;line-height:32px!important;vertical-align:middle!important;background-position:right 13px center!important;text-align:left!important}
     #zlm-overlay select option{line-height:normal}
     #zlm-overlay .zlm-usernote-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
@@ -4880,7 +4943,7 @@
   `);
 
 
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay [hidden]{display:none!important}
     #zlm-overlay #zlm-batch-controls>.zlm-actions{margin:10px 0 0}
     #zlm-overlay #zlm-batch-form{border-top:1px solid var(--za-border);margin-top:12px;padding-top:10px}
@@ -4905,7 +4968,7 @@
 
 
   // Keep normal control borders, remove focus rings and tap outlines.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay :is(button,input,textarea,select,summary,[role=tab]):is(:focus,:focus-visible,:active),
     #zlm-button:is(:focus,:focus-visible,:active){outline:0!important;outline-offset:0!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent!important}
     #zlm-overlay :is(input:not([type=checkbox]):not([type=radio]),textarea,select):is(:focus,:focus-visible,:active){border-color:var(--za-border,#DFE5E8)!important}
@@ -4921,7 +4984,7 @@
 
   // Final layout system. Major sections are flat; interactive cards retain borders.
   // 4/8/12/16/24 rhythm: labels, hints, fields, cards, major sections.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay{
       --zlm-unit:4px;--zlm-label-gap:8px;--zlm-field-gap:16px;
       --zlm-card-gap:12px;--zlm-card-pad:16px;--zlm-major-gap:24px;
@@ -5667,7 +5730,7 @@
     archiveTab="overview";archiveLibraryRoom=null;selectArchiveTab("overview",overlay);
   }
 
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay .zlm-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;justify-content:initial;align-items:center;column-gap:20px;row-gap:6px;height:auto;min-height:64px}
     #zlm-overlay .zlm-head h1{white-space:nowrap;align-self:center}
     #zlm-overlay .zlm-head .zlm-version{font-size:11px;font-weight:400;letter-spacing:0;opacity:.65;vertical-align:baseline}
@@ -5791,6 +5854,7 @@
     syncMobileSelects=schedule;schedule();
   }
   function ensurePanel() {
+    ensurePanelStyle();
     if (document.getElementById("zlm-overlay")) return;
     const overlay = document.createElement("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
     overlay.innerHTML = `<div class="zlm-shell"><header class="zlm-head"><h1>제로북 <span class="zlm-version">v${ZEROBOOK_VERSION}</span></h1><div class="zlm-room-heading"><button type="button" id="zlm-current-room-name" data-action="rename-room" title="방 표시 이름 변경" aria-label="현재 방 이름 변경"></button><div id="zlm-room-participants" class="zlm-room-participants"></div></div><div class="zlm-head-actions"><button class="zlm-head-btn zlm-icon-btn" type="button" data-action="refresh" title="새로고침" aria-label="새로고침"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 0-2.35 5.65"/></svg></button><button class="zlm-head-btn" data-action="toggle-settings">환경설정</button><button class="zlm-close zlm-icon-btn" type="button" data-action="close" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></header><main class="zlm-body">
@@ -5965,7 +6029,7 @@
       b.dataset.dirtySave="";b.disabled=!enabled||b===saveInFlight;
     }
   }
-  if(!inChatFrame)GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay{--zlm-card-gap:10px;--zlm-major-gap:20px}
     #zlm-overlay .zlm-tab-page :is(p,.zlm-meta,.zlm-setting-hint){line-height:1.45}
     #zlm-overlay .zlm-tab-page>.zlm-page-intro{padding-bottom:12px!important;margin-bottom:0!important}
@@ -6035,7 +6099,7 @@
     #zlm-overlay .zlm-card-empty{padding:12px!important}
     @media(max-width:540px){#zlm-overlay .zlm-record-row>.zlm-record-disclosure>summary{padding-left:12px!important}#zlm-overlay .zlm-person-row{gap:6px}}
   `);
-  if(!inChatFrame)GM_addStyle(`#zlm-overlay button[data-dirty-save]:disabled,#zlm-overlay button[data-dirty-save]:disabled:hover{background:#E9ECEF!important;border-color:#E9ECEF!important;color:#9AA1A8!important;opacity:1!important;box-shadow:none!important;cursor:default!important} #zlm-overlay button[data-dirty-save]{transition:background-color .15s,border-color .15s,color .15s}`);
+  if(!inChatFrame) panelSheets.push(`#zlm-overlay button[data-dirty-save]:disabled,#zlm-overlay button[data-dirty-save]:disabled:hover{background:#E9ECEF!important;border-color:#E9ECEF!important;color:#9AA1A8!important;opacity:1!important;box-shadow:none!important;cursor:default!important} #zlm-overlay button[data-dirty-save]{transition:background-color .15s,border-color .15s,color .15s}`);
   let apiFormCache={models:{},keys:{},current:"none"};
   function cacheApiForm(root=document){
     const p=apiFormCache.current;if(!apiPresets[p])return;
@@ -7655,7 +7719,7 @@
   }
 
   // Compact legacy editor and keep action groups on one line. On small screens, scroll the row instead of clipping buttons.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor{box-sizing:border-box;width:min(100%,640px)!important;max-width:100%;min-height:0!important;padding:8px 12px!important;margin:8px 0!important;align-self:start}
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor:not([open]){width:max-content!important;max-width:100%;height:auto!important;min-height:32px!important}
     #zlm-overlay [data-legacy-memory]>.zlm-memory-editor>summary{margin:0!important;padding:0!important;min-height:0!important;font-size:12px;line-height:20px}
@@ -7664,7 +7728,7 @@
     #zlm-overlay .zlm-actions>button,#zlm-overlay .zlm-record-tools>button{flex:0 0 auto!important;width:auto!important;white-space:nowrap}
   `);
 
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay #zlm-injection-widget{position:relative;flex:none}
     #zlm-overlay #zlm-injection-widget-toggle{display:flex;align-items:center;gap:6px;border:0;background:transparent;box-shadow:none;color:var(--za-sub);padding:5px 4px;font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
     #zlm-overlay .zlm-injection-mini-track,#zlm-overlay .zlm-injection-big-track{display:flex;background:#e5ebee;border-radius:10px;overflow:hidden;height:5px}
@@ -7692,7 +7756,7 @@
   `);
 
   // Compact spacing within the automatic summary settings only.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay #zlm-summary-settings-panel>.zlm-grid{
       row-gap:6px!important;column-gap:16px!important;align-items:center
     }
@@ -7704,7 +7768,7 @@
 
   // Native numeric steppers can paint a white platform-specific background.
   // Keep the normal field surface, typing, and keyboard stepping intact.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay input[type="number"]{
       -webkit-appearance:textfield!important;
       -moz-appearance:textfield!important;
@@ -7721,7 +7785,7 @@
   `);
 
   // Mobile picker, scoped to ZeroBook; no native popup or global theme changes.
-  if(!inChatFrame) GM_addStyle(`
+  if(!inChatFrame) panelSheets.push(`
     #zlm-overlay select.zlm-mobile-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;max-height:1px!important;min-width:0!important;max-width:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important}
     #zlm-overlay .zlm-select-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;min-width:0;height:var(--zlm-input-height,36px);min-height:36px;padding:0 12px!important;border:1px solid var(--za-border,#D8E1E5)!important;border-radius:7px!important;background:#EDF2F4!important;color:var(--za-text)!important;font-size:12px!important;font-weight:400!important;text-align:left;box-shadow:none!important;margin:0!important}
     #zlm-overlay .zlm-person-row .zlm-select-trigger{width:auto;max-width:180px;flex:0 1 180px}
@@ -7759,8 +7823,9 @@
   if (!inChatFrame) {
     try{diagStage="menu";GM_registerMenuCommand("제로북 열기", openPanel);GM_registerMenuCommand("제로북 상세 오류 진단",()=>void openDiagnosticReport());GM_registerMenuCommand("제로북 이전 GM 저장본 복구",()=>{resetToLegacyStorage().then(changed=>{if(changed)location.reload();}).catch(e=>status(e.message,true,e,"이전 저장본 복구"));});runtimeStage("menu","menu-ready");}catch(e){runtimeDiag("own-script-error",{stage:"menu",reason:diagReason(e)});reportFallbackButton(true);}
   }
-  installCopyFilter();
-  diagStage="mask";startOocMask();runtimeStage("mask","ooc-mask-start");
+  try{installCopyFilter();}catch(e){runtimeDiag("own-script-error",{stage:"hook",reason:diagnosticErrorName(e)});}
+  try{diagStage="mask";startOocMask();runtimeStage("mask","ooc-mask-start");}
+  catch(e){runtimeDiag("own-script-error",{stage:"mask",reason:diagnosticErrorName(e)});}
   if(inChatFrame){frameReady=true;diagCoreReady=true;startFrameLauncher();return;}
   runtimeStage("migration","migration-start");let migrated=false;
   migrateLegacy().then(()=>{migrated=true;runtimeDiag("migration-ok",{ok:true});}).catch(error=>{runtimeDiag("migration-error",{reason:diagReason(error)});console.error("[제로북] 초기화 실패",error);}).finally(()=>{frameReady=true;diagCoreReady=migrated;runtimeStage("dom","dom-start");startDom();if(!migrated)reportFallbackButton(true);});
