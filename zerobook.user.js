@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.95
+// @version      1.8.96
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -80,7 +80,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.95";
+  const ZEROBOOK_VERSION="1.8.96";
   const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -5703,7 +5703,7 @@
     const userNotePage=page("usernote","유저노트","작성한 내용을 요약하거나 재분류하지 않고 매번 내 메시지 끝에 그대로 주입해요.");
     userNotePage.innerHTML+=`<section class="zlm-usernote-panel"><div class="zlm-usernote-head"><h2><label for="zlm-user-note">유저노트 입력</label></h2><span id="zlm-user-note-count" class="zlm-meta" aria-live="polite">0 / 3,000자</span></div><textarea id="zlm-user-note" maxlength="3000" spellcheck="false" placeholder="AI에 항상 전달할 설정이나 지침을 입력하세요."></textarea><div class="zlm-note-save-row"><div class="zlm-actions"><button type="button" class="zlm-btn primary" data-action="save-user-note">유저노트 저장</button></div><p id="zlm-user-note-state" class="zlm-setting-hint" aria-live="polite"></p></div><p class="zlm-setting-hint">방별 저장 · 자동 주입이 켜진 방에서 적용 · 화면에는 숨기지만 서버에는 저장될 수 있어요. 전체 메시지 5,000자 한도 초과 시 이번 유저노트는 생략합니다.</p></section><section class="zlm-status-section"><h2>상태창</h2><label class="zlm-field"><span>상태창 사용</span><select id="zlm-display-mode"><option value="none">사용 안 함</option><option value="turn">본문 상단</option></select></label><p id="zlm-display-hint" class="zlm-setting-hint"></p><div id="zlm-status-fields" hidden><label class="zlm-field"><span>상단 상태창 양식</span><textarea id="zlm-status-template" maxlength="1500" spellcheck="false" placeholder="상태창 양식을 입력하세요." style="min-height:100px"></textarea></label></div><div class="zlm-actions zlm-status-action-row"><button type="button" class="zlm-btn" id="zlm-status-reset">기본 양식</button><button type="button" class="zlm-btn primary" data-action="save-status">상태창 저장</button></div></section><details id="zlm-legacy-ooc-link" class="zlm-compact-details" hidden><summary>이전 OOC 보관함</summary><p>이전 버전의 OOC와 답변 기록은 보존돼요. 이 기록은 자동 주입하지 않아요.</p><button type="button" class="zlm-btn" data-action="open-legacy-ooc">보관 기록 보기</button></details>`;
     const workspace=document.createElement("div");workspace.className="zlm-tab-workspace";
-    const addons=page("addons","애드온","별도 설치 없이 모든 방에서 켜고 끌 수 있어요. 업데이트는 제로북과 함께 돼요.");
+    const addons=page("addons","애드온","스위치를 켜면 모든 방에서 사용할 수 있어요.");
     addons.insertAdjacentHTML("beforeend",'<div id="zlm-addon-manager"></div>');
     content.append(overview,enginePage,library,peoplePage,worldPage,userNotePage,injectionPage,addons,settingsPage);
     // A single introduction row on every tab, including the shared memory/lorebook page.
@@ -6184,6 +6184,49 @@
     root.querySelector("#zlm-api-hint").textContent=provider==="vertex"?"Express API 키 · 유료":provider==="gemini"?"AI Studio 키 · 무료 한도 초과 시 과금 가능":"사용량에 따라 과금";
     updateGptWarning(root);
   }
+  if(!inChatFrame) panelSheets.push(`
+    #zlm-overlay #zlm-addon-manager{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;container-type:inline-size;color:var(--za-text);font-size:14px;line-height:1.6}
+    #zlm-overlay #zlm-addon-manager *{box-sizing:border-box;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+    #zlm-overlay #zlm-addon-manager :is(#zb-refine,.zb-stack,.zb-block,.zb-field,.zb-grid){display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+    #zlm-overlay #zlm-addon-manager .zb-block{background:var(--za-paper);border:1px solid var(--za-border);border-radius:14px;padding:16px}
+    #zlm-overlay #zlm-addon-manager .zb-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+    #zlm-overlay #zlm-addon-manager :is(h3,h4){margin:0!important;font-size:16px!important;line-height:1.45;color:var(--za-text);font-weight:700}
+    #zlm-overlay #zlm-addon-manager h3::after{content:"꺼짐";font-size:12px;color:var(--za-sub);margin-left:10px;font-weight:500}
+    #zlm-overlay #zlm-addon-manager[data-mode=on] h3::after{content:"사용 중";color:var(--za-accent);font-weight:600}
+    #zlm-overlay #zlm-addon-manager p{margin:0!important;font-size:13px!important;line-height:1.65!important;color:var(--za-sub)}
+    #zlm-overlay #zlm-addon-manager .zb-field{gap:6px;font-size:13px;font-weight:600}
+    #zlm-overlay #zlm-addon-manager textarea{width:100%!important;min-height:0!important;height:auto!important;max-height:52vh;resize:vertical;font-size:15px!important;line-height:1.65!important;font-weight:400!important;padding:11px 12px!important;border:1px solid var(--za-border)!important;border-radius:10px!important;background:var(--za-paper)!important;color:var(--za-text)!important;word-break:normal;margin:0!important}
+    #zlm-overlay #zlm-addon-manager details{padding:0!important;border:0!important;border-top:1px solid var(--za-border)!important;border-radius:0!important;background:transparent!important;margin:0!important}
+    #zlm-overlay #zlm-addon-manager summary{display:flex!important;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;font-size:14px!important;padding:10px 0 0!important;color:var(--za-text);font-weight:600}
+    #zlm-overlay #zlm-addon-manager summary::-webkit-details-marker{display:none}
+    #zlm-overlay #zlm-addon-manager summary::after{content:"＋"!important;background:none!important;transform:none!important;font-size:16px}
+    #zlm-overlay #zlm-addon-manager details[open]>summary::after{content:"−"!important}
+    #zlm-overlay #zlm-addon-manager details[open]>div{margin-top:12px}
+    #zlm-overlay #zlm-addon-manager button.zb-action{display:inline-flex!important;justify-content:center;align-items:center;min-height:40px!important;height:auto!important;white-space:normal!important;padding:8px 13px!important;border:1px solid var(--za-border)!important;background:var(--za-paper)!important;color:var(--za-text)!important;font:inherit!important;font-size:13px!important;font-weight:600!important;border-radius:10px!important;cursor:pointer}
+    #zlm-overlay #zlm-addon-manager button.zb-primary{background:var(--za-accent)!important;color:white!important;border-color:transparent!important}
+    #zlm-overlay #zlm-addon-manager button:disabled{opacity:.55}
+    #zlm-overlay #zlm-addon-manager :is(button,textarea,summary):focus-visible{outline:2px solid var(--za-accent);outline-offset:2px}
+    #zlm-overlay #zlm-addon-manager a{color:var(--za-accent);text-decoration:underline;text-underline-offset:3px}
+    #zlm-overlay #zlm-addon-manager [role=status]:not(:empty){padding:10px 12px;border-left:3px solid var(--za-accent);color:var(--za-text)}
+    #zlm-overlay #zlm-addon-manager [data-zb-field=changes]{white-space:pre-wrap}
+    #zlm-overlay #zlm-addon-manager :is([hidden],[role=status]:empty,[data-zb-field=changes]:empty){display:none!important}
+    #zlm-overlay #zlm-addon-manager{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+    #zlm-overlay #zlm-addon-manager>:is(p,#zb-refine){grid-column:1/-1}
+    #zlm-overlay #zlm-addon-manager>.zb-switches{grid-area:1/2;display:flex;align-items:center;gap:8px}
+    #zlm-overlay #zlm-addon-manager .zb-switches button{margin:0!important;padding:0!important;min-width:0!important;box-shadow:none!important;background:transparent!important;border:0!important;cursor:pointer;height:44px!important}
+    #zlm-overlay #zlm-addon-manager .zb-switches button.zb-reset{order:-1;color:var(--za-sub)!important;font-size:12px!important;font-weight:400!important;width:auto!important}
+    #zlm-overlay #zlm-addon-manager .zb-switches button.zb-switch{position:relative!important;display:block!important;width:46px!important;flex:none!important}
+    #zlm-overlay #zlm-addon-manager .zb-switch::before,#zlm-overlay #zlm-addon-manager .zb-switch::after{content:""!important;display:block!important;position:absolute!important;border-radius:99px!important}
+    #zlm-overlay #zlm-addon-manager .zb-switch::before{inset:9px 0!important;background:#a4afb6!important}
+    #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::before{background:var(--za-accent)!important}
+    #zlm-overlay #zlm-addon-manager .zb-switch::after{left:3px!important;top:12px!important;width:20px!important;height:20px!important;background:white!important;box-shadow:0 1px 3px #0002;transition:transform .16s}
+    #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::after{transform:translateX(20px)!important}
+    #zlm-overlay #zlm-addon-manager details.zb-settings{border:0!important}
+    #zlm-overlay #zlm-addon-manager details.zb-settings>summary{padding:0!important;font-weight:700!important;font-size:16px!important;min-height:36px}
+    #zlm-overlay #zlm-addon-manager details[open]>summary::after{content:"−"!important}
+    @container (min-width:470px){#zlm-overlay #zlm-addon-manager .zb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:760px){#zlm-overlay #zlm-addon-manager .zb-block{padding:12px}#zlm-overlay #zlm-addon-manager textarea{font-size:16px!important}#zlm-overlay #zlm-addon-manager button.zb-action{min-height:44px!important}}
+  `);
   async function connectRequest(key,message,signal){
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const body=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode("zb-request")},key,new TextEncoder().encode(JSON.stringify({...message,time:Date.now()})));
@@ -6222,24 +6265,58 @@
   const room=hostRoomId;
     const app=document.createElement("div");
     app.id="zb-refine";app.dataset.zbRoom=id;
-    const area=(key,label,rows)=>'<label class="zlm-field">'+label+'<textarea style="min-height:'+rows+'em;width:100%;font-size:16px;resize:vertical" data-zb-field="'+key+'"></textarea></label>';
-    const button=(key,label,local=false)=>'<button type="button" class="zlm-btn" '+(local?'data-refine':'data-zb-service')+'="'+key+'">'+label+'</button>';
-    app.innerHTML='<p>원문을 붙여 넣거나 마지막 대화를 불러오세요. 교정안은 이곳에서만 보여요. 방을 바꾸면 작업 내용이 사라져요.</p>'+
-      '<div class="zlm-actions" style="flex-wrap:wrap">'+button("latest","마지막 대화 불러오기")+'</div>'+
-      area("original","AI 답변 원문",9)+area("context","직전 대화 · 선택",4)+
-      button("memory","관련 기억 불러오기")+area("memory","참고할 기억 · 보낼 내용만 남기세요",5)+'<label class="zlm-field">검수 초점<select data-zb-field="focus"><option value="">전체 검토</option><option value="직전 대화와 현재 장면의 연결, 위치와 행동을 먼저 확인한다.">현재 장면 우선</option><option value="참고 기억과 충돌하는 명확한 설정 오류를 먼저 확인한다. 최신 변화는 유지한다.">기억과 모순 우선</option></select></label>'+area("guide","추가 요청 · 예를 들어 존댓말 유지",3)+
-      '<p>아래 요청문에 위 내용이 모두 들어가요. 제로북 AI는 설정한 API 요금이 적용돼요. ChatGPT는 Windows Connect로 교정하거나 요청을 직접 복사해 보낼 수 있어요.</p>'+
-      '<details><summary>보낼 내용 확인</summary><textarea readonly style="width:100%;min-height:10em" data-zb-field="prompt"></textarea></details>'+
-      '<div class="zlm-actions">'+button("review","제로북 AI로 교정")+button("prompt","ChatGPT용 요청 복사",true)+'<a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div>'+
-      '<details><summary>ChatGPT Connect · Windows 실험판</summary><p>도우미에서 로그인한 뒤 표시된 48자리 연결 코드를 입력하세요. 로그인 주소나 비밀번호는 입력하지 마세요. 방을 바꾸거나 새로고침하면 다시 연결해야 해요.</p><a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/connect" target="_blank" rel="noopener noreferrer">도우미 설치 및 사용법</a><div class="zlm-actions" style="flex-wrap:wrap">'+button("pair","연결 코드 입력")+button("unpair","이 방 연결 끊기")+'</div><label class="zlm-field">구독 모델<select data-zb-field="subscription"><option value="">연결 전</option></select></label>'+button("subscriptionReview","ChatGPT 구독으로 교정")+'</details>'+
-      '<p role="status" aria-live="polite" data-zb-field="status"></p>'+area("result","교정안 · 직접 수정하거나 ChatGPT 결과를 붙여 넣으세요",10)+
-      button("compare","바뀐 부분 골라 보기",true)+'<div data-zb-field="changes" style="overflow-wrap:anywhere;white-space:pre-wrap"></div>'+button("result","교정안 복사",true)+'<p>제타의 답변 수정 창에 붙여 넣고 확인하세요. 기존 대화와 기억은 자동으로 바뀌지 않아요.</p>';
+    const area=(key,label,rows,hint="")=>'<label class="zb-field">'+label+'<textarea rows="'+rows+'" placeholder="'+hint+'" data-zb-field="'+key+'"></textarea></label>';
+    const button=(key,label,local=false,primary=false)=>'<button type="button" class="zb-action'+(primary?' zb-primary':'')+'" '+(local?'data-refine':'data-zb-service')+'="'+key+'">'+label+'</button>';
+    app.innerHTML=`
+      <section class="zb-block">
+        <div class="zb-line"><h4>원문</h4>${button("latest","마지막 대화 불러오기")}</div>
+        <textarea data-zb-field="original" aria-label="AI 답변 원문" rows="5" placeholder="교정할 AI 답변을 붙여 넣거나 불러오세요."></textarea>
+        <details><summary>직전 대화와 기억</summary>
+          <div class="zb-stack">${area("context","직전 대화",3,"마지막 대화를 불러오면 여기에 표시돼요.")}
+          ${button("memory","관련 기억 불러오기")}${area("memory","참고할 기억",4,"AI에 보낼 내용만 남겨 주세요.")}</div>
+        </details>
+      </section>
+      <section class="zb-block">
+        <details class="zb-settings" open><summary>교정 설정</summary><div class="zb-stack">
+        <div class="zb-grid">
+          <label class="zb-field">검수 초점<select data-zb-field="focus"><option value="">전체 검토</option><option value="직전 대화와 현재 장면의 연결, 위치와 행동을 먼저 확인한다.">현재 장면 우선</option><option value="참고 기억과 충돌하는 명확한 설정 오류를 먼저 확인한다. 최신 변화는 유지한다.">기억과 모순 우선</option></select></label>
+          <label class="zb-field">교정 방식<select data-zb-field="method"><option value="api">제로북 AI</option><option value="manual">ChatGPT에 붙여넣기</option><option value="connect">ChatGPT Connect</option></select></label>
+        </div>
+        <details><summary>추가 요청과 전송 내용</summary><div class="zb-stack">
+          ${area("guide","추가 요청",2,"예시  존댓말을 유지해 주세요.")}
+          <label class="zb-field">AI에 보낼 전체 내용<textarea readonly rows="5" data-zb-field="prompt"></textarea></label>
+        </div></details>
+        </div></details>
+        <div class="zb-stack" data-method="api"><p>설정에서 선택한 모델의 API 요금이 적용돼요.</p>${button("review","제로북 AI로 교정",false,true)}</div>
+        <div class="zb-stack" data-method="manual" hidden><p>요청을 복사해 ChatGPT에 붙여 넣고 답변을 아래 교정안에 넣어 주세요.</p>
+          ${button("prompt","요청 복사",true,true)}<a target="_blank" rel="noopener noreferrer" href="https://chatgpt.com/">ChatGPT 열기 ↗</a></div>
+        <div class="zb-stack" data-method="connect" hidden><strong>Windows 실험판</strong>
+          <p>도우미에서 로그인하고 48자리 연결 코드만 입력하세요. 방을 바꾸거나 새로고침하면 다시 연결해야 해요.</p>
+          <a href="https://github.com/e4493089-cmyk/zeta-memory-userscript/tree/main/connect" target="_blank" rel="noopener noreferrer">도우미 설치 및 사용법 ↗</a>
+          <div class="zb-grid">${button("pair","연결 코드 입력")}${button("unpair","연결 끊기")}</div>
+          <label class="zb-field">구독 모델<select data-zb-field="subscription"><option value="">연결 전</option></select></label>
+          ${button("subscriptionReview","ChatGPT 구독으로 교정",false,true)}
+        </div>
+      </section>
+      <p role="status" aria-live="polite" data-zb-field="status"></p>
+      <section class="zb-block">
+        <div class="zb-line"><h4>교정안</h4>${button("result","교정안 복사",true)}</div>
+        <textarea rows="5" aria-label="교정안" placeholder="결과를 확인하고 직접 수정할 수 있어요." data-zb-field="result"></textarea>
+        ${button("compare","바뀐 부분 선택",true)}
+        <div data-zb-field="changes"></div>
+        <p>원래 채팅은 그대로예요. 교정안을 복사해 제타의 답변 수정 창에 붙여 넣으세요. 방을 바꾸면 작업 내용이 사라져요.</p>
+      </section>`;
+    app.addEventListener("change",e=>{
+      if(e.target===field("method"))for(const part of app.querySelectorAll("[data-method]"))part.hidden=part.dataset.method!==e.target.value;
+      if(e.target===field("focus"))update();
+    });
     const field=k=>app.querySelector('[data-zb-field="'+k+'"]');
     const status=field("status");
     function update(){
       field("prompt").value=request(field("original").value,field("context").value,field("memory").value,[field("focus").value,field("guide").value].filter(Boolean).join("\n"));
     }
     app.addEventListener("input",e=>{
+      if(e.target===field("method")||e.target===field("subscription")||e.target.type==="checkbox")return;
       field("changes").textContent="";
       if(e.target===field("result"))return;
       update();
@@ -6289,13 +6366,21 @@
     function show(mode,id){
       slot.replaceChildren();
       const title=document.createElement("h3"),info=document.createElement("p"),actions=document.createElement("div");
-      title.textContent="응답 교정 v0.3.0 · "+({off:"미사용",paused:"꺼짐",on:"사용 중"})[mode];
-      info.textContent="저장된 마지막 답변이나 붙여 넣은 글을 검토해요. 기억은 직접 불러온 경우에만 포함돼요. 원래 채팅은 그대로 남아요.";
-      actions.className="zlm-actions";actions.style.flexWrap="wrap";
+      title.textContent="응답 교정";
+      info.textContent="AI 답변을 대화와 기억에 맞게 다듬어요. 직접 요청할 때만 실행돼요.";
+      actions.className="zb-switches";
       slot.append(title,info,actions);
       function action(label,next){
         const button=document.createElement("button");
-        button.type="button";button.className="zlm-btn";button.textContent=label;
+        button.type="button";
+        if(next==="off"){button.className="zb-reset";button.textContent=label;}
+        else{
+          button.className="zb-switch";
+          button.setAttribute?.("role","switch");
+          button.setAttribute?.("aria-label","응답 교정");
+          button.setAttribute?.("aria-checked",String(mode==="on"));
+          button.title=mode==="on"?"응답 교정 끄기":"응답 교정 켜기";
+        }
         button.addEventListener("click",async e=>{
           if(!e.isTrusted||writing||id!==hostRoomId()||!slot.contains(button))return;
           if(next!=="on"&&slot.querySelector("textarea")&&Array.from(slot.querySelectorAll("textarea")).some(t=>t.value)&&!window.confirm("작성 중인 교정 내용이 지워져요. 계속할까요?"))return;
@@ -6308,15 +6393,15 @@
         });
         actions.append(button);
       }
-      if(mode==="off")action("추가하고 켜기","on");
+      if(mode==="off")action("켜기","on");
       else{
         action(mode==="on"?"끄기":"켜기",mode==="on"?"paused":"on");
-        action("사용 해제 및 초기화","off");
+        action("초기화","off");
       }
       if(mode==="on"&&id)mountRefine(slot,id);
       const note=document.createElement("p");
       note.textContent="응답 교정을 켜면 Windows용 ChatGPT Connect도 사용할 수 있어요. 별도 도우미가 필요해요.";
-      slot.append(note);
+      if(mode!=="on")slot.append(note);
     }
     async function refresh(){
       const id=hostRoomId(),ticket=++generation;
