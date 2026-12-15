@@ -26,13 +26,13 @@ async function check(s,i){
   assert(W.fetch!==base&&api.fetchHookPresent(),"detached hook recovered");
   const before=calls;assert(await W.fetch("normal")==="normal"&&calls===before+1,"recovered forwarding");
   const version=new Function("code","const MAX_SOURCE=2097152;"+cut("  function sourceVersion(","  function requestCompat(",i)+"return sourceVersion(code)")(s);
-  assert(version&&i.includes('MIN_COMPAT_CORE="1.8.93"'),"loader accepts core");
+  assert(version&&i.includes('MIN_COMPAT_CORE="1.8.98"'),"loader accepts core");
   const appended=[];
   const document={createElement:()=>({sheet:{}}),querySelector:()=>null,head:{append(node){node.isConnected=true;appended.push(node)}}};
   const style=new Function("document","const inChatFrame=false;"+cut("  const panelSheets=[]","  const archiveFontFaces")+"panelSheets.push('a','b');return ensurePanelStyle")(document);
   assert(!appended.length,"deferred styles");style();style();
   assert(appended.length===1&&appended[0].textContent==="a\nb","combined styles");
-  const refresh=new Function("code","const MAX_SOURCE=2097152,MIN_COMPAT_CORE='1.8.93',loadRemote=async()=>code,nativeSet=async()=>{},CACHE='test';"+cut("  function sourceVersion(","  function requestCompat(",i)+cut("  async function refreshCache(","  function execute(",i)+"return refreshCache(null)");
+  const refresh=new Function("code","const MAX_SOURCE=2097152,MIN_COMPAT_CORE='1.8.98',loadRemote=async()=>code,nativeSet=async()=>{},CACHE='test';"+cut("  function sourceVersion(","  function requestCompat(",i)+cut("  async function refreshCache(","  function execute(",i)+"return refreshCache(null)");
   assert((await refresh(s)).version===version,"fresh cache");
   assert(await refresh(s.replace(version,"1.8.92")).then(()=>false,()=>true),"stale remote rejected");
   return "coexistence passed";
