@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader
-// @version      1.1.3
+// @version      1.1.4
 // @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html
@@ -36,7 +36,7 @@
 (() => {
   "use strict";
   const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js";
-  const MIN_COMPAT_CORE="1.8.93";
+  const MIN_COMPAT_CORE="1.8.98";
   const CACHE="zerobook.ios.loader.runtime.v1", MAX_SOURCE=2*1024*1024, UPDATE_INTERVAL=6*60*60*1000;
   const frame=location.origin==="https://frame.pingpong.ai";
   if(frame){
