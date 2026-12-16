@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('node:assert/strict');
+const src=fs.readFileSync(__dirname+'/../zerobook.user.js','utf8');
+let room='a',button;
+const document={body:{appendChild:b=>button=b},createElement:()=>({style:{},remove(){this.removed=true}})};
+const make=Function('W','document','roomIdFromUrl',src.slice(src.indexOf('  function generationStop('),src.indexOf('  function installFetchHook()'))+';return generationStop');
+const start=make({},document,()=>room);
+const up=new AbortController(),stop=start(room,{}, {signal:up.signal});
+stop.echo();assert.match(button.textContent,/반복/);
+button.onclick();assert(!stop.signal.aborted);
+button.onclick();assert(stop.signal.aborted&&button.removed&&!up.signal.aborted);
+const next=start(room,{signal:up.signal});up.abort();assert(next.signal.aborted&&button.removed);
+const switched=start(room,{});room='b';button.onclick();assert(button.removed&&!switched.signal.aborted);
+const done=start(room,{});done.close();button.onclick();assert(!done.signal.aborted);
+assert.equal(make({__zerobookIOSSceneRequest(){}},document,()=>room)(room,{}),null);
+console.log('generation stop passed');
