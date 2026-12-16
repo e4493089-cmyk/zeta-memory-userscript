@@ -12,7 +12,7 @@ async function check(s){
     'const memoryDiag=()=>{},finishInjection=()=>{},pluginOnly=()=>false,messageTextParts=()=>[],speakerAwareText=()=>"",storeCompletedTurn=async()=>{env.stored=true};',
     'class TextDecoder{decode(v){return v||""}}',
     'function sample(){'+cut('    const lead="\\n\\n"+CARRIER_START','    const available=Math.min(limit-3')+'return lead+"비공개"+suffix}',
-    'return {previousMatchingCarrier,observeComplete,sample,hasPartialCarrier}'
+    'return {echoPause,previousMatchingCarrier,observeComplete,sample,hasPartialCarrier}'
   ].join("\n"))(env);
   const tail=api.sample();
   assert(tail.includes("즉시 답변을 끝낸다")&&api.hasPartialCarrier(tail),"new prompt recognized");
@@ -24,6 +24,17 @@ async function check(s){
   assert(!await api.previousMatchingCarrier(rows,"r",target,tail.replace("비공개","변경")),"changed");
   env.old.phase="pending";assert(!await match(),"pending");env.old.phase="verified";
   prev.contents[0].text="edit"+tail;assert(!await match(),"edited");
+  prev.contents[0].text="story"+tail;
+  const pair=[{sender:{type:"USER"}},{roomId:"r",contents:[{text:"scene"}]}];
+  const history=[prev,...pair,...pair,...pair,rows[1],target];
+  assert(await api.previousMatchingCarrier(history,"r",target,tail),"four pairs");
+  assert(!await api.previousMatchingCarrier([prev,...pair,...history.slice(1)],"r",target,tail),"expired");
+  const echo={id:"1",candidateId:"a"};
+  assert(api.echoPause([prev,...history],"r",echo,target),"pause in window");
+  assert(!api.echoPause([prev,...history],"other",echo,target),"room scope");
+  assert(!api.echoPause([prev,...history,...pair],"r",echo,target),"resume after window");
+  assert(!api.echoPause([prev],"r",{...echo,candidateId:"b"},target),"candidate switch");
+  assert(api.echoPause([],"r",null,prev),"already marked target");
   let reads=0,cancelled=false;
   const reader={read:async()=>{assert(!reads++,"waited for EOF");return {value:JSON.stringify({event:"CHAT_COMPLETE",requestMessage:{id:"u"},replyMessage:{id:"r"}})+"\n"}},cancel:async()=>{cancelled=true}};
   await api.observeComplete({clone:()=>({body:{getReader:()=>reader}})},"r","",null);
