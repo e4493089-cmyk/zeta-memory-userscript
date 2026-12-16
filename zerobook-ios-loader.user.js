@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader
-// @version      1.1.5
+// @version      1.1.6
 // @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html
@@ -355,8 +355,13 @@
   }
   function sourceVersion(code){
     if(typeof code!=="string"||code.length>MAX_SOURCE||!code.startsWith("// ==UserScript=="))return "";
-    const meta=code.slice(0,code.indexOf("// ==/UserScript==")+20);
-    if(!/^\/\/ @name\s+제로북\s*$/m.test(meta)||!/^\/\/ @namespace\s+https:\/\/zeta-ai\.io\/\s*$/m.test(meta)||!code.includes("function installFetchHook()")||!code.includes("__zetaLongMemoryV2Installed"))return "";
+    const end=code.indexOf("// ==/UserScript==");
+    if(end<0)return "";
+    const meta=code.slice(0,end),contract=code.match(/^\/\/ zerobook-ios-bridge-v(\d+)\s*$/m);
+    if(contract){
+      if(contract[1]!=="1"||!code.trimEnd().endsWith("// zerobook-core-end-v1"))return "";
+    }else if(!code.includes("function installFetchHook()"))return "";
+    if(!/^\/\/ @name\s+제로북\s*$/m.test(meta)||!/^\/\/ @namespace\s+https:\/\/zeta-ai\.io\/\s*$/m.test(meta)||!code.includes("__zetaLongMemoryV2Installed"))return "";
     return meta.match(/^\/\/ @version\s+(\d+\.\d+\.\d+)\s*$/m)?.[1]||"";
   }
   function compareVersions(a,b){
@@ -422,16 +427,16 @@
   function execute(code){
     if(!sourceVersion(code))throw Error("원본 코드 형식 불일치");
     if(page.__zetaLongMemoryFetchHook||globalThis.__zetaLongMemoryV2Installed||!document.dispatchEvent(new Event("zerobook:claim-runtime:v2",{cancelable:true})))return false;
-    // Adapt the currently cached core without clearing GM storage. The page bridge only
-    // handles the same room's existing read-only messages/bookmarks request.
-    if(isolatedRelay&&typeof page.__zerobookIOSSceneRequest==="function"){
+    const readScene=isolatedRelay&&typeof page.__zerobookIOSSceneRequest==="function"?page.__zerobookIOSSceneRequest:null;
+    // Legacy cached cores have no injection point other than the original declaration.
+    if(readScene&&!/^\/\/ zerobook-ios-bridge-v1\s*$/m.test(code)){
       const signature="function findSceneRequest(roomId) {";
       if(code.includes(signature))code=code.replace(signature,signature+"\n    if(typeof W.__zerobookIOSSceneRequest==='function')return W.__zerobookIOSSceneRequest;");
       else if(!code.includes("__zerobookIOSSceneRequest"))console.warn("[제로북 iOS] 조회 연결 호환 지점 미발견");
     }
     // Keep aliases lexical; do not assign GM capabilities to the webpage or globalThis.
-    const run=new Function("GM_getValue","GM_setValue","GM_deleteValue","GM_xmlhttpRequest","GM_addStyle","GM_registerMenuCommand","GM_info","unsafeWindow","GM",code+"\n//# sourceURL="+SOURCE);
-    run(nativeGet,nativeSet,nativeDelete,requestCompat,styleCompat,menuCompat,info,page,modern);
+    const run=new Function("GM_getValue","GM_setValue","GM_deleteValue","GM_xmlhttpRequest","GM_addStyle","GM_registerMenuCommand","GM_info","unsafeWindow","GM","__zerobookSceneV1",code+"\n//# sourceURL="+SOURCE);
+    run(nativeGet,nativeSet,nativeDelete,requestCompat,styleCompat,menuCompat,info,page,modern,readScene);
     return true;
   }
   async function main(){
