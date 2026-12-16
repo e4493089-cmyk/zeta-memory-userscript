@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.107
+// @version      1.8.108
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -103,7 +103,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.107";
+  const ZEROBOOK_VERSION="1.8.108";
   const DIAG_EVENTS=new Set(["echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3702,10 +3702,16 @@
     if(!roomId)return;
     await patchCarrierRoom(roomId,{enabled:false});
     if(inChatFrame)return;
-    const transport=carrierTransport.get(roomId);
-    if(!transport){showToast("저장 방식 해제됨. 다음 메시지 전송 전에 원문을 복원합니다.");return;}
-    await withCarrierLock(roomId,async()=>{const j=await get(carrierKey(roomId),null);if(j)await restoreCarrier(transport,j);});
-    showToast("답변 원문 복원·재조회 확인");
+    const result=await withCarrierLock(roomId,async()=>{
+      const j=await get(carrierKey(roomId),null);
+      if(!j)return "자동 주입 해제 · 지금 복원할 답변이 없어요. 과거 답변의 메모는 남아 있을 수 있어요.";
+      const transport=carrierTransport.get(roomId);
+      if(!transport)return "자동 주입 해제 · 원문 복원 대기 중이에요. 다음 전송 전에 다시 확인해요.";
+      await restoreCarrier(transport,j);
+      return "자동 주입 해제 · 대상 답변의 원문을 다시 확인했어요.";
+    });
+    if(hostRoomId()===roomId)showToast(result);
+    return result;
   }
 
   function injectionStatus(x){
@@ -8412,7 +8418,7 @@
       else if(action==="cancel-initial"){await archiveSerial(()=>cancelInitialBuild(hostRoomId()));}
       else if (action === "collect-full") { await saveMainForm(); const id=hostRoomId(),result = await archiveSerial(()=>collectFullHistory(id)); status(result.paused?`${result.next}/${result.chunks}구간 저장 · 일시정지됨 · 이어하기 가능`:result.rebuilt === false ? "전체 기억 다시 만들기를 취소했어요." : (result.message||`전체 기억 만들기 완료 · ${result.found}턴 · ${result.chunks}구간`)); }
       else if (action === "collect-past") { const result = await collectPastTurns(roomIdFromUrl()); status(`과거 대화 수집 완료 · 화면에서 ${result.found}턴 확인 · 새로 ${result.added}턴 저장`); }
-      else if (action === "restore-carrier") { await requestCarrierRestore(roomIdFromUrl()); status("원문 복원 요청 · 자동 주입 해제"); }
+      else if (action === "restore-carrier") { const result=await requestCarrierRestore(roomIdFromUrl()); if(result)status(result); }
       else if(action==="copy-echo-original"){
         const id=hostRoomId(),backup=id&&await get(echoBackupKey(id),null);
         if(id!==hostRoomId())return;
