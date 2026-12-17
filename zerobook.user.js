@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.112
+// @version      1.8.113
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.112";
+  const ZEROBOOK_VERSION="1.8.113";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -1719,7 +1719,15 @@
     const {room}=await reconcileForSummary(id),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
     let job=room.initialBuild;
     if(job){
-      if(job.mode!==mode)throw Error("진행 중인 "+(job.mode==="manual"?"수동":"API")+" 구축을 먼저 완료하거나 취소하세요.");
+      if(job.mode==="api"&&mode==="manual"){
+        checkInitialSource(job,turns);
+        if(job.next>=job.parts.length)throw Error("남은 구간이 없어요. 작업 상태를 다시 확인하세요.");
+        const message="API로 전체 "+job.parts.length+"구간 중 "+job.next+"구간을 완료했어요.\n\n확인 · 완료한 기억은 유지하고 "+(job.next+1)+"구간부터 TXT로 전환해요. 이후에는 JSON을 가져와 이어가세요.\n취소 · 기존 API 작업을 그대로 유지해요.";
+        if(!confirm(message))return null;
+        // Stage the switch. Save it only together with a valid manual manifest.
+        return {job,turns,switchToManual:true};
+      }
+      if(job.mode!==mode)throw Error("수동 구축이 진행 중이에요. 홈에서 TXT 자료 받기 또는 JSON 가져오기로 이어가세요. API로 새로 시작하려면 먼저 기억 만들기를 취소하세요.");
       if(mode==="api"){
         const recovered=recoverBuildPlan(job,turns);
         if(recovered){
@@ -8356,11 +8364,28 @@
     const {job,turns}=started,part=initialPartTurns(job,turns),refs=job.parts[job.next],base=initialNarrativeBase(job),max=narrativeTarget(await getSettings(),id,(await getState()).rooms[id]),context=notePromptContext(job.memoryCards||[],part),manifest=narrativeManualManifest(job.id,job.next+1,job.parts.length,refs,base,max,"initial",context),packet=narrativeManualPacket(manifest,base,part,true,context,combinedGuide(await getSettings()));
     if(packet.length>500000)throw Error("작업자료 크기 초과");
     const state=await getState(),target=state.rooms[id];if(target?.initialBuild?.id!==job.id||target.initialBuild.next!==job.next)throw Error("구축 진행 상태 변경");
-    target.initialBuild.manualManifest=manifest;target.updatedAt=now();await saveState(state,"수동 구축 작업자료");
+    const current=target.initialBuild;
+    if(id!==hostRoomId()||current.mode!==job.mode||current.updatedAt!==job.updatedAt||
+       JSON.stringify(current.parts)!==JSON.stringify(job.parts))throw Error("방 또는 구축 상태가 바뀌었어요. 현재 방에서 다시 시도하세요.");
+    checkInitialSource(current,archiveTurns(target.archiveLedger.rows).filter(t=>!isOoc(t.user)));
+    if(started.switchToManual){
+      current.mode="manual";current.model="manual-json";current.updatedAt=now();
+      target.summaryStatus={state:"idle",message:"완료 구간 유지 · TXT 방식으로 전환했어요.",updatedAt:now()};
+    }
+    current.manualManifest=manifest;target.updatedAt=now();await saveState(state,"수동 구축 작업자료");
     downloadManualJsonPacket(packet,"제로북-전체구축-"+manifest.part+"of"+manifest.total+".txt");
     selectArchiveTab("overview");document.getElementById("zlm-text-build").open=true;status(manifest.part+"/"+manifest.total+"구간 · "+part.length+"턴 TXT 저장 · JSON 결과를 가져오세요.");
   }
   async function exportTextBuild(id,redo=false){
+    try{return await prepareTextBuild(id,redo);}
+    catch(error){
+      if(/permission denied to access property ["']then["']/i.test(String(error?.message||error))){
+        throw Error("브라우저 권한 오류로 TXT 준비가 중단됐어요. 기존 기억을 삭제하지 마세요. Firefox에서는 Tampermonkey를 업데이트하고 제타를 새로고침한 뒤 다시 시도하세요. 반복되면 설정 → 오류 제보로 알려주세요. ("+error.message+")");
+      }
+      throw error;
+    }
+  }
+  async function prepareTextBuild(id,redo=false){
     const {room}=await reconcileArchive(id,true),n=normalizeNarrative(room.narrative);
     if(!redo&&(room.initialBuild||!room.fullImport.completedAt||!n.text||n.stale)){await exportInitialPart(id);return;}
     if(room.initialBuild)throw Error("진행 중인 전체 기억 만들기를 완료하거나 기억 만들기 취소를 누르세요.");
