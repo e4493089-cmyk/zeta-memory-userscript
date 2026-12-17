@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.8.113
+// @version      1.8.114
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.8.113";
+  const ZEROBOOK_VERSION="1.8.114";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -1715,8 +1715,8 @@
     if(!parts.length)throw Error("완료된 대화가 없습니다.");
     return {id:uid("initial-build"),mode,model,parts,next:0,cards:[],memoryCards:[],classifiedBuild:true,narrative:"",createdAt:now(),updatedAt:now()};
   }
-  async function getInitialJob(id,mode,model){
-    const {room}=await reconcileForSummary(id),turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
+  async function getInitialJob(id,mode,model,verifiedRoom=null){
+    const room=verifiedRoom||(await reconcileForSummary(id)).room,turns=archiveTurns(room.archiveLedger.rows).filter(t=>!isOoc(t.user));
     let job=room.initialBuild;
     if(job){
       if(job.mode==="api"&&mode==="manual"){
@@ -7622,7 +7622,10 @@
     throw Error("수집 한도 초과");
   }
   function sortExportRows(rows,idOf=m=>m.id){
-    return rows.slice().sort((a,b)=>apiMessageNumber(idOf(a))>apiMessageNumber(idOf(b))?-1:apiMessageNumber(idOf(a))<apiMessageNumber(idOf(b))?1:0);
+    if(rows.length<2)return rows.slice();
+    const keyed=rows.map(row=>({row,key:apiMessageNumber(idOf(row))}));
+    keyed.sort((a,b)=>a.key>b.key?-1:a.key<b.key?1:0);
+    return keyed.map(entry=>entry.row);
   }
   async function exportBookmarks(){
     const id=hostRoomId(),rows=sortExportRows((await readExportPages(id,"bookmarks")).filter(m=>m.bookmark?.messageId),m=>m.bookmark.messageId);
@@ -7936,6 +7939,16 @@
     return reconcileArchive(id,!canReuseSummarySource(id,room),onProgress);
   }
   function reconcileArchive(id,full=false,onProgress){
+    if(full==="txt"){
+      // Reuse only a verified source for an unfinished build. Still compare the newest page.
+      if(!fullReadReceipt||fullReadReceipt.id!==id)return reconcileArchive(id,true);
+      const epoch=archiveSourceEpoch;
+      return getState().then(state=>{
+        if(id!==hostRoomId()||epoch!==archiveSourceEpoch)throw Error("대화 변경 · TXT를 다시 요청하세요.");
+        const room=state.rooms[id];
+        return reconcileArchive(id,!(room?.initialBuild&&canReuseSummarySource(id,room)));
+      });
+    }
     // Only ongoing background reads of the same source generation may coalesce.
     const key=JSON.stringify([id,!!full,archiveSourceEpoch]);
     if(!onProgress&&activeLedgerReads.has(key))return activeLedgerReads.get(key);
@@ -8359,9 +8372,10 @@
     if(!v||Object.keys(v).sort().join("|")!==[...Object.keys(manifest),"summary","cards",...(manifest.version>=3?["updates"]:[]),...(manifest.version>=4?["segment"]:[])].sort().join("|")||Object.entries(manifest).some(([k,value])=>v[k]!==value))throw Error("작업 ID·구간·기존 요약·원문 정보 불일치");
     return parseNarrativeResult(JSON.stringify({summary:v.summary,cards:v.cards,updates:v.updates,segment:v.segment}),refs,manifest.maxChars,includeLore,manifest.version>=3);
   }
-  async function exportInitialPart(id){
-    const started=await getInitialJob(id,"manual","manual-json");if(!started)return;
-    const {job,turns}=started,part=initialPartTurns(job,turns),refs=job.parts[job.next],base=initialNarrativeBase(job),max=narrativeTarget(await getSettings(),id,(await getState()).rooms[id]),context=notePromptContext(job.memoryCards||[],part),manifest=narrativeManualManifest(job.id,job.next+1,job.parts.length,refs,base,max,"initial",context),packet=narrativeManualPacket(manifest,base,part,true,context,combinedGuide(await getSettings()));
+  async function exportInitialPart(id,room){
+    const started=await getInitialJob(id,"manual","manual-json",room);if(!started)return;
+    const settings=await getSettings();
+    const {job,turns}=started,part=initialPartTurns(job,turns),refs=job.parts[job.next],base=initialNarrativeBase(job),max=narrativeTarget(settings,id,room),context=notePromptContext(job.memoryCards||[],part),manifest=narrativeManualManifest(job.id,job.next+1,job.parts.length,refs,base,max,"initial",context),packet=narrativeManualPacket(manifest,base,part,true,context,combinedGuide(settings));
     if(packet.length>500000)throw Error("작업자료 크기 초과");
     const state=await getState(),target=state.rooms[id];if(target?.initialBuild?.id!==job.id||target.initialBuild.next!==job.next)throw Error("구축 진행 상태 변경");
     const current=target.initialBuild;
@@ -8386,8 +8400,8 @@
     }
   }
   async function prepareTextBuild(id,redo=false){
-    const {room}=await reconcileArchive(id,true),n=normalizeNarrative(room.narrative);
-    if(!redo&&(room.initialBuild||!room.fullImport.completedAt||!n.text||n.stale)){await exportInitialPart(id);return;}
+    const {room}=await reconcileArchive(id,redo?true:"txt"),n=normalizeNarrative(room.narrative);
+    if(!redo&&(room.initialBuild||!room.fullImport.completedAt||!n.text||n.stale)){await exportInitialPart(id,room);return;}
     if(room.initialBuild)throw Error("진행 중인 전체 기억 만들기를 완료하거나 기억 만들기 취소를 누르세요.");
     if(redo&&(!n.last||n.stale))throw Error("다시 요약할 최근 구간이 없어요. 홈에서 전체 기억 만들기 또는 ① TXT 자료 받기를 이용하세요.");
     if(room.archiveDraft&&!confirm("기존 미반영 초안을 새 수동 작업자료로 교체할까요?"))return;
