@@ -9,6 +9,8 @@ const cut=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);assert(i>=0&&j>i);re
  cut('  function findSceneRequest(', '  async function requestRoomApi('),
  cut('  function annotateProviderError(', '  async function askAI('),
  cut('  const summaryBackoff=', '  async function generateVerifiedSummary('),
+ // Node exposes navigator.locks, so the summary lock path runs as in browsers.
+ cut('  async function requestBookLock(', '  function patchSettings('),
  'return {findSceneRequest,annotateProviderError,apiRetryDelay,maybeGenerateArchiveDraft}'
  ].join('\n'))(...Object.values(deps));
  const read=api.findSceneRequest('a'),d={method:'GET',path:'/v1/rooms/a/messages?limit=50'};

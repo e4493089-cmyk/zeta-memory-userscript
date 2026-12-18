@@ -37,7 +37,7 @@ function completion(fault='',gate){
   };
   const source={roomId:'a',messageId:'old',candidateId:'old-c',phase:'verified',original:'first',injected:'first\n\n'+env.marker};
   const sent={messageId:'old',candidateId:'old-c',prior:source,epoch:0};
-  const reply=env.reply={id:'new',candidateId:'new-c',roomId:'a',contents:[{type:'TEXT',position:'NARRATOR',text:'story\n\n'+env.marker}]};
+  const reply=env.reply={id:'new',candidateId:'new-c',roomId:'a',sender:{type:'BOT'},contents:[{type:'TEXT',position:'NARRATOR',text:'story\n\n'+env.marker}]};
   const event={event:'CHAT_COMPLETE',requestMessage:{id:'q',contents:[{type:'TEXT',text:'hello'}]},replyMessage:reply};
   const usage={started:1,attemptId:'1',enabled:true,report:{a:1}};
   return {...env,env,ctx,event,usage,run:()=>env.api.observeComplete(stream(event),'a','hello',sent,null,usage)};
