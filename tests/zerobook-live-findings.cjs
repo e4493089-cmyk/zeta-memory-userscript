@@ -107,3 +107,58 @@ assert.match(src, /if\(!onProgress\)status\(\(resource==="messages"\?"대화 메
 assert.match(src, /usage\.enabled\)noticeInjectionFailure\(id,next\)/);
 assert.match(src, /else noticeAutoSummaryBlocked\(id,cfg,check\)/);
 console.log("live test findings passed");
+
+// Restore of a deleted or edited carrier releases the stale backup instead of
+// failing on every later send and restore.
+{
+  const store = new Map();
+  const puts = [];
+  let server = null;
+  const ctx = {
+    hostRoomId: () => "room1", now: () => 1,
+    get: async (k, d) => store.has(k) ? store.get(k) : d,
+    set: async (k, v) => { store.set(k, v); },
+    deleteValue: k => { store.delete(k); },
+    carrierKey: id => "zetaMemory.v2.carrier." + id,
+    parkedCarrierKey: (r, c) => "zetaMemory.v2.carrierSaved." + r + "." + c,
+    safeCarrierId: v => typeof v === "string" && v.length > 0,
+    memoryDiag: () => {},
+    readCarrier: async () => { if (!server) { const e = Error("missing"); e.zlmMissing = true; throw e; } return server; },
+    sameCarrierPart: (v, j, text) => v.text === text,
+    putCarrier: async (t, j, text) => { puts.push(text); server = { text }; },
+  };
+  vm.runInNewContext(
+    block("const detachedCarrierKey=", "const CARRIER_DETACHED_TEXT=") + ";this.restore=restoreCarrier;this.dk=detachedCarrierKey;", ctx);
+  const j = { roomId: "room1", messageId: "m1", candidateId: "c1", original: "가상 원문", injected: "가상 원문\n<!-- 기억 -->" };
+  const reset = () => { store.clear(); store.set(ctx.carrierKey("room1"), j); store.set(ctx.parkedCarrierKey("room1", "c1"), j); };
+  (async () => {
+    reset(); server = { text: j.injected };
+    assert.equal(await ctx.restore(null, j), "restored");
+    assert.deepEqual(puts, [j.original]);
+    assert.equal(store.has(ctx.carrierKey("room1")), false);
+
+    reset(); server = { text: "사용자가 고친 가상 답변" };
+    assert.equal(await ctx.restore(null, j), "detached");
+    assert.equal(puts.length, 1, "edited reply is never overwritten");
+    assert.equal(store.has(ctx.carrierKey("room1")), false);
+    assert.equal(store.has(ctx.parkedCarrierKey("room1", "c1")), false);
+    assert.equal(store.get(ctx.dk("room1")).original, j.original);
+    assert.equal(store.get(ctx.dk("room1")).detachReason, "changed");
+
+    reset(); server = null;
+    assert.equal(await ctx.restore(null, j), "detached");
+    assert.equal(store.get(ctx.dk("room1")).detachReason, "missing");
+
+    reset(); server = { text: j.original };
+    assert.equal(await ctx.restore(null, j), "clean");
+
+    ctx.readCarrier = async () => { throw Error("network"); };
+    reset();
+    await assert.rejects(ctx.restore(null, j), /network/);
+    assert.equal(store.has(ctx.carrierKey("room1")), true, "network errors keep the pending backup");
+    console.log("carrier restore release passed");
+  })().catch(e => { console.error(e); process.exit(1); });
+}
+assert.match(src, /==="detached"\)throw Error\(CARRIER_DETACHED_TEXT/);
+assert.match(src, /==="detached"\)return "자동 주입 해제 · "\+CARRIER_DETACHED_TEXT/);
+assert.match(src, /e\.zlmMissing=true;throw e;/);

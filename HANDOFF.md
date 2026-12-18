@@ -1,5 +1,26 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · 사용자 진단 보고서 2건 분석과 v1.9.4 (Claude)
+
+- 기준 커밋 `beb16ff` (v1.9.3)
+- 보고서 A — v1.9.1, Android Edge, Gemini. 설정의 AI 연결 테스트 중 Gemini `http-503` 1회. 서버 일시 오류로 제로북 문제 아님
+- 보고서 B — v1.9.1, iOS Safari + Userscripts, 5개 말풍선 답변
+  - [높음 · 재현 기록] 전송 주입 후 `multi-verification-failed · readback-mismatch` → 사용자가 답변 삭제·수정 → `해제 및 원문 복원` 6회 모두 `source-changed-or-mismatch`로 실패, 이후 전송 2회도 주입 실패. 스냅샷 `carrierPending:true · phase:pending` 고정
+    - 원인 — `restoreCarrier()`가 서버 답변이 원문도 주입본도 아니면 예외만 던지고 백업(`zetaMemory.v2.carrier.<room>`)을 계속 유지. 대상이 삭제·수정된 경우 빠져나갈 길이 없음
+  - [중간 · 추정] 재전송(regenerate) 때 다중 말풍선 PUT이 `http-400` 3회(14KB→4KB 축소 재시도도 400). 크기 문제 아님. 직전 답변 삭제 뒤라 서버가 수정을 거부한 것으로 추정, 미확정
+  - [낮음] API 키 없음으로 자동 요약 대기 — v1.9.3 알림 점·안내로 해소
+  - 본문 불일치는 iOS 5개 말풍선에서도 발생. v1.9.1이라 `diffKind` 없음. 업데이트 후 보고서 필요
+- 변경 (v1.9.4, `zerobook.user.js`)
+  - `readCarrier()` — 대상 답변이 최근 대화에 없으면 오류에 `zlmMissing` 표시
+  - `detachCarrier()`·`detachedCarrierKey` 추가. `restoreCarrier()`는 대상이 없거나(missing) 원문·주입본 어느 쪽과도 다르면(changed) 백업을 `zetaMemory.v2.carrierDetached.<room>`에 보관하고 진행 중 백업과 보관 백업(`carrierSaved`)을 지운 뒤 `"detached"` 반환. 서버 답변은 덮어쓰지 않음. 네트워크 오류는 기존처럼 백업 유지
+  - 반환값 `"restored"|"clean"|"detached"`. 수동 복원은 안내 문구 반환, 전송 경로는 이번 턴만 중단하고 다음 턴부터 정상 주입
+  - `백업 원문 보기`는 진행 중 백업이 없으면 보관된 백업을 표시
+  - 진단 이벤트 `carrier-detached` 추가
+- 검증 — `node --check` 통과, `tests/zerobook-live-findings.cjs`에 복원·삭제·수정·정상·네트워크 오류 5가지 경우 추가, 통과. 기존 실패 5개는 변경 전과 오류 메시지까지 같음. 실제 브라우저 미검증
+- 남은 작업
+  - 재전송 `http-400` 원인 확인(삭제 직후 재전송 재현 필요)
+  - 보고서 B 사용자가 v1.9.4로 다시 보고하면 `diffKind`로 iOS 본문 불일치 원인 확인
+
 ## 2026-12-19 · v1.9.2 실사용 재테스트와 v1.9.3 (Claude)
 
 - 기준 커밋 `2510ede` (v1.9.2). 같은 브랜치 `fix/zerobook-live-test-findings`
