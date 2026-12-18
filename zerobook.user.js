@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.13
+// @version      1.9.14
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -7387,7 +7387,7 @@
     #zlm-overlay #zlm-addon-manager :is([hidden],[role=status]:empty,[data-zb-field=changes]:empty){display:none!important}
     #zlm-overlay #zlm-addon-manager{grid-template-columns:minmax(0,1fr) auto;align-items:center}
     #zlm-overlay #zlm-addon-manager>:is(p,.zb-open-refine){grid-column:1/-1}
-    #zlm-overlay #zlm-addon-manager>.zb-switches{grid-area:1/2;display:flex;align-items:center;gap:8px}
+    #zlm-overlay #zlm-addon-manager>.zb-switches{grid-area:1/2;display:flex;align-items:center;gap:2px}
     #zlm-overlay #zlm-addon-manager .zb-switches button{margin:0!important;padding:0!important;min-width:0!important;box-shadow:none!important;background:transparent!important;border:0!important;cursor:pointer;height:44px!important}
     #zlm-overlay #zlm-addon-manager .zb-switches button.zb-reset{order:-1;color:var(--za-sub)!important;font-size:12px!important;font-weight:400!important;width:auto!important}
     #zlm-overlay #zlm-addon-manager .zb-switches button.zb-switch{position:relative!important;display:block!important;width:46px!important;flex:none!important}
@@ -7396,9 +7396,12 @@
     #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::before{background:var(--za-accent)!important}
     #zlm-overlay #zlm-addon-manager .zb-switch::after{left:3px!important;top:12px!important;width:20px!important;height:20px!important;background:white!important;box-shadow:0 1px 3px #0002;transition:transform .16s}
     #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::after{transform:translateX(20px)!important}
-    #zlm-overlay #zlm-addon-manager button.zb-open-refine{justify-self:start;justify-content:flex-start!important;gap:5px;min-height:32px!important;padding:0 2px!important;margin:0!important;border:0!important;border-radius:4px!important;background:transparent!important;box-shadow:none!important;color:var(--za-sub)!important;font-size:12px!important;font-weight:500!important}
-    #zlm-overlay #zlm-addon-manager button.zb-open-refine::after{content:"›";font-size:16px;line-height:1}
-    #zlm-overlay #zlm-addon-manager button.zb-open-refine:hover{color:var(--za-accent)!important}
+    #zlm-overlay #zlm-addon-manager .zb-switches button.zb-open-refine{display:inline-flex!important;align-items:center;justify-content:center;width:40px!important;flex:none;color:var(--za-sub)!important;font-size:18px!important;border-radius:6px!important}
+    #zlm-overlay #zlm-addon-manager .zb-switches button.zb-open-refine:hover{color:var(--za-accent)!important}
+    #zlm-overlay #zlm-addon-manager .zb-open-refine i{display:inline-flex;align-items:center;line-height:1}
+    #zlm-overlay #zlm-addon-manager .zb-open-refine svg{width:18px;height:18px;display:none}
+    #zlm-overlay #zlm-addon-manager .zb-open-refine[data-fallback] i{display:none}
+    #zlm-overlay #zlm-addon-manager .zb-open-refine[data-fallback] svg{display:block}
     #zlm-overlay #zlm-addon-manager{row-gap:4px}
     #zlm-overlay #zlm-addon-manager dialog.zb-popup:not([open]){display:none!important}
     #zlm-overlay #zlm-addon-manager dialog.zb-popup[open]{display:flex!important;flex-direction:column;position:fixed!important;inset:0!important;margin:auto!important;width:min(600px,calc(100vw - 24px))!important;max-width:none!important;max-height:90vh!important;max-height:90dvh!important;height:fit-content!important;overflow:hidden!important;padding:0!important;border:1px solid var(--za-border)!important;border-radius:18px!important;background:var(--za-paper)!important;color:var(--za-text);box-shadow:0 16px 56px #0003}
@@ -7602,7 +7605,7 @@
     popup.id="zb-refine-dialog";
     popup.setAttribute("aria-labelledby","zb-refine-title");
     popup.innerHTML='<div class="zb-line zb-popup-head"><h4 id="zb-refine-title">응답 교정</h4><button type="button" class="zb-action" autofocus>닫기</button></div>';
-    open.type="button";open.className="zb-action zb-open-refine";open.textContent="설정";
+    open.type="button";open.className="zb-action zb-open-refine";open.innerHTML='<i class="fi fi-sc-settings" aria-hidden="true"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2h4l.6 3 2 .9 2.6-1.7 2.8 2.8-1.7 2.6.9 2 3 .6v4l-3 .6-.9 2 1.7 2.6-2.8 2.8-2.6-1.7-2 .9-.6 3h-4l-.6-3-2-.9-2.6 1.7L2 21l1.7-2.6-.9-2-3-.6v-4l3-.6.9-2L2 6.6l2.8-2.8 2.6 1.7 2-.9z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3"/></svg>';open.setAttribute("aria-label","응답 교정 설정");open.title="응답 교정 설정";
     open.setAttribute("aria-haspopup","dialog");open.setAttribute("aria-controls",popup.id);
     open.addEventListener("click",()=>{
       if(room()===id&&slot.isConnected&&!popup.open)popup.showModal();
@@ -7614,7 +7617,9 @@
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)popup.close();
     });
     popup.append(app);
-    slot.append(open,popup);
+    slot.querySelector(".zb-switches").prepend(open);slot.append(popup);
+    const checkIcon=()=>{if(!open.isConnected)return;const icon=open.querySelector("i");const glyph=getComputedStyle(icon,"::before").content;open.toggleAttribute("data-fallback",!glyph||glyph==="none"||glyph==="normal"||glyph==='""');};
+    checkIcon();if(document.fonts?.ready)document.fonts.ready.then(checkIcon).catch(()=>{});
   }
 
   function manageAddons(slot){
