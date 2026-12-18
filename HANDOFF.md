@@ -1,5 +1,31 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · 실사용 30턴 테스트 결과와 v1.9.2 (Claude)
+
+- 기준 커밋 `ee4417d` (v1.9.1). 브랜치 `fix/zerobook-live-test-findings`
+- 실사용 테스트 — Whale + Tampermonkey, 설치 버전 **1.8.119**(저장소보다 5버전 뒤)로 테스트 방에서 30턴 전송. 자동 주입 ON, 상시 주입 기억 1개, 자동 요약 ON(15턴, OpenRouter 키 있음)
+  - 턴 집계 정확(전송 30턴 → 수집 턴 +30). 주입 기록 30건 남음, 화면에는 주입문 숨김
+  - [높음 · 재현됨] 주입 성공 5/30. 6·7턴 `기억 확인 실패 · source-changed-or-mismatch`, 8~30턴 `원문 재검증 실패 · 다중 답변 주입 중단`. 진단: `현재 답변 저장 형식 미지원`
+    - 진단 상세는 `저장 응답 검증`/`저장 후 재조회` 모두 **본문 불일치 · 3개 말풍선**. 화자·위치·개수는 통과, 본문만 다름. 실패 뒤 `multiBlocked`가 걸려 이후 턴은 전부 차단됨
+    - 실제 응답 형식 확인 — AI 메시지 `sender.type`은 **`BOT`** (아래 12-19 검토의 발신자 허용 목록 우려는 해당 없음). 답변은 `LEFT(이름)/NARRATOR/LEFT` 3개 말풍선, **NARRATOR에도 speakerName이 있음**(값 “내레이터”), 말풍선 67개 중 66개가 끝에 공백 1칸
+    - 검증 실패한 답변 1개에 주입문(652자)이 **서버 원문에 그대로 남아 있음**. `백업 유지` 경로에서 복원되지 않음
+    - 원인 미확정 — 서버가 본문의 어느 글자를 바꾸는지는 확인하지 못함(토큰으로 직접 PUT 실험은 하지 않음). 남은 끝 공백은 보존되어 있어 “끝 공백 제거” 가설은 근거가 약함
+  - [중간 · 재현됨] 주입 실패가 화면에 전혀 표시되지 않음(주입 기록 탭에서만 보임)
+  - [중간 · 재현됨] 자동 요약이 15·30턴에 실행되지 않음. 원인은 `summaryEligibility`의 `initial-required`(전체 기억 만들기 전)인데 자동 경로는 안내 없이 반환
+  - [낮음 · 재현됨] 하단 상태줄이 `대화 수집 중 · N개`에서 멈춤. `readExportPages()`가 진행 콜백 없이 호출되면 완료 문구를 쓰지 않음
+  - 오해였던 항목 — “다른 대화방의 기억 가져오기” 목록의 같은 제목 방은 ID 끝자리가 다른 별개 방. 현재 방은 이미 제외됨(문제 없음)
+  - 미확인 — 응답 생성 중 입력한 메시지가 전송되지 않고 사라진 1회. 제로북 비활성 상태에서 재현 필요
+- 변경 (v1.9.2, `zerobook.user.js`)
+  - `carrierTextDiff()` 추가 — 본문 불일치 시 말풍선 번호, 첫 차이 위치, 기대/실제 길이, 차이 종류(끝 공백·앞 공백·줄바꿈·잘림·추가·글자 변경)만 진단에 기록. 본문은 기록하지 않음. `failureDigest()`에 표시
+  - `noticeInjectionFailure()` — 주입 결과가 실패 계열(failed·blocked·multiPaused·snapshotPaused·unverified·shape)이면 토스트로 알림. 같은 종류가 연속되면 한 번만, 성공하면 초기화
+  - `noticeAutoSummaryBlocked()` — 자동 요약이 사용자 조치가 필요한 이유(initial-required·api-key-missing·narrative-stale·source-mismatch)로 막히면 방·이유별 1회 토스트
+  - `readExportPages()` — 진행 콜백이 없을 때 완료 문구 표시, 수집 중 문구에 “메시지” 단위 명시
+- 검증 — `node --check` 통과, 새 테스트 `tests/zerobook-live-findings.cjs` 통과. 기존 테스트 실패 목록은 변경 전과 같음(boundaries·echo·latency·lock-recovery·recovery 실패, addons는 실행마다 결과가 달라짐). 실제 브라우저에서 v1.9.2 재테스트는 이 기록 시점에 미완
+- 남은 작업
+  - v1.9.2로 같은 30턴 재테스트 후 진단의 `diffKind`로 본문 불일치 원인 확정, 그 결과에 맞춰 `sameMultiCarrier()` 비교 또는 편집 문자열 생성(`multiCarrier()`의 `original`) 수정
+  - 검증 실패 시 서버에 남는 주입문 정리 경로 점검(`writeCarrierPacket()` 실패 → `백업 유지` 이후 복원 조건)
+  - 기존 실패 테스트 5개 정비(아래 검토 항목 참조)
+
 ## 2026-12-19 · 전체 코드 훑어보기 (Claude)
 
 - 기준 커밋 `ed12938` (zerobook.user.js v1.9.1, iOS 로더 1.1.6, refine, cloud, connect). 구현 파일은 수정하지 않음
