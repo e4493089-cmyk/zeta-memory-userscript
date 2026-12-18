@@ -372,3 +372,21 @@ console.log("choice carrier passed");
   assert.ok(api.plainNarrator(api.editableTarget({contents:[{...narrator,speakerName:null},asset]})));
 }
 console.log("asset carrier passed");
+
+// v1.9.15: carrier-shape records the first non-text item's type, place and key names only.
+{
+  const ctx = { CARRIER_START: "<!-- Z\n", CARRIER_END: "END -->", hasCarrierMetadata: () => false };
+  vm.runInNewContext(extract("function keptAsset(") + extract("function carrierShape(") + ";this.f=carrierShape;", ctx);
+  const shape = ctx.f({ contents: [{ type: "PLUGIN", pluginId: "p", data: { status: "비밀 상태 문구", hp: 3 } }, { type: "TEXT", position: "NARRATOR", text: "본문" }] });
+  assert.equal(shape.nonTextType, "PLUGIN"); assert.equal(shape.nonTextAt, "first");
+  assert.equal(shape.nonTextDataKeys, "hp,status"); assert.equal(shape.nonTextAsset, false);
+  const d = {};
+  vm.runInNewContext(block("  const DIAG_EVENTS=", "function diagnosticRecord(") + ";this.f=diagnosticRecord;", d);
+  const rec = d.f({ event: "carrier-shape", at: "2026-12-19T00:00:00.000Z", ...shape });
+  assert.equal(rec.nonTextType, "PLUGIN"); assert.equal(rec.nonTextAt, "first"); assert.equal(rec.nonTextKeys, "data,pluginId,type");
+  assert.equal(rec.nonTextDataKeys, "hp,status"); assert.equal(rec.nonTextPluginId, true);
+  assert.ok(!JSON.stringify(rec).includes("비밀") && !JSON.stringify(rec).includes("본문"));
+  assert.equal(d.f({ nonTextType: "lower case", nonTextKeys: "a b", nonTextAt: "top" }).nonTextType, undefined);
+  assert.equal(JSON.stringify(d.f({ nonTextKeys: "a b", nonTextAt: "top" })), "{}");
+  console.log("non-text diagnostics passed");
+}

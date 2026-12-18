@@ -1,5 +1,14 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.15 글 이외 말풍선 구조 진단 (Claude)
+
+- 기준 v1.9.14. 제보(5) 분석: Android Edge v1.9.12, 최근 두 번 `carrier-shape` → `non-text`(말풍선 2개 중 글 1·글 아님 1, 선택지·스냅샷·플러그인 표시 없음). 사용자는 선택지를 쓰지 않고 InfoBox 상태창을 사용한다고 함
+  - 이 판정은 에셋 제거(`editableTarget`) 뒤에 나오므로, 그 항목은 v1.9.11 에셋 모양(`PLUGIN` + `{cutId,name,imageUrl}`, 맨 뒤)이 아니거나 맨 뒤가 아님. 제보에는 항목 종류가 남지 않아 InfoBox인지 확정 불가(추정)
+  - 구조를 모르고 허용하면 수정 저장 때 상태창이 사라질 위험이 있어 허용 범위는 넓히지 않음
+- 변경: `carrierShape`가 첫 글 이외 항목의 `nonTextType`(대문자 형식 토큰만, 아니면 OTHER), `nonTextAt`(first·middle·last), `nonTextKeys`·`nonTextDataKeys`(키 이름만, 정렬·16개 이하), `nonTextAsset`, `nonTextPluginId`를 기록. `diagnosticRecord`는 정규식으로 이 형식만 통과시키고 값은 남기지 않음. 주입 기록 문구에 `글 이외의 말풍선 포함 (종류 · 위치)` 표시. 버전 1.9.15
+- 검증: `live-findings`에 진단 필드·필터·값 미포함 검사 추가. `node tests/run-all.cjs` 18/18. 실사용 확인 없음
+- 남은 작업: 제보자가 v1.9.15로 다시 보내면 `nonTextType`·`nonTextDataKeys`·위치를 보고 InfoBox 지원 범위 결정(서버가 글 수정 때 그 항목을 유지하는지 실험 필요). 가능하면 상태창 답변 HTML 저장본도 받기
+
 ## 2026-12-19 · 실패 테스트 5개 해결, 규격 검토 반영 (Claude)
 
 - 기준 `274f4dc`. 본체(`zerobook.user.js`) 변경 없음. 테스트 5개, `tests/run-all.cjs`(새 파일), `docs/addon-spec.md` 수정
