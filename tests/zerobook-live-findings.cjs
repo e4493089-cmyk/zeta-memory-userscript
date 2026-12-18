@@ -348,13 +348,18 @@ console.log("choice carrier passed");
   const written={...raw,contents:[narrator,{...line,text:"가상 대사 메모"},asset]};
   assert.ok(api.sameCarrierPart(written,j,j.original+" 메모"));
   assert.ok(api.sameCarrierPart(JSON.parse(JSON.stringify(written)),j,j.original+" 메모"),"equal copy from a fresh read");
-  assert.ok(!api.sameCarrierPart({...written,contents:written.contents.slice(0,2)},j,j.original+" 메모"),"lost asset");
-  assert.ok(!api.sameCarrierPart({...written,contents:[...written.contents.slice(0,2),{...asset,data:{...asset.data,cutId:"cut-0002"}}]},j,j.original+" 메모"),"changed asset");
-  assert.ok(!api.sameCarrierPart({...written,contents:[asset,...written.contents.slice(0,2)]},j,j.original+" 메모"),"moved asset");
-  assert.equal(api.carrierDifference({...written,contents:written.contents.slice(0,2)},j,j.original+" 메모"),"metadata");
-  // A journal without assets refuses a reply that gained one.
+  // Losing, changing or moving a cut never stops injection: only the text counts.
+  assert.ok(api.sameCarrierPart({...written,contents:written.contents.slice(0,2)},j,j.original+" 메모"),"lost asset");
+  assert.ok(api.sameCarrierPart({...written,contents:[...written.contents.slice(0,2),{...asset,data:{...asset.data,cutId:"cut-0002"}}]},j,j.original+" 메모"),"changed asset");
+  assert.ok(api.sameCarrierPart({...written,contents:[asset,...written.contents.slice(0,2)]},j,j.original+" 메모"),"moved asset");
+  // The memory stored as a separate narrator bubble after the cut.
+  const tail="\n\n[[memo]] 기억 [[end]]";
+  assert.ok(api.sameCarrierPart({...raw,contents:[narrator,line,asset,{type:"TEXT",position:"NARRATOR",speakerName:null,text:tail.trim()}]},j,j.original+tail),"carrier bubble after the cut");
+  // The text itself must still match exactly.
+  assert.ok(!api.sameCarrierPart({...written,contents:[narrator,{...line,text:"다른 대사"},asset]},j,j.original+" 메모"),"changed text");
+  // A journal without assets accepts a reply that gained one.
   const plain={...multi,layout:6};
-  assert.ok(!api.sameCarrierPart(written,plain,plain.original+" 메모"));
+  assert.ok(api.sameCarrierPart(written,plain,plain.original+" 메모"));
   // Asset together with choices.
   const cyoa={choices:[{title:null,text:"선택"}]};
   const both={...raw,cyoa};
@@ -362,7 +367,7 @@ console.log("choice carrier passed");
   assert.ok(m2);
   const j2={...m2,layout:6,cyoa,assets:[asset]};
   assert.ok(api.sameCarrierPart({...written,cyoa},j2,j2.original+" 메모"));
-  assert.ok(!api.sameCarrierPart({...written,cyoa:null},j2,j2.original+" 메모"));
+  assert.ok(!api.sameCarrierPart({...written,cyoa:null},j2,j2.original+" 메모"),"choices are still strict");
   // Single narrator with an asset.
   assert.ok(api.plainNarrator(api.editableTarget({contents:[{...narrator,speakerName:null},asset]})));
 }

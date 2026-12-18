@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.11
+// @version      1.9.12
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.11";
+  const ZEROBOOK_VERSION="1.9.12";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","choice","keptChoices","keptAssets","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3327,9 +3327,11 @@
       if(!sameSnapshot(value?.cyoa,journal.cyoa))return null;
       value={...value,cyoa:null};
     }
-    if(journal.assets){
-      if(!sameSnapshot(trailingAssets(value),journal.assets))return null;
-      value={...value,contents:value.contents.slice(0,-journal.assets.length)};
+    // Asset cuts are decoration the user accepts losing: drop them wherever they
+    // sit and compare only the text. verifyCarrierPart logs a lost or changed cut.
+    if(Array.isArray(value?.contents)&&value.contents.some(keptAsset)){
+      const contents=value.contents.filter(p=>!keptAsset(p));
+      if(contents.length)value={...value,contents};
     }
     return value;
   }
@@ -3482,7 +3484,6 @@
   }
   function carrierDifference(value,j,text){
     if(j.cyoa&&!sameSnapshot(value?.cyoa,j.cyoa))return "metadata";
-    if(j.assets&&!sameSnapshot(trailingAssets(value),j.assets))return "metadata";
     value=journalTextTarget(value,j)||value;
     if(j.snapshotImage&&sameSnapshot(value?.snapshotImage,j.snapshotImage))value=snapshotTextTarget(value);
     const actual=value?.contents,parts=j.layout===6?j.parts:[{...j,type:"TEXT",text:j.original}];
@@ -3543,7 +3544,11 @@
     return v;
   }
   async function verifyCarrierPart(value,j,text,details,stage){
-    if(sameCarrierPart(value,j,text))return;
+    if(sameCarrierPart(value,j,text)){
+      // The user accepts a lost cut; keep injecting and only record it.
+      if(j.assets&&!sameSnapshot(trailingAssets(value),j.assets))memoryDiag(j.roomId,"carrier-context",{keptAssets:false});
+      return;
+    }
     if(j.snapshotImage&&!sameSnapshot(value?.snapshotImage,j.snapshotImage)){
       await set("zetaMemory.v2.snapshotPaused."+j.roomId,true);
       carrierStep(j.roomId,stage,{...details,ok:false,detailCode:"metadata"});
@@ -3553,13 +3558,9 @@
       carrierStep(j.roomId,stage,{...details,ok:false,detailCode:"metadata"});
       throw Error("선택지 유지 확인 실패 · 오류 제보 필요");
     }
-    if(j.assets&&!sameSnapshot(trailingAssets(value),j.assets)){
-      carrierStep(j.roomId,stage,{...details,ok:false,detailCode:"metadata"});
-      throw Error("에셋 이미지 유지 확인 실패 · 오류 제보 필요");
-    }
     const response=stage==="verify-response";
     const difference=carrierDifference(value,j,text);
-    carrierStep(j.roomId,stage,{...details,ok:false,detailCode:difference,...(difference==="text"?carrierTextDiff(value,j,text)||{}:{})});
+    carrierStep(j.roomId,stage,{...details,ok:false,detailCode:difference,...(difference==="text"?carrierTextDiff(journalTextTarget(value,j)||value,j,text)||{}:{})});
     if(j.layout===6){
       await set("zetaMemory.v2.multiBlocked."+j.roomId,{reason:"verification-failed",messageId:j.messageId,candidateId:j.candidateId,retryAfter:j.multiProbe===true?now()+60000:0});
       memoryDiag(j.roomId,"multi-verification-failed",{reason:response?"response-mismatch":"readback-mismatch"});
