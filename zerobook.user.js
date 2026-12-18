@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.12
+// @version      1.9.13
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -7396,7 +7396,10 @@
     #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::before{background:var(--za-accent)!important}
     #zlm-overlay #zlm-addon-manager .zb-switch::after{left:3px!important;top:12px!important;width:20px!important;height:20px!important;background:white!important;box-shadow:0 1px 3px #0002;transition:transform .16s}
     #zlm-overlay #zlm-addon-manager .zb-switch[aria-checked=true]::after{transform:translateX(20px)!important}
-    #zlm-overlay #zlm-addon-manager .zb-open-refine{justify-self:start}
+    #zlm-overlay #zlm-addon-manager button.zb-open-refine{justify-self:start;justify-content:flex-start!important;gap:5px;min-height:32px!important;padding:0 2px!important;margin:0!important;border:0!important;border-radius:4px!important;background:transparent!important;box-shadow:none!important;color:var(--za-sub)!important;font-size:12px!important;font-weight:500!important}
+    #zlm-overlay #zlm-addon-manager button.zb-open-refine::after{content:"›";font-size:16px;line-height:1}
+    #zlm-overlay #zlm-addon-manager button.zb-open-refine:hover{color:var(--za-accent)!important}
+    #zlm-overlay #zlm-addon-manager{row-gap:4px}
     #zlm-overlay #zlm-addon-manager dialog.zb-popup:not([open]){display:none!important}
     #zlm-overlay #zlm-addon-manager dialog.zb-popup[open]{display:flex!important;flex-direction:column;position:fixed!important;inset:0!important;margin:auto!important;width:min(600px,calc(100vw - 24px))!important;max-width:none!important;max-height:90vh!important;max-height:90dvh!important;height:fit-content!important;overflow:hidden!important;padding:0!important;border:1px solid var(--za-border)!important;border-radius:18px!important;background:var(--za-paper)!important;color:var(--za-text);box-shadow:0 16px 56px #0003}
     #zlm-overlay #zlm-addon-manager dialog.zb-popup::backdrop{background:rgba(16,24,32,.46)}
@@ -7599,7 +7602,7 @@
     popup.id="zb-refine-dialog";
     popup.setAttribute("aria-labelledby","zb-refine-title");
     popup.innerHTML='<div class="zb-line zb-popup-head"><h4 id="zb-refine-title">응답 교정</h4><button type="button" class="zb-action" autofocus>닫기</button></div>';
-    open.type="button";open.className="zb-action zb-open-refine";open.textContent="설정 열기";
+    open.type="button";open.className="zb-action zb-open-refine";open.textContent="설정";
     open.setAttribute("aria-haspopup","dialog");open.setAttribute("aria-controls",popup.id);
     open.addEventListener("click",()=>{
       if(room()===id&&slot.isConnected&&!popup.open)popup.showModal();
