@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.16
+// @version      1.9.17
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.16";
+  const ZEROBOOK_VERSION="1.9.17";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["keptInfoBox","nonTextAsset","nonTextPluginId","ok","jsonMode","choice","keptChoices","keptAssets","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3813,7 +3813,7 @@
       const target=plan.target,active=await get(carrierKey(id),null);
       const j=target&&(active?.candidateId===target.candidateId?active:await get(parkedCarrierKey(id,target.candidateId),null));
       const plugin=carrierAttachment(assetTextTarget(target));
-      const infoPaused=!!trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+id,false);
+      const infoPaused=!!trailingInfoBoxes(target);
       const editable=infoPaused?null:target?.snapshotImage&&await get("zetaMemory.v2.snapshotPaused."+id,false)?choiceTextTarget(target):editableTarget(target);
       const part=!plugin&&editable&&(plainNarrator(editable)||cfg.multiCarrier&&!await get("zetaMemory.v2.multiBlocked."+id,false)&&multiCarrier(editable));
       const verified=!plugin&&!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
@@ -4129,8 +4129,12 @@
         if(capture)capture.outcome="snapshotPaused";
         return false;
       }
-      if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+roomId,false)){
-        if(capture)capture.outcome="infoBoxPaused";
+      // Checked live (v1.9.16): a text edit, ZeroBook's or Zeta's own ({requestId,text}),
+      // makes the server drop the reply's INFO_BOX, and restoring the text does not bring
+      // it back. Never edit a reply that carries a status window.
+      if(!j&&trailingInfoBoxes(target)){
+        const paused=await get("zetaMemory.v2.infoBoxPaused."+roomId,false);
+        if(capture)capture.outcome=paused?"infoBoxPaused":"infoBox";
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"info-box-paused"});
         return false;
       }
@@ -4419,7 +4423,7 @@
   }
 
   function injectionStatus(x){
-    const labels={snapshotPaused:"스냅샷 유지 확인 실패 · 오류 제보 필요",infoBoxPaused:"상태창 유지 확인 실패 · 오류 제보 필요",echoPause:"기억 문구 반복 감지 · 새 주입 잠시 보류",recent:"최근 대화의 동일 기억 재사용",plugin:"별도 결과물 보호 · 새 주입 생략",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중 · 새 답변에서 재확인",multiPaused:"원문 재검증 실패 · 같은 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
+    const labels={snapshotPaused:"스냅샷 유지 확인 실패 · 오류 제보 필요",infoBoxPaused:"상태창 유지 확인 실패 · 오류 제보 필요",infoBox:"상태창 답변 · 수정하면 상태창이 사라져 주입 생략",echoPause:"기억 문구 반복 감지 · 새 주입 잠시 보류",recent:"최근 대화의 동일 기억 재사용",plugin:"별도 결과물 보호 · 새 주입 생략",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중 · 새 답변에서 재확인",multiPaused:"원문 재검증 실패 · 같은 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
     const op={send:"전송",regenerate:"재전송",reroll:"리롤"}[x.operation]||"";
     return [op,labels[x.outcome]||"",x.shapeDetail,Number.isFinite(x.prepareMs)?"전송 준비 "+(x.prepareMs/1000).toFixed(2)+"초":"",x.retried?"축소 재시도":"",x.reason,x.generation].filter(Boolean).join(" · ");
   }
@@ -4464,7 +4468,7 @@
   }
   // Failed injections were only visible in the history tab. Warn once per new
   // failure kind so a broken room does not look like it is still remembering.
-  const INJECTION_FAILURE_OUTCOMES=new Set(["failed","blocked","multiPaused","snapshotPaused","infoBoxPaused","unverified","shape"]);
+  const INJECTION_FAILURE_OUTCOMES=new Set(["failed","blocked","multiPaused","snapshotPaused","infoBoxPaused","infoBox","unverified","shape"]);
   const injectionFailureNotice=new Map();
   function noticeInjectionFailure(id,next){
     const outcome=next?.outcome||"";

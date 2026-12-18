@@ -440,3 +440,15 @@ console.log("asset carrier passed");
     console.log("info box carrier passed");
   })().catch(e=>{console.error(e);process.exitCode=1});
 }
+
+// v1.9.17: the server drops INFO_BOX on any text edit, so a reply with a status window
+// is skipped before a journal is created or anything is written.
+{
+  const prep = extract("function prepareCarrier(");
+  const gate = prep.indexOf("if(!j&&trailingInfoBoxes(target)){");
+  assert.ok(gate > 0, "info box gate present");
+  assert.ok(gate < prep.indexOf("j={roomId,messageId:target.id"), "gate runs before a journal is made");
+  assert.ok(/if\(!j&&trailingInfoBoxes\(target\)\)\{[\s\S]{0,400}?return false;/.test(prep), "gate returns without editing");
+  assert.ok(src.includes('infoBox:"상태창 답변 · 수정하면 상태창이 사라져 주입 생략"'));
+  console.log("info box skip passed");
+}
