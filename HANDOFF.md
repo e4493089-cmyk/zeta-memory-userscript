@@ -1,5 +1,22 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.2 실사용 재테스트와 v1.9.3 (Claude)
+
+- 기준 커밋 `2510ede` (v1.9.2). 같은 브랜치 `fix/zerobook-live-test-findings`
+- 재테스트 — Whale + Tampermonkey에 브랜치의 v1.9.2 설치, 같은 테스트 방에서 30턴 전송. 자동 주입 ON, 상시 주입 기억 1개, 자동 요약 ON
+  - 턴 집계 정확(수집 턴 161 → 191)
+  - **주입 30/30 성공, 실패 0.** 새로 쓰고 저장·재조회로 확인한 턴 6건(190자), 나머지 24턴은 `최근 대화의 동일 기억 재사용`. v1.8.119의 5/30과 비교해 해결됨
+  - 3개 말풍선 답변에서도 본문 불일치가 다시 나오지 않아 `diffKind` 진단은 실제로 동작한 적이 없음. 원인은 1.8.119 → 1.9.x 사이 변경으로 추정(미확정)
+  - 상시 주입 기억의 암호를 묻는 턴에서 캐릭터가 암호를 정확히 답함(회상 확인)
+  - 자동 요약 안내는 동작함. 다만 방을 열 때 한 번만 하단 상태줄에 표시되고 패널이 닫혀 있으면 보이지 않음 → v1.9.3에서 보완
+- 변경 (v1.9.3, `zerobook.user.js`)
+  - 헤더 제로북 버튼 알림 점 — 패널이 닫힌 상태에서 오류 알림(`showToast(...,true)`)이나 자동 요약 안내가 생기면 버튼 오른쪽 위에 빨간 점 표시, 제목(title)에 문구 표시. 패널을 열면 지움. 버튼이 다시 만들어져도 상태 유지(`paintLauncherAlert`)
+  - 자동 요약 안내 대상에 `initial-in-progress`·`draft-stale`·`draft-manual`·`draft-review` 추가
+- 검증 — `node --check` 통과, `tests/zerobook-live-findings.cjs`(알림 점 테스트 추가) 통과. 기존 실패 5개(boundaries·echo·latency·lock-recovery·recovery)는 변경 전과 같음. v1.9.3 자체는 실제 브라우저에 설치해 보지 않음
+- 남은 작업
+  - v1.8.119 때 검증 실패로 서버 원문에 남은 주입문 1건은 그대로 있음. 정리 경로 점검 필요(아래 항목)
+  - 본문 불일치가 다시 나오면 `diffKind` 진단으로 원인 확정
+
 ## 2026-12-19 · 실사용 30턴 테스트 결과와 v1.9.2 (Claude)
 
 - 기준 커밋 `ee4417d` (v1.9.1). 브랜치 `fix/zerobook-live-test-findings`
@@ -22,7 +39,7 @@
   - `readExportPages()` — 진행 콜백이 없을 때 완료 문구 표시, 수집 중 문구에 “메시지” 단위 명시
 - 검증 — `node --check` 통과, 새 테스트 `tests/zerobook-live-findings.cjs` 통과. 기존 테스트 실패 목록은 변경 전과 같음(boundaries·echo·latency·lock-recovery·recovery 실패, addons는 실행마다 결과가 달라짐). 실제 브라우저에서 v1.9.2 재테스트는 이 기록 시점에 미완
 - 남은 작업
-  - v1.9.2로 같은 30턴 재테스트 후 진단의 `diffKind`로 본문 불일치 원인 확정, 그 결과에 맞춰 `sameMultiCarrier()` 비교 또는 편집 문자열 생성(`multiCarrier()`의 `original`) 수정
+  - ~~v1.9.2로 같은 30턴 재테스트~~ 완료(위 기록, 30/30 성공). 불일치 재발 시 `diffKind`로 원인 확정
   - 검증 실패 시 서버에 남는 주입문 정리 경로 점검(`writeCarrierPacket()` 실패 → `백업 유지` 이후 복원 조건)
   - 기존 실패 테스트 5개 정비(아래 검토 항목 참조)
 

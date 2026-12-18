@@ -64,7 +64,8 @@ function block(constStart, fnStart) {
 // noticeAutoSummaryBlocked: one toast per room and blocker, never for idle states.
 {
   const toasts = [];
-  const ctx = { inChatFrame: false, hostRoomId: () => "r", showToast: m => toasts.push(m) };
+  const alerts = [];
+  const ctx = { inChatFrame: false, hostRoomId: () => "r", showToast: m => toasts.push(m), setLauncherAlert: m => alerts.push(m) };
   vm.runInNewContext(
     block("const AUTO_SUMMARY_NOTICE_BLOCKERS=", "function noticeAutoSummaryBlocked(") + ";this.f=noticeAutoSummaryBlocked;", ctx);
   const blocked = { blocker: "initial-required", message: "홈에서 전체 기억 만들기" };
@@ -75,7 +76,31 @@ function block(constStart, fnStart) {
   ctx.f("other", { autoCards: true }, blocked);
   assert.equal(toasts.length, 1);
   assert.match(toasts[0], /자동 요약이 실행되지 않았어요/);
+  assert.equal(alerts.length, 1);
+  ctx.f("r", { autoCards: true }, { blocker: "draft-review", message: "검토 대기" });
+  assert.equal(toasts.length, 2, "draft review also needs the user");
 }
+
+// Launcher alert dot: set while the panel is closed, cleared on open.
+{
+  let open = false;
+  const button = { dataset: {}, title: "제로북", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+  const ctx = { inChatFrame: false, hostRoomId: () => "r", panelOpen: () => open, document: { getElementById: () => ({ shadowRoot: { querySelector: () => button } }) } };
+  vm.runInNewContext(
+    block("var launcherAlert=null;", "function clearLauncherAlert(") + ";this.set=setLauncherAlert;this.clear=clearLauncherAlert;", ctx);
+  ctx.set("기억 주입 실패");
+  assert.equal(button.dataset.alert, "1");
+  assert.match(button.title, /기억 주입 실패/);
+  ctx.clear();
+  assert.equal(button.dataset.alert, undefined);
+  assert.equal(button.title, "제로북");
+  open = true;
+  ctx.set("열려 있으면 표시 안 함");
+  assert.equal(button.dataset.alert, undefined);
+}
+assert.match(src, /if\(error\)setLauncherAlert\(message\);/);
+assert.match(src, /hidden = false; clearLauncherAlert\(\);/);
+assert.match(src, /paintLauncherAlert\(button\);/);
 
 // The collection footer must not stay on "수집 중" once paging ends.
 assert.match(src, /if\(!onProgress\)status\(\(resource==="messages"\?"대화 메시지 ":"책갈피 "\)\+found\.size\+"개 수집 완료"\)/);

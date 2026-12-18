@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.2
+// @version      1.9.3
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.2";
+  const ZEROBOOK_VERSION="1.9.3";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["ok","jsonMode","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -5294,13 +5294,14 @@
     const root=host.attachShadow({mode:"open"});
     // Original Flaticon Uicons artwork; no locally drawn substitute.
     const iconCss="https://cdn-uicons.flaticon.com/4.0.0/uicons-solid-rounded/css/uicons-solid-rounded.css";
-    root.innerHTML='<style>:host{display:inline-flex}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:30px;height:30px;border:1px solid #dedfe3;border-radius:50%;background:#f7f7f8;color:#53565c;cursor:pointer;-webkit-tap-highlight-color:transparent}button:hover,button:focus-visible{background:#ececef;color:#424b54}button:focus{outline:0;box-shadow:none}.fi{display:block;font-size:13px;line-height:1;font-style:normal;pointer-events:none}.fi::before{display:block;line-height:1}.fallback{font:600 16px/1 system-ui}button[data-icon-state="loading"]{visibility:hidden}[hidden]{display:none!important}</style><button type="button" title="제로북" aria-label="제로북 열기" data-icon-state="loading"><i class="fi fi-sr-heart" aria-hidden="true" hidden></i><span class="fallback" aria-hidden="true" hidden>⋯</span></button>';
+    root.innerHTML='<style>:host{display:inline-flex}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:30px;height:30px;border:1px solid #dedfe3;border-radius:50%;background:#f7f7f8;color:#53565c;cursor:pointer;-webkit-tap-highlight-color:transparent}button:hover,button:focus-visible{background:#ececef;color:#424b54}button:focus{outline:0;box-shadow:none}.fi{display:block;font-size:13px;line-height:1;font-style:normal;pointer-events:none}.fi::before{display:block;line-height:1}.fallback{font:600 16px/1 system-ui}button[data-icon-state="loading"]{visibility:hidden}button{position:relative}button[data-alert]::after{content:"";position:absolute;top:-1px;right:-1px;width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px #fff}[hidden]{display:none!important}</style><button type="button" title="제로북" aria-label="제로북 열기" data-icon-state="loading"><i class="fi fi-sr-heart" aria-hidden="true" hidden></i><span class="fallback" aria-hidden="true" hidden>⋯</span></button>';
     // Load font faces at document scope too (some browsers ignore shadow-scoped @font-face).
     if(!document.getElementById("zlm-uicons-font")){
       const font=document.createElement("link");font.id="zlm-uicons-font";font.rel="stylesheet";font.href=iconCss;font.referrerPolicy="no-referrer";(document.head||document.documentElement).append(font);
     }
     const stylesheet=document.createElement("link");stylesheet.rel="stylesheet";stylesheet.href=iconCss;stylesheet.referrerPolicy="no-referrer";
     const icon=root.querySelector(".fi-sr-heart"),fallback=root.querySelector(".fallback"),button=root.querySelector("button");
+    paintLauncherAlert(button);
     // Preserve the 30px header slot while loading; never flash a text substitute.
     const fail=()=>{if(button.dataset.iconState==="ready")return;fallback.hidden=false;icon.hidden=true;button.dataset.iconState="failed";button.title="제로북 (아이콘 로딩 실패)";};
     const deadline=setTimeout(fail,15000);
@@ -5444,9 +5445,25 @@
     const entry=footerNotices.get(footerNoticeKey()),node=document.getElementById("zlm-status");
     renderNotice(node,entry?.message||"",entry?.error===true,entry?.cause||null,entry?.stage||"");
   }
+  // Notices live only in the panel footer, so a closed panel hid every warning.
+  // Mark the header launcher with a dot until the panel is opened.
+  var launcherAlert=null;
+  function paintLauncherAlert(button=document.getElementById("zlm-button")?.shadowRoot?.querySelector("button")){
+    if(!button)return;
+    const on=!!launcherAlert&&launcherAlert.roomId===hostRoomId();
+    if(on){button.dataset.alert="1";button.title="제로북 · "+launcherAlert.message;button.setAttribute("aria-label","제로북 열기 · 확인할 알림 있음");}
+    else if(button.dataset.alert){delete button.dataset.alert;button.title="제로북";button.setAttribute("aria-label","제로북 열기");}
+  }
+  function setLauncherAlert(message){
+    if(inChatFrame||!hostRoomId()||panelOpen())return;
+    launcherAlert={roomId:hostRoomId(),message:String(message).slice(0,200)};
+    paintLauncherAlert();
+  }
+  function clearLauncherAlert(){launcherAlert=null;paintLauncherAlert();}
   // Keep existing call sites compatible without creating a floating toast or modal.
   function showToast(message,error=false,cause=null,stage=""){
     if(inChatFrame||!message)return;
+    if(error)setLauncherAlert(message);
     document.getElementById("zlm-toast")?.remove();
     const prior=footerNotices.get(footerNoticeKey()),text=String(message);
     // An explicit action/summary failure may already contain more context than its old toast.
@@ -7534,7 +7551,7 @@
       finally{pending.delete(app);button.disabled=false;}
     });
   }
-  async function openPanel() { if(inChatFrame||!hostRoomId())return; if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; await refreshPanel(); }
+  async function openPanel() { if(inChatFrame||!hostRoomId())return; if (!document.body) return setTimeout(openPanel, 30); ensurePanel(); document.getElementById("zlm-overlay").hidden = false; clearLauncherAlert(); await refreshPanel(); }
   function injectionWidgetData(record){
     const n=v=>Number.isFinite(v)&&v>=0?Math.floor(v):0;
     const carrier=record?.carrier,user=record?.user;
@@ -8777,14 +8794,16 @@
   }
   // Auto summary used to stop silently when the room was never built. Tell the
   // user once per room and reason, only for blockers they must act on.
-  const AUTO_SUMMARY_NOTICE_BLOCKERS=new Set(["initial-required","api-key-missing","narrative-stale","source-mismatch"]);
+  const AUTO_SUMMARY_NOTICE_BLOCKERS=new Set(["initial-required","initial-in-progress","api-key-missing","narrative-stale","source-mismatch","draft-stale","draft-manual","draft-review"]);
   const autoSummaryNotice=new Set();
   function noticeAutoSummaryBlocked(id,cfg,check){
     if(inChatFrame||cfg?.autoCards===false||!AUTO_SUMMARY_NOTICE_BLOCKERS.has(check?.blocker))return;
     const key=id+":"+check.blocker;
     if(autoSummaryNotice.has(key))return;
     autoSummaryNotice.add(key);
-    if(id===hostRoomId())showToast("자동 요약이 실행되지 않았어요 · "+check.message);
+    if(id!==hostRoomId())return;
+    const message="자동 요약이 실행되지 않았어요 · "+check.message;
+    showToast(message);setLauncherAlert(message);
   }
   async function generateVerifiedSummary(id,room,force,task,sourceReady){
     let ownTask=false;
