@@ -219,3 +219,23 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.ok(hit("별관,비밀서고","별관 비밀 서고",{all:true}));
   assert.ok(!hit("비밀서고","비밀 서고",{},"",{holding:false,count:2,cooldownUntil:3}));
 }
+
+{
+  const {refineBubble,showRefineNotice}=vm.runInNewContext(
+    src.slice(src.indexOf("  function refineBubble("),src.indexOf("  function refineChanges("))+
+    "\n({refineBubble,showRefineNotice})");
+  const raw="[하늘]\n*웃는다.*\n\n그래.\n[서술]\n문이 열렸다.\n[하늘]\n어서 와.";
+  const text="@하늘:\n\n*웃는다.*\n\n그래.\n\n*문이 열렸다.*\n\n어서 와.";
+  assert.equal(refineBubble(raw,raw),text);
+  assert.equal(refineBubble(text,raw),text);
+  assert.equal(refineBubble("@하늘: 그래.\n@하늘: 정말?"),"@하늘:\n\n그래.\n\n정말?");
+  assert.equal(refineBubble("[봄]\n네.\n[여름]\n응."),"@봄:\n\n네.\n\n@여름:\n\n응.");
+  assert.equal(refineBubble("[서술]\n눈이 온다."),"*눈이 온다.*");
+  assert.equal(refineBubble("[하늘]\n[문자]\n안녕."),"@하늘:\n\n[문자]\n\n안녕.");
+  const fields={original:{value:raw},result:{value:text},unchanged:{}};
+  assert.ok(showRefineNotice(k=>fields[k]));
+  assert.match(fields.unchanged.textContent,/원문 그대로 반환/);
+  fields.result.value=text.replace("그래.","아니.");
+  assert.equal(showRefineNotice(k=>fields[k]),false);
+  assert.equal(fields.unchanged.textContent,"");
+}
