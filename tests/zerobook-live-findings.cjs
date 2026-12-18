@@ -198,3 +198,24 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.equal(ctx.diff(server("가상 대사 하나 ", "가상 서술 " + memo), j, original + memo), null, "no diagnostic for accepted strip");
   assert.equal(ctx.b("\n가상", "가상"), false, "a leading newline is not treated as a stripped space");
 }
+
+{
+  const lore = vm.runInNewContext(["loreRuleText","normalizeLoreRules","loreTerms","loreActivation"]
+    .map(name => extract("function " + name + "(")).join("\n") + "\nloreActivation");
+  const hit = (keywords, q, rules={}, context="", held=false) => lore({keywords,rules},q,context,held).ok;
+  assert.ok(hit("노을정류장","노을 정류장에서"));
+  assert.ok(hit("비밀 서고","비밀서고에"));
+  assert.ok(hit("별관, 비밀서고","비밀  서고에서"));
+  assert.ok(hit("비밀서고","열 쇠함",{required:"열쇠함",scan:3},"비밀 서고"));
+  assert.ok(!hit("비밀서고","비밀 서고 폐쇄 구역",{excluded:"폐쇄구역"}));
+  assert.ok(!hit("비밀서고","비밀 서고",{required:"열쇠함"}));
+  assert.ok(!hit("비밀서고","비밀",{scan:3},"서고"));
+  assert.ok(!hit("비밀서고","비밀\n서고"));
+  assert.ok(!hit("비밀서고","비밀, 서고"));
+  assert.ok(!hit("서고","도서 고르기"));
+  assert.ok(!hit("redfox","red fox"));
+  assert.ok(hit("서고","서고에"));
+  assert.ok(!hit("별관,비밀서고","비밀 서고",{all:true}));
+  assert.ok(hit("별관,비밀서고","별관 비밀 서고",{all:true}));
+  assert.ok(!hit("비밀서고","비밀 서고",{},"",{holding:false,count:2,cooldownUntil:3}));
+}
