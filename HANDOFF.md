@@ -1,5 +1,15 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · addons 테스트 정비 (Claude)
+
+- 기준 `c5cf7ba` (v1.9.9). 구현 파일 변경 없음, `tests/zerobook-addons.cjs`만 수정
+- 원인 둘
+  - 줄바꿈 — Windows 체크아웃(`core.autocrlf=true`)은 CRLF. 테스트가 `"\n  }\n"`로 함수 끝을 찾아 CRLF에서는 빈 코드를 실행 → `manageAddons is not defined`. 앞서 “addons는 실행마다 결과가 달라짐”으로 적었던 것도 이 때문(파일을 LF로 쓴 직후에는 통과)
+  - v1.9.8 구조 변경 — 교정 양식이 `dialog#zb-refine-dialog` 안으로 이동하고 `refineBubble`·`showRefineNotice`·`refineChanges`를 사용. 테스트는 예전 위치(`slot.children[3]`)를 가정
+- 변경 — 소스를 LF로 정규화, 잘라 오는 시작점을 `refineBubble`로, 모의 노드에 `setAttribute`·`classList`·`showModal`·`close` 추가, 양식을 대화상자 안에서 찾도록 수정. 검사 항목(기본 꺼짐, 켜야 열림, 요청문, 교정 호출·모델, 방 분리, 끄기·초기화)은 그대로
+- 검증 — CRLF·LF 양쪽에서 통과. 전체 테스트는 기존 실패 5개(boundaries·echo·latency·lock-recovery·recovery) 외 모두 통과
+- 남은 작업 — 다른 테스트도 `\n` 기준 잘라 오기를 쓰는지 점검. 기존 실패 5개 정비
+
 ## 2026-12-19 · Codex · v1.9.9 스냅샷 답변
 
 - 기준 9caffca. 저장된 화면에는 상태창 아래 별도 이미지와 편집 버튼이 있었다. 서버 JSON은 없어 실제 차단 조건은 미확정이다.
