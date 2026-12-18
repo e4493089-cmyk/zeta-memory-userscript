@@ -1,5 +1,16 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.16 InfoBox 상태창 답변 주입 지원 (Claude)
+
+- 기준 v1.9.15. 사용자 제공 InfoBox 방에서 메시지 목록 구조만 확인(내용 미기록): AI 답변 73개 중 73개가 마지막 항목으로 `{type:"INFO_BOX",scenes:[{label,value}],characters:[{name,items:[{label,value}]}]}`를 가짐. 3개는 그 앞에 에셋(`PLUGIN`)이 있음. 답변의 `plugins`는 빈 배열, `cyoa`·`snapshotImage`는 null
+  - 제보(5)의 `non-text`는 이 항목 때문으로 판단(첨부 판정이 아니라 글만 허용하는 검사에서 막힘)
+- 변경
+  - `keptInfoBox`(모양 엄격 검사), `keptExtra`(에셋 또는 상태창), `trailingAssets`가 끝에 이어진 에셋·상태창 묶음을 함께 떼어 냄, `trailingInfoBoxes`(주입 가능 판정용, 맨 뒤만), `infoBoxesIn`(기록 대조용, 위치 무관)
+  - 기록에 `j.infoBox` 저장. 에셋과 달리 **엄격**: 재조회 때 상태창이 사라지거나 바뀌면 `상태창 유지 확인 실패` 오류, 그 방은 `zetaMemory.v2.infoBoxPaused.<방>`으로 상태창 답변 주입 중단(스냅샷과 같은 방식). 주입 기록 `infoBoxPaused`, 진단 `keptInfoBox`, `info-box-paused`
+  - 서버가 수정 뒤 항목 순서를 바꿀 수 있어 대조는 위치와 무관하게 같은 상태창이 있는지로 봄
+- 검증: `live-findings`에 상태창 검사(모양, 단일·다중, 에셋+상태창, 분리된 기억 말풍선, 상실·변경·글 변경 거부, 중단 기록) 추가. `node tests/run-all.cjs` 18/18
+- 미확인: 글만 수정(PUT `{requestId,text}`)했을 때 서버가 INFO_BOX를 유지하는지. 실사용 1회로 확인 필요. 유지되지 않으면 첫 시도에서 그 방 상태창 주입이 자동 중단됨
+
 ## 2026-12-19 · v1.9.15 글 이외 말풍선 구조 진단 (Claude)
 
 - 기준 v1.9.14. 제보(5) 분석: Android Edge v1.9.12, 최근 두 번 `carrier-shape` → `non-text`(말풍선 2개 중 글 1·글 아님 1, 선택지·스냅샷·플러그인 표시 없음). 사용자는 선택지를 쓰지 않고 InfoBox 상태창을 사용한다고 함

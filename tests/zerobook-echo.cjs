@@ -9,7 +9,7 @@ async function check(s){
     cut("  const CARRIER_START =","  const CARRIER_LIMITS"),line("  const partialCarrierStart="),line("  const echoBackupKey="),line("  const libraryReportKey="),
     ...["hasPartialCarrier","carrierEscapeComment","plainNarrator","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","sameCarrierPart","multiRecovery",
       "sameSnapshot","pluginData","pluginPayload","carrierAttachment","pluginResult","hasCarrierMetadata","snapshotTextTarget","keptChoices","choiceTextTarget",
-      "keptAsset","trailingAssets","assetTextTarget","editableTarget","journalTextTarget","rewrittenEcho","echoPlan","sameEchoTarget","removeVerifiedEcho"].map(fn),
+      "keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","editableTarget","journalTextTarget","rewrittenEcho","echoPlan","sameEchoTarget","removeVerifiedEcho"].map(fn),
     'const safeCarrierId=v=>!!v,hostRoomId=()=>"room",archiveSourceEpoch=3,carrierTransport=new Map([["room",{}]]);',
     'const memoryDiag=(id,e)=>env.events.push(e),getSettings=async()=>({enabled:true}),carrierOptions=()=>({enabled:env.enabled,multiCarrier:true}),now=()=>1;',
     'const parkedCarrierKey=(id,c)=>"park"+c,carrierKey=()=>"active",get=async(k,d)=>k in env.db?env.db[k]:d,set=async(k,v)=>{if(env.fail)throw Error("backup");env.db[k]=v};',

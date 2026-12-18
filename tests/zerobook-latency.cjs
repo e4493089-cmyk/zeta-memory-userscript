@@ -8,7 +8,7 @@ async function check(s){
     cut("  const partialCarrierStart=","  function stripCarrierTail("),
     cut("  function sameMultiCarrier(","  function findCarrierCandidate("),
     ...["sameSpeaker","sameBubbleText","sameSnapshot","pluginData","pluginPayload","carrierAttachment","pluginResult","hasCarrierMetadata","snapshotTextTarget",
-      "keptChoices","choiceTextTarget","keptAsset","trailingAssets","assetTextTarget","editableTarget","journalTextTarget"].map(fn),
+      "keptChoices","choiceTextTarget","keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","editableTarget","journalTextTarget"].map(fn),
     cut("  async function previousMatchingCarrier(","  async function prepareCarrier("),
     cut("  async function observeComplete(","  async function observeReroll("),
     'const get=async()=>env.old,parkedCarrierKey=()=>"",safeCarrierId=Boolean;',

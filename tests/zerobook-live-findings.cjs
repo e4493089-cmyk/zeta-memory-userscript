@@ -241,7 +241,7 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
 }
 
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const image="sample-picture",line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"안녕"};
@@ -272,7 +272,7 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
 // Choices (cyoa) stay on the server after a text-only edit. A reply with choices
 // is editable through its text, and every read-back must keep the same choices.
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const cyoa={choices:[{title:null,text:"*가상 행동* 가상 대사"},{title:null,text:"두 번째 선택"},{title:"제목",text:"세 번째 선택"}]};
@@ -325,7 +325,7 @@ console.log("choice carrier passed");
 // Character asset cuts trail the text bubbles as PLUGIN items. A text edit keeps
 // them; every read-back must still end with the same items.
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const asset={type:"PLUGIN",pluginId:"plugin-01",data:{cutId:"cut-0001",name:"가상_장소, 상황",imageUrl:"https://example.invalid/cut.png"}};
@@ -389,4 +389,54 @@ console.log("asset carrier passed");
   assert.equal(d.f({ nonTextType: "lower case", nonTextKeys: "a b", nonTextAt: "top" }).nonTextType, undefined);
   assert.equal(JSON.stringify(d.f({ nonTextKeys: "a b", nonTextAt: "top" })), "{}");
   console.log("non-text diagnostics passed");
+}
+
+// v1.9.16: InfoBox status windows trail the text (checked live: always last, sometimes
+// after an asset cut). Text is injected as usual; the box itself must stay exactly.
+{
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference","carrierTextDiff","verifyCarrierPart"];
+  const env={db:{},events:[]};
+  const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";const set=async(k,v)=>{env.db[k]=v},carrierStep=()=>{},memoryDiag=(id,e,d)=>env.events.push(d);'+
+    fns.map(n=>(n==="verifyCarrierPart"?"async ":"")+extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})",{env});
+  const box={type:"INFO_BOX",scenes:[{label:"장소",value:"가상 카페"},{label:"시간",value:"오후"}],characters:[{name:"가상",items:[{label:"기분",value:"평온"}]}]};
+  const asset={type:"PLUGIN",pluginId:"plugin-01",data:{cutId:"cut-0001",name:"가상",imageUrl:"https://example.invalid/cut.png"}};
+  const narrator={type:"TEXT",position:"NARRATOR",speakerName:"서술",text:"가상 서술"};
+  const line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"가상 대사"};
+  const raw={cyoa:null,snapshotImage:null,plugins:[],contents:[narrator,line,box]};
+  assert.ok(api.keptInfoBox(box)&&api.keptInfoBox({type:"INFO_BOX",scenes:[],characters:[]}));
+  for(const bad of [{...box,extra:1},{...box,scenes:[{label:"a",value:3}]},{...box,scenes:"x"},{...box,characters:[{name:"a",items:[{label:"a",value:"b",html:"x"}]}]},{...box,characters:[{name:1}]},{...box,type:"INFO"}])
+    assert.ok(!api.keptInfoBox(bad),JSON.stringify(bad));
+  // Before v1.9.16 the box failed the text-only check ("글 이외의 말풍선 포함").
+  assert.equal(api.multiCarrier(raw),null,"raw reply is not text-only");
+  assert.ok(!api.carrierAttachment(api.assetTextTarget(raw)));
+  assert.equal(api.trailingInfoBoxes({contents:[box,line]}),null,"box before text");
+  assert.equal(api.trailingInfoBoxes({contents:[box]}),null,"box only");
+  assert.equal(api.trailingAssets({contents:[line,asset,box]}).length,2,"asset then box");
+  // One narrator bubble plus a box is a plain single injection.
+  assert.ok(api.plainNarrator(api.editableTarget({contents:[{...narrator,speakerName:null},box]})));
+  assert.ok(api.plainNarrator(api.editableTarget({contents:[{...narrator,speakerName:null},asset,box]})));
+  const multi=api.multiCarrier(api.editableTarget(raw));
+  assert.ok(multi);
+  const j={...multi,layout:6,roomId:"r",infoBox:api.trailingInfoBoxes(raw)};
+  const written={...raw,contents:[narrator,{...line,text:"가상 대사 메모"},box]};
+  assert.ok(api.sameCarrierPart(written,j,j.original+" 메모"));
+  assert.ok(api.sameCarrierPart(JSON.parse(JSON.stringify(written)),j,j.original+" 메모"),"fresh read copy");
+  assert.ok(api.sameCarrierPart({...written,contents:[box,narrator,{...line,text:"가상 대사 메모"}]},j,j.original+" 메모"),"moved but unchanged box");
+  const tail="\n\n[[memo]] 기억 [[end]]";
+  assert.ok(api.sameCarrierPart({...raw,contents:[narrator,line,box,{type:"TEXT",position:"NARRATOR",speakerName:null,text:tail.trim()}]},j,j.original+tail),"carrier bubble after the box");
+  // Strict: a lost or changed box, or changed text, is a mismatch.
+  const lost={...written,contents:written.contents.slice(0,2)};
+  const changed={...written,contents:[narrator,{...line,text:"가상 대사 메모"},{...box,scenes:[{label:"장소",value:"다른 곳"}]}]};
+  assert.ok(!api.sameCarrierPart(lost,j,j.original+" 메모"),"lost box");
+  assert.ok(!api.sameCarrierPart(changed,j,j.original+" 메모"),"changed box");
+  assert.ok(!api.sameCarrierPart({...written,contents:[narrator,{...line,text:"다른 대사"},box]},j,j.original+" 메모"),"changed text");
+  assert.equal(api.carrierDifference(lost,j,j.original+" 메모"),"metadata");
+  // A lost box pauses this room's status-window injection.
+  (async()=>{
+    await assert.rejects(api.verifyCarrierPart(lost,j,j.original+" 메모",{},"verify-read"),/상태창 유지 확인 실패/);
+    assert.equal(env.db["zetaMemory.v2.infoBoxPaused.r"],true);
+    assert.ok(env.events.some(d=>d.keptInfoBox===false));
+    await api.verifyCarrierPart(written,j,j.original+" 메모",{},"verify-read");
+    console.log("info box carrier passed");
+  })().catch(e=>{console.error(e);process.exitCode=1});
 }

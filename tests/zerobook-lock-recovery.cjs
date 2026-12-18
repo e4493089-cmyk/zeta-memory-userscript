@@ -21,7 +21,7 @@ async function check(src){
   const fn=name=>{const a="function "+name+"(",i=src.indexOf(a);if(i<0)throw Error(a);let d=0,j=src.indexOf("{",src.indexOf(")",i));for(;j<src.length;j++){if(src[j]==="{")d++;else if(src[j]==="}"&&--d===0)break;}return (src.slice(i-6,i)==="async "?"async ":"")+src.slice(i,j+1)+"\n";};
   const names=["multiCarrier","carrierWire","sameSpeaker","sameBubbleText","sameMultiCarrier","sameCarrierPart","multiRecovery","confirmMultiTarget","verifyCarrierPart",
     "sameSnapshot","pluginData","pluginPayload","carrierAttachment","pluginResult","hasCarrierMetadata","snapshotTextTarget","keptChoices","choiceTextTarget",
-    "keptAsset","trailingAssets","assetTextTarget","editableTarget","journalTextTarget","carrierTextDiff"];
+    "keptAsset","keptInfoBox","keptExtra","infoBoxesIn","trailingInfoBoxes","trailingAssets","assetTextTarget","editableTarget","journalTextTarget","carrierTextDiff"];
   const m=Function(...Object.keys(deps),names.map(fn).join("")+"return {multiCarrier,multiRecovery,confirmMultiTarget,verifyCarrierPart}")(...Object.values(deps));
   const reply=(id,candidateId)=>({roomId:"r",id,candidateId,contents:[{type:"TEXT",position:"NARRATOR",text:"scene"},{type:"TEXT",position:"LEFT",speakerName:"A",text:"hello"}]});
   const old=reply("one","a"),fresh=reply("two","b"),run=(target,f=true)=>m.multiRecovery("r",target,f);
