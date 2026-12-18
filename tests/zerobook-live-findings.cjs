@@ -239,3 +239,32 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.equal(showRefineNotice(k=>fields[k]),false);
   assert.equal(fields.unchanged.textContent,"");
 }
+
+{
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","sameCarrierPart"];
+  const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
+    fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
+  const image="sample-picture",line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"안녕"};
+  const mirror={type:"IMAGE",imageUrl:image};
+  const raw={snapshotImage:image,cyoa:[],contents:[{...line,snapshotImage:image},mirror]};
+  const edit=api.snapshotTextTarget(raw),multi=api.multiCarrier(edit);
+  assert.equal(multi.original,"@가상: 안녕");
+  assert.equal(raw.contents.length,2);
+  assert.equal(raw.contents[0].snapshotImage,image);
+  const j={...multi,layout:6,snapshotImage:image};
+  assert.ok(api.sameCarrierPart(raw,j,j.original));
+  const written={...raw,contents:[{...line,text:"안녕 메모"},mirror]};
+  assert.ok(api.sameCarrierPart(written,j,j.original+" 메모"));
+  assert.ok(!api.sameCarrierPart({...written,snapshotImage:"other"},j,j.original+" 메모"));
+  assert.ok(!api.sameCarrierPart({...written,snapshotImage:null},j,j.original+" 메모"));
+  const object={snapshotImage:{id:1},contents:[{...line,position:"NARRATOR",speakerName:null},{type:"SNAPSHOT",snapshotImage:{id:1}}]};
+  assert.ok(api.plainNarrator(api.snapshotTextTarget(object)));
+  for(const contents of [[mirror],[line,{...mirror,imageUrl:"other"}],[line,{...mirror,caption:"keep"}],[mirror,line],[{...line,snapshotImage:"other"}],[{...line,extra:1}]]){
+    const input={snapshotImage:image,contents};
+    assert.equal(api.snapshotTextTarget(input),input);
+    assert.ok(!api.multiCarrier(input));
+    assert.match(api.carrierSkipDetail(api.carrierShape(input)),/스냅샷/);
+  }
+  assert.ok(!api.multiCarrier(api.snapshotTextTarget({...raw,cyoa:["choice"]})));
+  assert.ok(!api.multiCarrier(api.snapshotTextTarget({...raw,voice:"voice"})));
+}
