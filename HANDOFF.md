@@ -1,5 +1,24 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.10 선택지(CYOA) 주입·수집 (Claude)
+
+- 기준 `a206fca` (v1.9.9)
+- 실서버 확인 (테스트 방, 내용은 기록하지 않음)
+  - 선택지는 답변의 별도 필드 `cyoa: {choices:[{title,text}]}`. 말풍선(`contents`)과 분리
+  - 제타 자체 답변 수정도 `PUT {requestId,text}`만 보냄. 수정 후 재조회에서 `cyoa.choices` 3개 그대로 유지
+  - 선택지를 누르면 일반 전송과 같은 `POST /v1/rooms/{room}/messages/stream`에 `{type:"CYOA",text,cyoaType}`. 서버에는 일반 사용자 메시지(`TEXT/RIGHT`)로 저장
+  - 생성 중 페이지를 이동하면 그 턴이 저장되지 않음(제타 동작)
+- 원인 — 선택지가 붙은 답변은 `cyoa` 때문에 주입 대상에서 제외(`reply-attachment`). 선택지 전송은 `type:"TEXT"`가 아니라서 제로북이 그대로 통과시켜 주입·수집·자동 요약 모두 안 됨
+- 변경
+  - `keptChoices`·`choiceTextTarget`·`editableTarget`·`journalTextTarget` 추가. 알려진 형태의 선택지만 글 검사에서 분리하고, 기록(journal)에 `cyoa`를 저장해 모든 재조회에서 완전히 같은지 비교. 사라지거나 바뀌면 `선택지 유지 확인 실패`, `carrierDifference`는 `metadata`
+  - 대상 판정 4곳(`checkMemoryDiagnosis`·`confirmMultiTarget`·저장 거절 후 확인·새 기록 생성)을 `editableTarget`로 교체
+  - 전송 가로채기에서 `type:"CYOA"`를 전송으로 처리. 선택지 글은 서버가 원래 선택지와 맞춰 볼 수 있어 유저노트·턴 번호·상태 지침은 덧붙이지 않음. 진단 `generation-start`에 `choice:true`
+- 검증 — `tests/zerobook-live-findings.cjs`에 선택지 분리·유지·변경 거부·스냅샷 동시·전송 판정 테스트 추가, 통과. 전체 테스트는 기존 실패 5개 외 통과, 5개의 오류 내용도 변경 전과 동일
+- 남은 작업
+  - 웨일 실사용 확인: 선택지 답변 주입·재조회, 선택지 클릭 턴의 주입·수집·자동 요약
+  - 에셋 이미지 답변(말풍선 뒤 별도 이미지 항목)은 미지원 유지. 다른 방에서 서버 구조와 수정 후 유지 여부 확인 필요
+  - 선택지 전송에 유저노트를 덧붙여도 서버가 받는지 미확인
+
 ## 2026-12-19 · addons 테스트 정비 (Claude)
 
 - 기준 `c5cf7ba` (v1.9.9). 구현 파일 변경 없음, `tests/zerobook-addons.cjs`만 수정

@@ -241,7 +241,7 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
 }
 
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","sameCarrierPart"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const image="sample-picture",line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"안녕"};
@@ -268,3 +268,56 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.ok(!api.multiCarrier(api.snapshotTextTarget({...raw,cyoa:["choice"]})));
   assert.ok(!api.multiCarrier(api.snapshotTextTarget({...raw,voice:"voice"})));
 }
+
+// Choices (cyoa) stay on the server after a text-only edit. A reply with choices
+// is editable through its text, and every read-back must keep the same choices.
+{
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
+  const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
+    fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
+  const cyoa={choices:[{title:null,text:"*가상 행동* 가상 대사"},{title:null,text:"두 번째 선택"},{title:"제목",text:"세 번째 선택"}]};
+  const narrator={type:"TEXT",position:"NARRATOR",speakerName:"서술",text:"가상 서술"};
+  const line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"가상 대사"};
+  const raw={snapshotImage:null,cyoa,contents:[narrator,line]};
+  assert.ok(api.keptChoices(cyoa));
+  for(const bad of [null,[],{},{choices:[]},{choices:[{text:1}]},{choices:[{text:"a",image:"x"}]},{choices:[{text:"a"}],extra:1},{choices:"a"}])
+    assert.ok(!api.keptChoices(bad),JSON.stringify(bad));
+  assert.ok(!api.multiCarrier(raw),"choices still block the raw reply");
+  const multi=api.multiCarrier(api.editableTarget(raw));
+  assert.ok(multi);
+  assert.equal(raw.cyoa,cyoa,"projection never mutates the reply");
+  const j={...multi,layout:6,cyoa};
+  assert.ok(api.sameCarrierPart(raw,j,j.original));
+  const written={...raw,contents:[narrator,{...line,text:"가상 대사 메모"}]};
+  assert.ok(api.sameCarrierPart(written,j,j.original+" 메모"));
+  assert.ok(api.sameCarrierPart({...written,cyoa:JSON.parse(JSON.stringify(cyoa))},j,j.original+" 메모"),"equal copy from a fresh read");
+  assert.ok(!api.sameCarrierPart({...written,cyoa:null},j,j.original+" 메모"),"lost choices");
+  assert.ok(!api.sameCarrierPart({...written,cyoa:{choices:cyoa.choices.slice(1)}},j,j.original+" 메모"),"changed choices");
+  assert.equal(api.carrierDifference({...written,cyoa:null},j,j.original+" 메모"),"metadata");
+  // A journal without choices still refuses a reply that gained them.
+  const plain={...multi,layout:6};
+  assert.ok(!api.sameCarrierPart(written,plain,plain.original+" 메모"));
+  // Unknown choice shapes, voice or other attachments stay unsupported.
+  assert.ok(!api.multiCarrier(api.editableTarget({...raw,cyoa:{choices:[{text:"a",image:"x"}]}})));
+  assert.ok(!api.multiCarrier(api.editableTarget({...raw,voice:"voice"})));
+  // Choices together with a mirrored snapshot.
+  const image="sample-picture",mirror={type:"IMAGE",imageUrl:image};
+  const both={snapshotImage:image,cyoa,contents:[narrator,line,mirror]};
+  const m2=api.multiCarrier(api.editableTarget(both));
+  assert.ok(m2);
+  const j2={...m2,layout:6,cyoa,snapshotImage:image};
+  assert.ok(api.sameCarrierPart({...both,contents:[narrator,{...line,text:"가상 대사 메모"},mirror]},j2,j2.original+" 메모"));
+  assert.ok(!api.sameCarrierPart({...both,cyoa:null,contents:[narrator,{...line,text:"가상 대사 메모"},mirror]},j2,j2.original+" 메모"));
+  // Plain single narrator reply with choices.
+  assert.ok(api.plainNarrator(api.editableTarget({cyoa,contents:[{...narrator,speakerName:null}]})));
+}
+
+// A tapped choice is tracked as a send, and its text is never rewritten.
+{
+  const i=src.indexOf("const choice=kind===\"send\"&&payload?.type===\"CYOA\"");
+  assert.ok(i>0,"choice send detection");
+  const tail=src.slice(i,i+3000);
+  assert.match(tail,/payload\?\.type==="TEXT"\|\|choice/);
+  assert.match(tail,/operation==="send"&&!choice&&options\.enabled/);
+}
+console.log("choice carrier passed");
