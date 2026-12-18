@@ -25,7 +25,7 @@ function block(constStart, fnStart) {
 // carrierTextDiff: locate the first difference without returning any text.
 {
   const ctx = {};
-  vm.runInNewContext(extract("function carrierTextDiff(") + ";this.f=carrierTextDiff;", ctx);
+  vm.runInNewContext(extract("function sameBubbleText(") + extract("function carrierTextDiff(") + ";this.f=carrierTextDiff;", ctx);
   const j = { layout: 6, original: "@A: one \n@: two ", parts: [{ type: "TEXT", text: "one " }, { type: "TEXT", text: "two " }] };
   const text = j.original + "\n\n<!-- memo -->";
   const value = c => ({ contents: c.map(t => ({ type: "TEXT", text: t })) });
@@ -174,4 +174,27 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.equal(ctx.f("network", {}, "openrouter.ai", 145000).zlmRetry, true, "dropped connection retries once");
   assert.equal(ctx.f("timeout", {}, "x", 10).zlmRetry, undefined);
   assert.equal(ctx.f("network", { error: "not allowed by @connect" }, "x", 10).zlmRetry, undefined);
+}
+
+// The edit endpoint drops spaces at the start of a bubble; verification accepts
+// exactly that and nothing else.
+{
+  const ctx = { pluginPayload: () => false, CARRIER_START: "<!-- ZETA_LOCAL_MEMORY_V1\n", CARRIER_END: "\nZETA_LOCAL_MEMORY_END -->" };
+  vm.runInNewContext(
+    extract("function sameSpeaker(") + extract("function sameBubbleText(") + extract("function sameMultiCarrier(") +
+    extract("function carrierTextDiff(") + ";this.same=sameMultiCarrier;this.diff=carrierTextDiff;this.b=sameBubbleText;", ctx);
+  const parts = [
+    { type: "TEXT", position: "LEFT", speakerName: "가상 인물", text: " 가상 대사 하나 " },
+    { type: "TEXT", position: "NARRATOR", speakerName: "내레이터", text: "가상 서술 " },
+  ];
+  const original = "@가상 인물:  가상 대사 하나 \n@: 가상 서술 ";
+  const j = { layout: 6, parts, original };
+  const memo = "\n\n<!-- ZETA_LOCAL_MEMORY_V1\n가상 기억\nZETA_LOCAL_MEMORY_END -->";
+  const server = (first, last) => ({ contents: [{ ...parts[0], text: first }, { ...parts[1], text: last }] });
+  assert.equal(ctx.same(server("가상 대사 하나 ", "가상 서술 " + memo), j, original + memo), true, "stripped leading space accepted");
+  assert.equal(ctx.same(server(" 가상 대사 하나 ", "가상 서술 " + memo), j, original + memo), true, "kept leading space accepted");
+  assert.equal(ctx.same(server("가상 대사 하나", "가상 서술 " + memo), j, original + memo), false, "trailing change still rejected");
+  assert.equal(ctx.same(server("가상 대사 둘 ", "가상 서술 " + memo), j, original + memo), false, "text change still rejected");
+  assert.equal(ctx.diff(server("가상 대사 하나 ", "가상 서술 " + memo), j, original + memo), null, "no diagnostic for accepted strip");
+  assert.equal(ctx.b("\n가상", "가상"), false, "a leading newline is not treated as a stripped space");
 }
