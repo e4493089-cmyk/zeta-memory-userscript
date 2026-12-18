@@ -1,5 +1,24 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.11 캐릭터 에셋 이미지 답변 주입 (Claude)
+
+- 기준 `5469da1` (v1.9.10)
+- 실서버 구조 (에셋 방, 읽기만 함, 내용은 기록하지 않음)
+  - 에셋 컷은 말풍선 목록(`contents`) 맨 끝 항목 `{type:"PLUGIN",pluginId,data:{cutId,name,imageUrl}}`. 답변의 `plugins`·`cyoa`·`snapshotImage`는 비어 있음
+  - 저장된 화면에서는 말풍선 뒤 `<figure>` 큰 이미지로 표시
+  - 수정 후 유지 여부는 직접 시험하지 않음(에셋은 다시 만들 수 없어 기존 답변을 잃을 위험). 사용자 확인: 제타에서 답변 수정 후 새로고침해도 에셋이 다시 나옴
+- 원인 — `pluginResult`가 `type:"PLUGIN"`을 결과 첨부로 보아 `carrierAttachment`에서 차단
+- 변경
+  - `keptAsset`·`trailingAssets`·`assetTextTarget` 추가. 정확히 이 형태이고 글 말풍선 뒤에만 있는 에셋만 분리. `editableTarget`에 포함
+  - 기록(journal)에 `assets` 사본 저장, 모든 재조회에서 끝 항목이 완전히 같은지 비교. 없어지거나 바뀌거나 위치가 달라지면 `에셋 이미지 유지 확인 실패`, `carrierDifference`는 `metadata`
+  - `sameCarrierPart`의 첨부 검사를 에셋 분리 뒤로 이동. 주입 판정과 진단의 `carrierAttachment`도 에셋을 뺀 답변으로 검사
+  - 진단 `carrier-context`에 `keptAssets:true`, 항목 수
+- 검증 — 에셋 분리·유지·변경·위치 이동 거부·선택지 동시 테스트 추가, 통과. 전체 테스트 기존 실패 5개 외 통과, 오류 내용 동일
+- 남은 작업
+  - 실사용 미확인: 직전 답변에 에셋이 나왔을 때 전송해서 주입 기록 `저장·재조회 확인`과 에셋 유지 확인 필요. 실패하면 진단의 `carrier-step` detailCode부터 볼 것
+  - 기억이 별도 서술 말풍선으로 저장되는 답변에서 서버가 그 말풍선을 에셋 뒤에 붙이면 검증 실패로 멈춤(안전). 실제 순서 미확인
+  - Android Edge v1.9.9 보고서의 글 외 항목은 `hasPlugins:false`·`non-text`로 기록돼 이 형태와 다를 수 있음. 항목 종류 진단은 아직 없음
+
 ## 2026-12-19 · v1.9.10 선택지(CYOA) 주입·수집 (Claude)
 
 - 기준 `a206fca` (v1.9.9)

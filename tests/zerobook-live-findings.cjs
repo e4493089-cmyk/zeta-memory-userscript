@@ -241,7 +241,7 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
 }
 
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const image="sample-picture",line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"안녕"};
@@ -272,7 +272,7 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
 // Choices (cyoa) stay on the server after a text-only edit. A reply with choices
 // is editable through its text, and every read-back must keep the same choices.
 {
-  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
   const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
     fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
   const cyoa={choices:[{title:null,text:"*가상 행동* 가상 대사"},{title:null,text:"두 번째 선택"},{title:"제목",text:"세 번째 선택"}]};
@@ -321,3 +321,49 @@ assert.match(src, /e\.zlmMissing=true;throw e;/);
   assert.match(tail,/operation==="send"&&!choice&&options\.enabled/);
 }
 console.log("choice carrier passed");
+
+// Character asset cuts trail the text bubbles as PLUGIN items. A text edit keeps
+// them; every read-back must still end with the same items.
+{
+  const fns=["sameSnapshot","pluginData","pluginPayload","pluginResult","carrierAttachment","snapshotTextTarget","plainNarrator","hasCarrierMetadata","carrierSkipDetail","carrierShape","multiCarrier","sameSpeaker","sameBubbleText","sameMultiCarrier","keptChoices","keptAsset","trailingAssets","assetTextTarget","choiceTextTarget","editableTarget","journalTextTarget","sameCarrierPart","carrierDifference"];
+  const api=vm.runInNewContext('const CARRIER_START="[[memo]]",CARRIER_END="[[end]]";'+
+    fns.map(n=>extract("function "+n+"(")).join("\n")+"\n({"+fns.join(",")+"})");
+  const asset={type:"PLUGIN",pluginId:"plugin-01",data:{cutId:"cut-0001",name:"가상_장소, 상황",imageUrl:"https://example.invalid/cut.png"}};
+  const narrator={type:"TEXT",position:"NARRATOR",speakerName:"서술",text:"가상 서술"};
+  const line={type:"TEXT",position:"LEFT",speakerName:"가상",text:"가상 대사"};
+  const raw={cyoa:null,snapshotImage:null,plugins:[],contents:[narrator,line,asset]};
+  assert.ok(api.keptAsset(asset));
+  for(const bad of [{...asset,extra:1},{...asset,data:{...asset.data,video:"x"}},{...asset,data:{name:"x"}},{...asset,pluginId:""},{...asset,type:"IMAGE"},{...asset,data:{...asset.data,cutId:3}}])
+    assert.ok(!api.keptAsset(bad),JSON.stringify(bad));
+  assert.ok(api.carrierAttachment(raw),"raw reply still counts as attachment");
+  assert.ok(!api.carrierAttachment(api.assetTextTarget(raw)));
+  assert.equal(api.trailingAssets({contents:[asset]}),null,"asset only");
+  assert.equal(api.trailingAssets({contents:[asset,line]}),null,"asset before text");
+  assert.equal(api.trailingAssets({contents:[asset,line,asset]}),null,"asset in the middle");
+  const multi=api.multiCarrier(api.editableTarget(raw));
+  assert.ok(multi);
+  assert.equal(raw.contents.length,3,"projection never mutates");
+  const j={...multi,layout:6,assets:api.trailingAssets(raw)};
+  assert.ok(api.sameCarrierPart(raw,j,j.original));
+  const written={...raw,contents:[narrator,{...line,text:"가상 대사 메모"},asset]};
+  assert.ok(api.sameCarrierPart(written,j,j.original+" 메모"));
+  assert.ok(api.sameCarrierPart(JSON.parse(JSON.stringify(written)),j,j.original+" 메모"),"equal copy from a fresh read");
+  assert.ok(!api.sameCarrierPart({...written,contents:written.contents.slice(0,2)},j,j.original+" 메모"),"lost asset");
+  assert.ok(!api.sameCarrierPart({...written,contents:[...written.contents.slice(0,2),{...asset,data:{...asset.data,cutId:"cut-0002"}}]},j,j.original+" 메모"),"changed asset");
+  assert.ok(!api.sameCarrierPart({...written,contents:[asset,...written.contents.slice(0,2)]},j,j.original+" 메모"),"moved asset");
+  assert.equal(api.carrierDifference({...written,contents:written.contents.slice(0,2)},j,j.original+" 메모"),"metadata");
+  // A journal without assets refuses a reply that gained one.
+  const plain={...multi,layout:6};
+  assert.ok(!api.sameCarrierPart(written,plain,plain.original+" 메모"));
+  // Asset together with choices.
+  const cyoa={choices:[{title:null,text:"선택"}]};
+  const both={...raw,cyoa};
+  const m2=api.multiCarrier(api.editableTarget(both));
+  assert.ok(m2);
+  const j2={...m2,layout:6,cyoa,assets:[asset]};
+  assert.ok(api.sameCarrierPart({...written,cyoa},j2,j2.original+" 메모"));
+  assert.ok(!api.sameCarrierPart({...written,cyoa:null},j2,j2.original+" 메모"));
+  // Single narrator with an asset.
+  assert.ok(api.plainNarrator(api.editableTarget({contents:[{...narrator,speakerName:null},asset]})));
+}
+console.log("asset carrier passed");
