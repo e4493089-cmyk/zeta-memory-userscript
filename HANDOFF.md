@@ -1,5 +1,34 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · 전체 코드 훑어보기 (Claude)
+
+- 기준 커밋 `ed12938` (zerobook.user.js v1.9.1, iOS 로더 1.1.6, refine, cloud, connect). 구현 파일은 수정하지 않음
+- 방법 — tests/*.cjs 17개 실행, ESLint(no-undef·no-redeclare·no-dupe-keys 등) 정적 검사, innerHTML·postMessage·외부 요청·저장 경로 수동 확인. 제타 실제 구조는 zeta-userscripts 저장소의 선택자와 처리 코드로 대조
+- [높음 · 추정, 근거 있음] AI 답변 발신자 판별 허용 목록이 실제 값과 다를 수 있음
+  - 위치 — `zerobook.user.js` 3606·4136·4183행 `["BOT","ASSISTANT"].includes(sender.type)`
+  - 근거 — 다른 경로는 모두 `USER`가 아니면 AI로 처리함. zeta-userscripts의 카카오톡 테마는 AI 말풍선을 `data-sender="CHARACTER"`로 잡음(DOM 속성이라 API 값과 같다는 보장은 없음). 저장소 테스트 픽스처에도 BOT·ASSISTANT 실제 예시는 없음
+  - 영향 — 실제 값이 `CHARACTER`이면 복제 기억 정리(echoPlan), 다인챗 복구, 정리 직전 재검증이 조용히 건너뛰어짐(`echo-skipped`)
+  - 권장 — 실제 `/v1/rooms/{id}/messages` 응답에서 AI 메시지 `sender.type` 값을 확인하고, `USER`가 아닌지로 판정하거나 확인된 값을 목록에 추가
+- [중간 · 재현됨] HEAD에서 테스트 17개 중 4개가 실패함 (코드 결함이 아니라 테스트 하네스가 낡은 경우)
+  - `zerobook-boundaries.cjs` — 1.9.1(905164b)부터 실패. 4183행에 발신자 검사가 추가됐는데 픽스처 답변에 `sender`가 없음. `sender:{type:'BOT'}`를 넣으면 통과함(위 항목과 연결됨)
+  - `zerobook-lock-recovery.cjs` — 1.8.123 이전부터 실패. 잘라 쓴 코드가 `now`, `pluginPayload`를 쓰는데 deps에 없음
+  - `zerobook-echo.cjs` — 잘라 쓰는 기준 문자열 `const echoBackupKey=`가 현재 코드와 맞지 않음
+  - `zerobook-latency.cjs` — 1.9.1에서 주입 문구를 줄이면서 검사하던 문구 `즉시 답변을 끝낸다`가 사라짐
+  - 권장 — 4개를 현재 코드에 맞게 고치고 `node tests/*.cjs`를 한 번에 돌리는 스크립트 추가. 문자열 위치로 코드를 잘라 쓰는 방식이라 자주 깨지므로 시작·끝 주석 표식이나 기존 `__ZLM_TEST__` 훅으로 옮기는 것을 권장
+- [낮음 · 재현됨] 오류 문구 객체에 `"storage-conflict"` 키가 중복됨 (5340·5356행). 뒤의 “다른 제타 탭…” 문구만 남고 앞의 “다른 작업이 먼저 저장했어요…” 문구는 쓰이지 않음
+- [낮음 · 추정] 페이지 쪽 훅과 주고받는 `window.postMessage`(4439·4553행)는 같은 창의 다른 페이지 스크립트도 엿들을 수 있어 토큰을 알아낼 수 있음. 중계 대상이 현재 방의 api.zeta-ai.io 스트림 요청으로 제한되어(relayRoute) 영향은 작음. MessageChannel 포트로 바꾸면 해소됨
+- [낮음 · 추정] `saveSnapshot()`이 전체 상태를 최대 3개까지 복제해서 저장소 사용량이 상태의 약 4배. iOS 스크립트 관리자의 GM 저장 한도에 먼저 닿을 수 있음
+- [낮음] connect.mjs는 재사용 방지 집합이 10,000개 차면 이후 요청을 전부 거부함. 재시작 전까지 연결이 멈춤
+- 문제 없음으로 확인
+  - innerHTML 사용 40여 곳은 모두 고정 문자열이나 상수만 넣음. 사용자·대화 문자열을 넣는 곳 없음
+  - 프레임·부모 간 message 처리는 origin, source, bridge 값을 모두 검사함. 페이지 fetch 중계는 api.zeta-ai.io, frame.pingpong.ai의 현재 방 경로만 허용
+  - 진단 제보는 사용자가 직접 보낼 때만 전송되고 `credentials:"omit"`, `no-referrer`를 씀
+  - 클라우드 백업은 AES-GCM + PBKDF2 25만 회이고 API 키와 토큰은 제외. 저장 실패를 빈 catch로 삼키는 곳 없음(빈 catch는 sessionStorage 진단 기록뿐). 전체 상태 저장은 리비전을 비교하고 Web Locks로 순서를 맞춤
+  - connect.mjs는 Host와 Origin을 검사(DNS 리바인딩 방어)하고 AES-GCM 페어링, 시각 검사, 재사용 방지, SDK 커밋 고정을 적용함
+  - ESLint에서 정의되지 않은 참조는 iOS 로더가 넘기는 `__zerobookSceneV1`(typeof로 확인함)뿐. 9372행 테스트 훅 객체의 중복 키 3개는 같은 값이라 영향 없음
+- 참고 — 단일 파일 9,402줄에 500자 넘는 줄이 113개(최대 5,589자)라 diff 검토가 어려움. iOS 로더는 main의 최신 원본을 고정 없이 받아 `new Function`으로 실행함(자동 업데이트와 같은 신뢰 모델)
+- 미확인 — 실제 브라우저와 계정에서의 동작, 실제 API의 `sender.type` 값
+
 ## 2026-12-19 · 검토 대기
 
 - 검토 기준 커밋 `128354695bc0`
