@@ -441,14 +441,19 @@ console.log("asset carrier passed");
   })().catch(e=>{console.error(e);process.exitCode=1});
 }
 
-// v1.9.17: the server drops INFO_BOX on any text edit, so a reply with a status window
-// is skipped before a journal is created or anything is written.
+// v1.9.18: Zeta's editor saves the status window as a trailing ```InfoBox block. ZeroBook
+// rebuilds that block after the memory, so the box stays last; a paused room is skipped.
 {
+  const ctx = {};
+  vm.runInNewContext(extract("function infoBoxMarkdown(") + ";this.f=infoBoxMarkdown;", ctx);
+  const box = { type: "INFO_BOX", scenes: [{ label: "📅 날짜", value: "가상 날짜" }, { label: "⏰ 시간", value: "오후" }], characters: [{ name: "가상", items: [{ label: "🌊 기분", value: "평온" }, { label: "👔 착장", value: "가상 옷" }] }] };
+  assert.equal(ctx.f([box]), "```InfoBox\n📅 날짜: 가상 날짜\n⏰ 시간: 오후\n[가상]\n🌊 기분: 평온\n👔 착장: 가상 옷\n```");
+  assert.equal(ctx.f([{ type: "INFO_BOX", scenes: [], characters: [] }]), "```InfoBox\n```");
+  // putCarrier has a {} default parameter, so slice it by range.
+  const put = src.slice(src.indexOf("async function putCarrier("), src.indexOf("const detachedCarrierKey="));
+  assert.ok(put.includes('carrierWire(j,text)+(j.infoBox?"\\n"+infoBoxMarkdown(j.infoBox):"")'), "block appended after the memory text");
   const prep = extract("function prepareCarrier(");
-  const gate = prep.indexOf("if(!j&&trailingInfoBoxes(target)){");
-  assert.ok(gate > 0, "info box gate present");
-  assert.ok(gate < prep.indexOf("j={roomId,messageId:target.id"), "gate runs before a journal is made");
-  assert.ok(/if\(!j&&trailingInfoBoxes\(target\)\)\{[\s\S]{0,400}?return false;/.test(prep), "gate returns without editing");
-  assert.ok(src.includes('infoBox:"상태창 답변 · 수정하면 상태창이 사라져 주입 생략"'));
-  console.log("info box skip passed");
+  assert.ok(prep.includes('if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+roomId,false)){'), "paused room skipped");
+  assert.ok(prep.includes("limit-box"), "space reserved for the block");
+  console.log("info box markdown passed");
 }
