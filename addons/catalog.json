@@ -1,11 +1,11 @@
 {
   "catalogVersion": 1,
-  "deploy": 1,
-  "commit": "9462b20a8959cdd319ba4845b54eda59df2a5dc6",
+  "deploy": 2,
+  "commit": "073f0454e7a225e0598bab57ae1c2f5c0d4ca4ff",
   "presets": [
     {
       "id": "official.community-reaction",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "커뮤니티 반응",
       "icon": "💬",
@@ -20,12 +20,12 @@
         "comedy"
       ],
       "file": "addons/community-reaction/preset.json",
-      "sha256": "c09a4390cb798440250f20a861b112d553be8f9b8d7b58b58457ff329f7084b8",
+      "sha256": "ce042f3611cd93950f7d54a6c32263c5e5df973c6fba52ca727e3a941ca9f62b",
       "resources": {}
     },
     {
       "id": "official.couple-tarot",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "커플 타로 · 운세",
       "icon": "🔮",
@@ -37,11 +37,11 @@
         "fantasy"
       ],
       "file": "addons/couple-tarot/preset.json",
-      "sha256": "4b08153738a834b0a7045fc50f928f4f6c6017d3eafc9509883d8b03b1cdb971",
+      "sha256": "8f1271b04b3a3b498531b102c7c1167adfe06868402ecf916de86753daf8fb29",
       "resources": {
         "cards": {
           "file": "addons/resources/tarot-78.json",
-          "sha256": "8669458cc2b5239f3590a7e6b052e43d107615a9a8aeb513758049ac3da471c6"
+          "sha256": "a121890ebe4a9ceb2333d64047b6bbb3be1691e889ed97e29c52e640025abb9e"
         },
         "back": {
           "file": "addons/resources/tarot-back.svg",
@@ -51,7 +51,7 @@
     },
     {
       "id": "official.relationship-recap",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "관계 결산",
       "icon": "✨",
@@ -64,7 +64,7 @@
         "wuxia"
       ],
       "file": "addons/relationship-recap/preset.json",
-      "sha256": "55aa2fa01daacea01c78700cfc4d99caa9f5da31a399d6b6eb6486fa4cc372e3",
+      "sha256": "1e748f2b4b32c479ca627ce868b334080480496e4121cfafe736d7ef5a6b1368",
       "resources": {
         "quote": {
           "file": "addons/resources/recap-quote.svg",
@@ -74,7 +74,7 @@
     },
     {
       "id": "official.secret-diary",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "비밀 일기",
       "icon": "📓",
@@ -87,12 +87,12 @@
         "mystery"
       ],
       "file": "addons/secret-diary/preset.json",
-      "sha256": "a867afff447786befefc4b554fc445c2068ca6827be9867ef981f0495c8230ad",
+      "sha256": "8834a1ede324803a1e6f657e8268fc3ae879733a8a3609bf4c218f296e86417d",
       "resources": {}
     },
     {
       "id": "official.sumone",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "썸원",
       "icon": "🌱",
@@ -103,7 +103,7 @@
         "romance-fantasy"
       ],
       "file": "addons/sumone/preset.json",
-      "sha256": "55b5cf3d5dad9892a97cdba8388c28d75ff451a9924d8715e51b52faee7cfc34",
+      "sha256": "4cbe470d6b8d420ab15e1e4f9cb4c2bcc8338f9970f5bcd5c5780caba333d265",
       "resources": {
         "sprout": {
           "file": "addons/resources/sumone-sprout.svg",
@@ -113,7 +113,7 @@
     },
     {
       "id": "official.unsent-letter",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "minEngine": 1,
       "name": "보내지 못한 편지",
       "icon": "✉️",
@@ -124,7 +124,7 @@
         "fantasy"
       ],
       "file": "addons/unsent-letter/preset.json",
-      "sha256": "e3696890e8414a9180282c535d245ecf5e23441f3d11eefbb73a2bc7d9d89d7e",
+      "sha256": "89cdcc51f02e70f878fcb7c59466af821ce405b1089ad6387c1600d42c2b5d92",
       "resources": {
         "seal": {
           "file": "addons/resources/letter-seal.svg",
