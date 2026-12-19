@@ -8896,7 +8896,7 @@
     .zae-vstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
     .zae-iframe{flex:1;width:100%;height:100%;border:0;display:block}
     .zae-fallback{flex:1;overflow:auto;padding:14px;display:grid;gap:10px;align-content:start}
-    .zae-loading{position:absolute;inset:0;z-index:15;background:rgba(18,24,32,.62);backdrop-filter:blur(3px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;padding:20px;text-align:center}
+    .zae-loading{position:absolute;top:8px;right:8px;z-index:15;background:#344155;display:flex;align-items:center;gap:8px;color:#fff;padding:8px 10px;border-radius:10px;text-align:center;box-shadow:0 2px 8px #0002}.zae-loading::before{content:"";width:14px;height:14px;border:2px solid #fff5;border-top-color:#fff;border-radius:50%;animation:zae-spin .8s linear infinite}@keyframes zae-spin{to{transform:rotate(360deg)}}
     .zae-loading[hidden]{display:none!important}
     .zae-vdock{flex:none;display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #E6EBF0;background:inherit}
     .zae-viewer.dark .zae-vdock{border-top-color:rgba(255,255,255,.1)}
@@ -8963,7 +8963,7 @@
         root.textContent="제로랩 엔진을 초기화하지 못했어요. 본체 기능은 정상 동작해요.";
         return;
       }
-      const ui={tab:"installed",catGenre:"all",catalog:null,catalogSyncing:false,catalogTried:false,activePreset:null,records:[],recIdx:0,state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false,renderSeq:0,lastRenderedTab:""};
+      const ui={tab:"installed",catGenre:"all",catalog:null,catalogSyncing:false,catalogTried:false,activePreset:null,records:[],recIdx:0,state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false,toolbarSeq:0,viewerSeq:0,renderSeq:0,lastRenderedTab:""};
 
       const useBodyHost=document.body&&document.body!==document.getElementById("zlm-overlay");
       let host=document.getElementById("zlm-zerolab-host");
@@ -8986,7 +8986,7 @@
       const mgrBrandTitle=document.createElement("strong");mgrBrandTitle.textContent="제로랩";
       mgrBrand.append(mgrBrandImg,mgrBrandTitle);
       const mgrCloseB=document.createElement("button");mgrCloseB.type="button";mgrCloseB.className="zae-vico";mgrCloseB.setAttribute("aria-label","닫기");mgrCloseB.innerHTML=ZAE_SVG.close;
-      mgrCloseB.onclick=()=>{ui.mgrOpen=false;mgrBg.hidden=true;};
+      mgrCloseB.onclick=()=>{ui.mgrOpen=false;mgrBg.hidden=true;void renderFloatingToolbar();};
       mgrHead.append(mgrBrand,mgrCloseB);
 
       const mgrTabs=document.createElement("div");mgrTabs.className="zae-mgr-tabs";mgrTabs.setAttribute("role","tablist");
@@ -9026,7 +9026,7 @@
         panel.append(head,body,foot);sheetBg.append(panel);sheetBg.hidden=false;
       };
       sheetBg.addEventListener("click",e=>{if(e.target===sheetBg)closeSheet();});
-      mgrBg.addEventListener("click",e=>{if(e.target===mgrBg){ui.mgrOpen=false;mgrBg.hidden=true;}});
+      mgrBg.addEventListener("click",e=>{if(e.target===mgrBg){ui.mgrOpen=false;mgrBg.hidden=true;void renderFloatingToolbar();}});
 
       async function loadRoomCfg(rid){
         return (await addonRawRead("room."+rid))||{genre:"common",favorites:[],hidden:[],records:[],memoryApproved:false};
@@ -9116,11 +9116,14 @@
       }
 
       async function renderFloatingToolbar(){
+        const seq=++ui.toolbarSeq;
         const rid=hostRoomId(),m=await readAddonManifest(),zl=ensureZeroLabState(m);
-        if(!zl.enabled||!rid){floatBar.hidden=true;return;}
+        if(seq!==ui.toolbarSeq)return;
+        if(!zl.enabled||!rid||ui.mgrOpen||!viewer.hidden){floatBar.hidden=true;return;}
         const enabledSet=new Set(zl.enabledIds||[]);
         const ids=Object.keys(m.presets||{}).filter(id=>enabledSet.has(id));
         const presets=(await Promise.all(ids.map(id=>addonRawRead("preset."+id)))).filter(Boolean);
+        if(seq!==ui.toolbarSeq||rid!==hostRoomId()||ui.mgrOpen||!viewer.hidden)return;
         floatBar.replaceChildren();
         floatBar.classList.toggle("zlb-collapsed",Boolean(zl.toolbar.collapsed));
 
@@ -9160,6 +9163,7 @@
           }
           floatBar.append(sep,strip);
         }
+        const gear=document.createElement("button");gear.type="button";gear.className="zlb-btn";gear.title="제로랩 관리";gear.setAttribute("aria-label","제로랩 관리");gear.innerHTML=ZAE_SVG.gear;gear.onclick=()=>{if(!suppressBarClick)void openZeroLabModal();};floatBar.append(gear);
         positionFloatingBar(zl.toolbar);
         floatBar.hidden=false;
       }
@@ -9222,6 +9226,7 @@
 
       async function openZeroLabModal(){
         ui.mgrOpen=true;
+        floatBar.hidden=true;
         mgrBg.hidden=false;
         await renderZeroLabModal(false);
         triggerBackgroundCatalogSync(false);
@@ -9600,11 +9605,14 @@
       }
 
       async function openAddonViewer(preset){
-        ui.activePreset=preset;ui.immersive=false;ui.draw={};
+        const seq=++ui.viewerSeq;ui.abortCtrl?.abort();ui.generating=false;
+        ui.activePreset=preset;ui.immersive=false;ui.draw={};floatBar.hidden=true;
         ui.state={};for(const [k,v] of Object.entries(preset.state||{}))ui.state[k]=v.default;
         const rid=hostRoomId(),rCfg=rid?await loadRoomCfg(rid):{records:[]};
         const recRefs=(rCfg.records||[]).filter(r=>r.presetId===preset.id).sort((a,b)=>b.createdAt-a.createdAt);
-        ui.records=(await Promise.all(recRefs.map(r=>addonRawRead("record."+rid+"."+preset.id+"."+r.id)))).filter(Boolean);
+        const records=(await Promise.all(recRefs.map(r=>addonRawRead("record."+rid+"."+preset.id+"."+r.id)))).filter(Boolean);
+        if(seq!==ui.viewerSeq||rid!==hostRoomId())return;
+        ui.records=records;
         ui.recIdx=0;
         if(ui.records[0]?.state)ui.state={...ui.state,...ui.records[0].state};
         if(ui.records[0]?.draw)ui.draw=clone(ui.records[0].draw);
@@ -9617,7 +9625,7 @@
         viewer.className="zae-viewer"+(p.styles?.theme==="dark"?" dark":"")+(ui.immersive?" immersive":"");
         viewer.replaceChildren();
         const head=document.createElement("header");head.className="zae-vhead";
-        const back=document.createElement("button");back.type="button";back.className="zae-vico";back.setAttribute("aria-label","뒤로");back.innerHTML=ZAE_SVG.back;back.onclick=()=>{ui.abortCtrl?.abort();ui.generating=false;viewer.hidden=true;ui.activePreset=null;if(ui.mgrOpen)void renderZeroLabModal();};
+        const back=document.createElement("button");back.type="button";back.className="zae-vico";back.setAttribute("aria-label","뒤로");back.innerHTML=ZAE_SVG.back;back.onclick=()=>{ui.abortCtrl?.abort();ui.generating=false;viewer.hidden=true;ui.activePreset=null;++ui.viewerSeq;void renderFloatingToolbar();if(ui.mgrOpen)void renderZeroLabModal();};
         const title=document.createElement("strong");title.style.cssText="flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";title.textContent=p.name;
         const eye=document.createElement("button");eye.type="button";eye.className="zae-vico";eye.setAttribute("aria-label","몰입 모드");eye.title="몰입 모드";eye.innerHTML=ZAE_SVG.eye;
         eye.onclick=()=>{ui.immersive=true;viewer.classList.add("immersive");const z=viewer.querySelector(".zae-imm-zone");if(z){z.classList.add("revealed");ui.immTimer=setTimeout(()=>z.classList.remove("revealed"),2200);}};
@@ -9632,7 +9640,7 @@
           for(const opt of a.options||[]){
             const val=typeof opt==="string"?opt:opt.value,lbl=typeof opt==="string"?opt:opt.label;
             const b=document.createElement("button");b.type="button";b.className="zae-chip"+(ui.state[a.var]===val?" on":"");b.textContent=lbl;
-            b.onclick=()=>{ui.state[a.var]=val;paintViewer();};sub.append(b);
+            b.disabled=ui.generating;b.onclick=()=>{ui.state[a.var]=val;paintViewer();};sub.append(b);
           }
         }
 
@@ -9646,7 +9654,7 @@
             const tg=(r.targets||[]).length?` · ${r.targets.join(",")}`:"";
             sel.append(new Option(`#${ui.records.length-i} (${ts}${tg})`,String(i),i===ui.recIdx,i===ui.recIdx));
           });
-          sel.onchange=()=>{
+          sel.disabled=ui.generating;sel.onchange=()=>{
             ui.recIdx=Number(sel.value)||0;
             const cur=ui.records[ui.recIdx];
             if(cur?.state)ui.state={...ui.state,...cur.state};
@@ -9788,19 +9796,24 @@
         const run=document.createElement("button");run.type="button";run.className="zae-btn primary";run.textContent=isRegenerate?"다시 생성":"생성 실행";
         run.onclick=async()=>{
           if(ui.generating)return;
-          closeSheet();ui.abortCtrl?.abort();ui.abortCtrl=new AbortController();ui.generating=true;
+          if(hostRoomId()!==rid||ui.activePreset?.id!==preset.id)return;
+          closeSheet();ui.abortCtrl?.abort();const ctrl=new AbortController();ui.abortCtrl=ctrl;ui.generating=true;
+          const generationSeq=ui.viewerSeq, stateSnapshot=clone(ui.state),drawSnapshot=clone(ui.draw);
+          const current=()=>!ctrl.signal.aborted&&ui.abortCtrl===ctrl&&ui.viewerSeq===generationSeq&&hostRoomId()===rid&&ui.activePreset?.id===preset.id;
+          const guard=()=>{if(!current())throw Object.assign(Error("cancelled"),{name:"AbortError"});};
           paintViewer();
           const temp=typeof preset.prompt?.temperature==="number"?Math.max(0.2,Math.min(1,preset.prompt.temperature)):0.7;
           try{
-            const raw=await askAI(built.user,true,"",{systemPrompt:built.system,temperature:temp,purpose:"addon",signal:ui.abortCtrl.signal});
-            if(hostRoomId()!==rid)throw Error("생성 도중 대화방이 바뀌어 저장을 중단했어요.");
+            const raw=await askAI(built.user,true,"",{systemPrompt:built.system,temperature:temp,purpose:"addon",signal:ctrl.signal});
+            guard();
             const {data,candidates}=parseAndValidateAddonOutput(raw,preset);
-            const rec={id:"rec_"+now()+"_"+Math.random().toString(36).slice(2,7),presetId:preset.id,presetVersion:preset.version,templateHash:preset._meta?.tplHash||"",createdAt:now(),state:clone(ui.state),inputs:clone(inputs),targets:selectedTargets.slice(),draw:clone(ui.draw),output:data,usage:{promptChars:built.system.length+built.user.length,outputChars:raw.length}};
+            const rec={id:"rec_"+now()+"_"+Math.random().toString(36).slice(2,7),presetId:preset.id,presetVersion:preset.version,templateHash:preset._meta?.tplHash||"",createdAt:now(),state:stateSnapshot,inputs:clone(inputs),targets:selectedTargets.slice(),draw:drawSnapshot,output:data,usage:{promptChars:built.system.length+built.user.length,outputChars:raw.length}};
             const recBytes=addonByteLen(rec);
             if(recBytes>ADDON_LIMITS.recordBytes)throw Error("기록 하나가 128KiB를 넘어요.");
             const mCur=await readAddonManifest();
             await mutateAddon(mCur.revision,async tx=>{
               const rCfg=await loadRoomCfg(rid);
+              guard();
               const sameCnt=(rCfg.records||[]).filter(x=>x.presetId===preset.id).length;
               if(sameCnt>=ADDON_LIMITS.recordsPerPreset)throw Object.assign(Error(`이 콘텐츠의 기록 한도(${ADDON_LIMITS.recordsPerPreset}건)에 도달했어요. 오래된 기록을 먼저 삭제해 주세요.`),{zlmReason:"storage-quota"});
               const nextRecs=[{id:rec.id,presetId:preset.id,createdAt:rec.createdAt,bytes:recBytes},...(rCfg.records||[])];
@@ -9816,12 +9829,11 @@
                 await tx.stageWrite("memory."+rid,mem);
               }
             });
-            ui.records.unshift(rec);ui.recIdx=0;showToast("생성 완료");
+            if(current()){ui.records.unshift(rec);ui.recIdx=0;showToast("생성 완료");}
           }catch(e){
-            if(e?.name!=="AbortError")showToast(e.message||"생성 실패",true);
+            if(current()&&e?.name!=="AbortError")showToast(e.message||"생성 실패",true);
           }finally{
-            ui.generating=false;
-            if(ui.activePreset?.id===preset.id)paintViewer();
+            if(ui.abortCtrl===ctrl){ui.generating=false;if(current())paintViewer();}
           }
         };
         openSheet(preset.name+" · 전송 미리보기",wrap,[cancel,run]);
@@ -9885,7 +9897,7 @@
       }
 
       function handleRoomChange(){
-        ui.abortCtrl?.abort();
+        ++ui.viewerSeq;ui.abortCtrl?.abort();
         ui.generating=false;
         exitImmersive();
         closeSheet();
