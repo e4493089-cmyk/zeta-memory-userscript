@@ -614,6 +614,14 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   await flush();
   assert.equal(inst.isModalOpen(), true, "toolbar settings button must open the Zero Lab manager directly");
   assert.equal(inst.floatBar.hidden, true);
+  // beta.8: HTML presets ask for plain fields too; the engine hint must not say "only page".
+  const htmlHint = betaSrc.slice(betaSrc.indexOf("function buildAddonPrompt("), betaSrc.indexOf("async function requestGeneration("));
+  assert.ok(!/형식만 출력하라/.test(htmlHint.split("preset.output?.mode===\"html\"")[1]?.split(":`")[0] || ""), "HTML-mode hint must not restrict output to the page field");
+  assert.ok(htmlHint.includes("다른 글자 필드"), "HTML-mode hint keeps the other requested fields");
+  // beta.8: a new room in the URL is handled without waiting for the page to stop rendering.
+  assert.ok(/roomChangeTimer=setTimeout\(\(\)=>\{roomChangeTimer=0;void onRoomChange\(\);\},120\)/.test(betaSrc), "room change runs within 120 ms");
+  // beta.8: dark viewers style their chips.
+  assert.ok(betaSrc.includes(".zae-viewer.dark .zae-chip{"), "dark viewer chips are styled");
   console.log("PASS addon panel mount, rollback safety, user preset, beta.5 lifecycle and beta.6 viewer tests");
 })().catch(e => {
   console.error(e);

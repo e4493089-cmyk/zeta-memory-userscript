@@ -453,7 +453,34 @@ console.log("asset carrier passed");
   const put = src.slice(src.indexOf("async function putCarrier("), src.indexOf("const detachedCarrierKey="));
   assert.ok(put.includes('carrierWire(j,text)+(j.infoBox?"\\n"+infoBoxMarkdown(j.infoBox):"")'), "block appended after the memory text");
   const prep = extract("function prepareCarrier(");
-  assert.ok(prep.includes('if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){'), "paused room skipped");
+  assert.ok(prep.includes('if(targetBoxes&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){'), "paused room skipped");
   assert.ok(prep.includes("limit-box"), "space reserved for the block");
   console.log("info box markdown passed");
+}
+
+// v1.9.21: only boxes the ```InfoBox block reproduces exactly are edited (fictional data).
+{
+  const code = src.slice(src.indexOf("  function infoBoxWritable("), src.indexOf("  function trailingInfoBoxes("));
+  const ctx = {};
+  vm.runInNewContext(code + ";this.f=infoBoxWritable;", ctx);
+  const item = (label, value) => ({ label, value });
+  const box = (scenes, characters = []) => ({ type: "INFO_BOX", scenes, characters });
+  const ok = box([item("📅 날짜", "가상 날짜"), item("⏰ 시간", "10:05 PM")], [{ name: "가상 A", items: [item("🌊 기분", "평온: 조금 긴장")] }, { name: "가상 B", items: [item("👔 착장", "셔츠")] }]);
+  assert.equal(ctx.f([ok]), true, "plain box with several characters and a colon in a value is writable");
+  assert.equal(ctx.f([ok, ok]), false, "several boxes in one reply are skipped");
+  assert.equal(ctx.f([]), false);
+  for (const bad of [
+    box([item("날짜", "첫 줄\n둘째 줄")]),
+    box([item("날짜", "```")]),
+    box([item("시:분", "10:05")]),
+    box([item("[가짜]", "값")]),
+    box([item("날짜", " 앞 공백")]),
+    box([item("날짜", "")]),
+    box([item("날짜", null)]),
+    box([], [{ name: "가상]A", items: [] }])
+  ]) assert.equal(ctx.f([bad]), false, "unsafe box skipped: " + JSON.stringify(bad).slice(0, 60));
+  const prep = extract("function prepareCarrier(");
+  const gate = prep.indexOf("if(targetBoxes&&!infoBoxWritable(targetBoxes)){");
+  assert.ok(gate > 0 && gate < prep.indexOf("j={roomId,messageId:target.id"), "unwritable box is skipped before a journal is made");
+  console.log("info box writable passed");
 }

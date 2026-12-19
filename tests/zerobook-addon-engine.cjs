@@ -159,6 +159,18 @@ assert.equal(ctx.validateAddonPreset(validUserPreset, false).ok, true, "valid us
   const next2 = JSON.parse(JSON.stringify(validUserPreset));
   next2.references[0].maxChars = 9000;
   assert.equal(ctx.isPermissionExpanded(validUserPreset, next2), true, "increased maxChars is expansion");
+  // Two references reading the same source (people + secrets from cards) must be
+  // compared to their own old counterpart, not to whichever came last.
+  const twoCards = { ...validUserPreset, references: [
+    { id: "people", source: "cards", types: ["character", "relation"], maxChars: 4000 },
+    { id: "secrets", source: "cards", types: ["knowledge"], maxChars: 3000 }] };
+  assert.equal(ctx.isPermissionExpanded(twoCards, JSON.parse(JSON.stringify(twoCards))), false, "identical repeated-source references are not an expansion");
+  const moreSecrets = JSON.parse(JSON.stringify(twoCards)); moreSecrets.references[1].types.push("event");
+  assert.equal(ctx.isPermissionExpanded(twoCards, moreSecrets), true, "a new card type is still an expansion");
+  const biggerSecrets = JSON.parse(JSON.stringify(twoCards)); biggerSecrets.references[1].maxChars = 3500;
+  assert.equal(ctx.isPermissionExpanded(twoCards, biggerSecrets), true, "a larger secrets allowance is an expansion even though people reads more");
+  const newSource = JSON.parse(JSON.stringify(twoCards)); newSource.references.push({ id: "past", source: "records", maxChars: 100 });
+  assert.equal(ctx.isPermissionExpanded(twoCards, newSource), true, "a new source is an expansion");
 }
 
 // 3. Template rendering, escaping, helpers, depth & iteration limits
