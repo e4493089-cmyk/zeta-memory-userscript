@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.20
+// @version      1.9.21
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,11 +104,11 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.20";
+  const ZEROBOOK_VERSION="1.9.21";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["keptInfoBox","nonTextAsset","nonTextPluginId","ok","jsonMode","choice","keptChoices","keptAssets","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
-  const DIAG_ENUMS={"nonTextAt":["first","middle","last"],"section":["클라우드","의미 검색","저장 용량","방 이어가기","대화 수집","서사 기록","인물 관계","요약 지침","기억 카드","방 이름","주입 기록","API 설정","요약 검토","API 사용량"],"frame":["parent","iframe"],"kind":["send","reroll","regenerate","post-reply","post-select","select-or-edit","edit","delete","full","recent","visible","send-empty","manual","api","post-delete","restore","unknown","other"],"reason":["browser-promise-denied","invalid-model-id","timeout","source-changed-or-mismatch","size-limit","response-format","lock-unavailable","api-auth-or-key","network","room-changed","readback-unverified","incomplete","other","target-not-latest","no-context-carrier","disabled","unsupported-or-unverified-multi-content","multi-disabled-or-blocked","no-room-memory","readback-match","echo-pause","info-box-paused","older-context-not-editable","stale-summary","no-memory-or-budget","response-mismatch","readback-mismatch","body-unavailable","iframe-transport","chat-complete-not-observed","cloud-backup-failed","gm-unavailable","storage-quota","storage-security","storage-unavailable","scene-request-unavailable","script-type-error","script-reference-error","script-syntax-error","script-abort-error","script-error","frame-unreachable","storage-conflict","not-observed","http-error","probe-failed","missing-fetch"],"stage":["startup","style","bridge","hook","menu","mask","migration","dom","room","report","runtime"],"provider":["none","openrouter","gemini","vertex","drive","r2","other"],"cloudProvider":["none","drive","r2","other"],"api":["openrouter","gemini","vertex","cloud","other"],"resource":["messages","bookmarks"],"storage":["gm","idb","unknown"],"displayMode":["none","turn","status"],"turnPosition":["top","bottom","none"],"summaryState":["idle","pending","running","success","error","paused","unknown"],"phase":["verified","pending","prepared","parked","restore-pending","unknown"],"browserFamily":["Safari","Chrome","Edge","Firefox","Samsung","Other"],"osFamily":["iOS","iPadOS","Android","Windows","macOS","Linux","Other"],"manager":["Tampermonkey","Userscripts","Stay","Violentmonkey","Greasemonkey","unknown","other"],"documentState":["loading","interactive","complete","unknown"],"key":["state","settings","secrets","snapshot","journal","diagnostic","storage","other"],"operation":["read","write","delete","network","other"]};
+  const DIAG_ENUMS={"nonTextAt":["first","middle","last"],"section":["클라우드","의미 검색","저장 용량","방 이어가기","대화 수집","서사 기록","인물 관계","요약 지침","기억 카드","방 이름","주입 기록","API 설정","요약 검토","API 사용량"],"frame":["parent","iframe"],"kind":["send","reroll","regenerate","post-reply","post-select","select-or-edit","edit","delete","full","recent","visible","send-empty","manual","api","post-delete","restore","unknown","other"],"reason":["browser-promise-denied","invalid-model-id","timeout","source-changed-or-mismatch","size-limit","response-format","lock-unavailable","api-auth-or-key","network","room-changed","readback-unverified","incomplete","other","target-not-latest","no-context-carrier","disabled","unsupported-or-unverified-multi-content","multi-disabled-or-blocked","no-room-memory","readback-match","echo-pause","info-box-paused","info-box-unsupported","older-context-not-editable","stale-summary","no-memory-or-budget","response-mismatch","readback-mismatch","body-unavailable","iframe-transport","chat-complete-not-observed","cloud-backup-failed","gm-unavailable","storage-quota","storage-security","storage-unavailable","scene-request-unavailable","script-type-error","script-reference-error","script-syntax-error","script-abort-error","script-error","frame-unreachable","storage-conflict","not-observed","http-error","probe-failed","missing-fetch"],"stage":["startup","style","bridge","hook","menu","mask","migration","dom","room","report","runtime"],"provider":["none","openrouter","gemini","vertex","drive","r2","other"],"cloudProvider":["none","drive","r2","other"],"api":["openrouter","gemini","vertex","cloud","other"],"resource":["messages","bookmarks"],"storage":["gm","idb","unknown"],"displayMode":["none","turn","status"],"turnPosition":["top","bottom","none"],"summaryState":["idle","pending","running","success","error","paused","unknown"],"phase":["verified","pending","prepared","parked","restore-pending","unknown"],"browserFamily":["Safari","Chrome","Edge","Firefox","Samsung","Other"],"osFamily":["iOS","iPadOS","Android","Windows","macOS","Linux","Other"],"manager":["Tampermonkey","Userscripts","Stay","Violentmonkey","Greasemonkey","unknown","other"],"documentState":["loading","interactive","complete","unknown"],"key":["state","settings","secrets","snapshot","journal","diagnostic","storage","other"],"operation":["read","write","delete","network","other"]};
   // Technical metadata only. Never accept free-text error messages, URLs, file names, or payloads.
   for(const e of ["ui-action-start","ui-action-end","ui-action-error","ui-action-blocked","summary-task-start","summary-task-stage","summary-task-wait","summary-task-end","summary-eligibility","archive-page-start","archive-page-end","archive-read-start","archive-read-end","archive-save-start","archive-save-end","archive-error","initial-part-stage","import-part-stage","manual-result-stage","api-transport-start","api-transport-end","report-probe"])DIAG_EVENTS.add(e);
   for(const k of ["taskNumber","actionNumber","step","stageElapsedMs","page","pageCount","pendingRpTurns","targetTurns","updateCount","resultCardCount","jsonChars","fileBytes","timeoutMs","userNoteChars","activeTaskAgeMs","activeActionAgeMs","activeTaskStep","remainingParts"])DIAG_NUMERIC.add(k);
@@ -3344,6 +3344,18 @@
     return (boxes||[]).map(b=>["```InfoBox",...(b.scenes||[]).map(line),
       ...(b.characters||[]).flatMap(c=>["["+String(c?.name??"")+"]",...(c?.items||[]).map(line)]),"```"].join("\n")).join("\n");
   }
+  // The edit text carries the box as plain `label: value` lines, so only boxes that
+  // read back identically may be edited. Line breaks, fences, a colon in a label, a
+  // bracket in a name, padding spaces or empty values could come back different, and
+  // the original could then not be restored either. Several boxes in one reply were
+  // never seen live. Such replies are skipped before anything is written.
+  function infoBoxWritable(boxes){
+    if(!Array.isArray(boxes)||boxes.length!==1)return false;
+    const plain=v=>typeof v==="string"&&v.length>0&&v===v.trim()&&!/[\r\n]|```/.test(v);
+    const item=x=>plain(x?.label)&&plain(x?.value)&&!x.label.includes(":")&&!x.label.startsWith("[");
+    const b=boxes[0];
+    return (b.scenes||[]).every(item)&&(b.characters||[]).every(c=>plain(c?.name)&&!/[\[\]]/.test(c.name)&&(c.items||[]).every(item));
+  }
   function trailingInfoBoxes(reply){
     const run=trailingAssets(reply)?.filter(keptInfoBox);
     return run?.length?run:null;
@@ -3821,7 +3833,8 @@
       const target=plan.target,active=await get(carrierKey(id),null);
       const j=target&&(active?.candidateId===target.candidateId?active:await get(parkedCarrierKey(id,target.candidateId),null));
       const plugin=carrierAttachment(assetTextTarget(target));
-      const infoPaused=!!trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+id,false);
+      const infoBoxes=trailingInfoBoxes(target);
+      const infoPaused=!!infoBoxes&&(!infoBoxWritable(infoBoxes)||await get("zetaMemory.v2.infoBoxBlockPaused."+id,false));
       const editable=infoPaused?null:target?.snapshotImage&&await get("zetaMemory.v2.snapshotPaused."+id,false)?choiceTextTarget(target):editableTarget(target);
       const part=!plugin&&editable&&(plainNarrator(editable)||cfg.multiCarrier&&!await get("zetaMemory.v2.multiBlocked."+id,false)&&multiCarrier(editable));
       const verified=!plugin&&!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
@@ -4142,7 +4155,14 @@
       // it back. Never edit a reply that carries a status window.
       // v1.9.16 paused rooms with a separate key while it sent no block; that pause
       // does not apply to the block method, which has its own key.
-      if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){
+      // Boxes the ```InfoBox block cannot reproduce exactly are not edited at all.
+      const targetBoxes=j?null:trailingInfoBoxes(target);
+      if(targetBoxes&&!infoBoxWritable(targetBoxes)){
+        if(capture)capture.outcome="infoBox";
+        memoryDiag(roomId,"carrier-skipped",{kind,reason:"info-box-unsupported"});
+        return false;
+      }
+      if(targetBoxes&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){
         if(capture)capture.outcome="infoBoxPaused";
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"info-box-paused"});
         return false;
@@ -4434,7 +4454,7 @@
   }
 
   function injectionStatus(x){
-    const labels={snapshotPaused:"스냅샷 유지 확인 실패 · 오류 제보 필요",infoBoxPaused:"상태창 유지 확인 실패 · 오류 제보 필요",infoBox:"상태창 답변 · 수정하면 상태창이 사라져 주입 생략",echoPause:"기억 문구 반복 감지 · 새 주입 잠시 보류",recent:"최근 대화의 동일 기억 재사용",plugin:"별도 결과물 보호 · 새 주입 생략",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중 · 새 답변에서 재확인",multiPaused:"원문 재검증 실패 · 같은 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
+    const labels={snapshotPaused:"스냅샷 유지 확인 실패 · 오류 제보 필요",infoBoxPaused:"상태창 유지 확인 실패 · 오류 제보 필요",infoBox:"상태창 형식을 그대로 다시 쓸 수 없어 주입 생략",echoPause:"기억 문구 반복 감지 · 새 주입 잠시 보류",recent:"최근 대화의 동일 기억 재사용",plugin:"별도 결과물 보호 · 새 주입 생략",verified:"저장·재조회 확인",reused:"기존 저장 확인",unverified:"이전 답변 확인 불가",missing:"대상 답변 없음",shape:"지원하지 않는 답변 형식",blocked:"다중 답변 보호 중 · 새 답변에서 재확인",multiPaused:"원문 재검증 실패 · 같은 답변 보호 중",failed:"기억 확인 실패",empty:"선택된 기억 없음",disabled:"자동 주입 꺼짐",frame:"프레임에서 확인 불가",unknown:"주입 미확인"};
     const op={send:"전송",regenerate:"재전송",reroll:"리롤"}[x.operation]||"";
     return [op,labels[x.outcome]||"",x.shapeDetail,Number.isFinite(x.prepareMs)?"전송 준비 "+(x.prepareMs/1000).toFixed(2)+"초":"",x.retried?"축소 재시도":"",x.reason,x.generation].filter(Boolean).join(" · ");
   }
