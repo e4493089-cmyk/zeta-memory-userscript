@@ -8047,7 +8047,7 @@
       if(addonByteLen(raw.template)>ADDON_LIMITS.templateBytes)errors.push("template 크기 64KiB 초과");
       const allTpl=Object.values(raw.template).filter(v=>typeof v==="string").join("\n");
       if(/<(?:script|iframe|object|embed|form|base|meta|link|style|svg|math|audio|video)\b|\bon[a-z]+\s*=|javascript:|https?:\/\/[^"'\s>]*["']/i.test(allTpl))errors.push("템플릿에 금지 태그·이벤트 속성 또는 외부 주소가 있어요.");
-      for(const m of allTpl.matchAll(/\{\{\{?(?:#(?:each|if|unless|eq|lt|gt)\s+|html\s+|\/[a-z]+\s*)?([^}]+?)\}\}\}?/g)){
+      for(const m of allTpl.matchAll(/\{\{\{?(?:#(?:each|if|unless|eq|lt|gt|ifres)\s+|(?:html|res)\s+|\/[a-z]+\s*)?([^}]+?)\}\}\}?/g)){
         const tokens=m[1].trim().split(/\s+/);
         for(const tk of tokens){
           if(!tk||tk==="else"||/^["'].*["']$/.test(tk)||/^-?\d+(\.\d+)?$/.test(tk)||tk==="true"||tk==="false")continue;
@@ -8198,6 +8198,16 @@
             const val=addonLookup(scopes,pathStr),truthy=Array.isArray(val)?val.length>0:Boolean(val);
             const [yes,no]=splitElse(blk.inner);
             out+=evalChunk((isUnless?!truthy:truthy)?yes:no,scopes,depth+1);
+          }else if(token.startsWith("#ifres ")){
+            const keyExpr=token.slice(7).trim(),blk=findClose(src,i,"ifres");i=blk.end;
+            const rk=String(addonLookup(scopes,keyExpr)||"");
+            const hasRes=Boolean(rk&&!ADDON_DANGEROUS_KEYS.has(rk)&&root.resources&&Object.prototype.hasOwnProperty.call(root.resources,rk)&&root.resources[rk]);
+            const [yes,no]=splitElse(blk.inner);
+            out+=evalChunk(hasRes?yes:no,scopes,depth+1);
+          }else if(token.startsWith("res ")){
+            const rk=String(addonLookup(scopes,token.slice(4).trim())||"");
+            const rv=rk&&!ADDON_DANGEROUS_KEYS.has(rk)&&root.resources&&Object.prototype.hasOwnProperty.call(root.resources,rk)?root.resources[rk]:"";
+            if(rv!==undefined&&rv!==null)out+=addonEscHtml(rv);
           }else if(/^#(eq|lt|gt)\s+/.test(token)){
             const parts=token.match(/^#(eq|lt|gt)\s+(\S+)\s+(.+)$/);
             if(!parts)throw Error("비교 블록 문법 오류");
@@ -8568,11 +8578,15 @@
     }
     const resMap={};
     for(const [rk,rv] of Object.entries(entry.resources||{})){
+      const def=preset.resources?.[rk];
+      if(def?.lazy===true){
+        preset.resources[rk]={...def,sha256:rv.sha256,file:rv.file,commit:cat.commit,lazy:true};
+        continue;
+      }
       const rRes=await request({method:"GET",url:base+rv.file,anonymous:true,timeout:20000});
       if(rRes.status<200||rRes.status>=300)throw Error("리소스 다운로드 실패: "+rk);
       const rHash=await addonSha256(rRes.responseText);
       if(rHash!==rv.sha256)throw Error("리소스 해시 불일치: "+rk);
-      const def=preset.resources?.[rk];
       if(def?.type==="svg"){const se=validateAddonSvg(rRes.responseText);if(se)throw Error(se);}
       resMap[rk]={type:def?.type||"data",sha256:rHash,value:def?.type==="svg"?rRes.responseText:JSON.parse(rRes.responseText)};
     }
@@ -8594,6 +8608,48 @@
       tx.manifest.presets[preset.id]={version:preset.version,official:true,bytes:pBytes,tplHash};
     });
     return true;
+  }
+  function collectReferencedLazyResources(preset,sources){
+    const lazyKeys=new Set(Object.entries(preset?.resources||{}).filter(([,v])=>v?.lazy===true).map(([k])=>k));
+    if(!lazyKeys.size)return [];
+    const found=new Set();
+    const walk=(val,depth)=>{
+      if(depth>5||val===null||val===undefined)return;
+      if(typeof val==="string"){if(lazyKeys.has(val))found.add(val);return;}
+      if(Array.isArray(val)){for(const x of val)walk(x,depth+1);return;}
+      if(typeof val==="object"){for(const v of Object.values(val))walk(v,depth+1);}
+    };
+    for(const s of sources)walk(s,0);
+    return [...found];
+  }
+  async function loadLazyAddonResource(rv){
+    if(!rv?.sha256||!rv.commit||!(rv.file||rv.src))return null;
+    const cached=await addonRawRead("resource."+rv.sha256);
+    if(cached)return cached;
+    if(!/^[a-f0-9]{40}$/i.test(String(rv.commit)))return null;
+    const rel=String(rv.file||rv.src).replace(/^\/+/,"");
+    if(rel.includes("..")||/^https?:/i.test(rel))return null;
+    try{
+      const url=`${ADDON_CATALOG_REPO}/${rv.commit}/${rel}`;
+      const rRes=await request({method:"GET",url,anonymous:true,timeout:15000});
+      if(rRes.status<200||rRes.status>=300)return null;
+      const rHash=await addonSha256(rRes.responseText);
+      if(rHash!==rv.sha256)return null;
+      if(rv.type==="svg"){if(validateAddonSvg(rRes.responseText))return null;}
+      const entry={type:rv.type||"data",value:rv.type==="svg"?rRes.responseText:JSON.parse(rRes.responseText)};
+      try{
+        await mutateAddon(null,async tx=>{
+          if(!tx.manifest.resources[rv.sha256]){
+            const rb=await tx.stageWrite("resource."+rv.sha256,entry);
+            tx.manifest.resources[rv.sha256]={bytes:rb,type:entry.type};
+          }
+        });
+      }catch(_){}
+      return entry;
+    }catch(_){
+      runtimeDiag("addon-error",{reason:"resource-lazy-fail"});
+      return null;
+    }
   }
   async function installUserPreset(rawObj,sourceLabel="가져오기"){
     const preset=clone(rawObj);
@@ -8998,9 +9054,11 @@
         const iframe=viewer.querySelector(".zae-iframe");
         const fb=viewer.querySelector(".zae-fallback");
         const resData=Object.create(null),resUris=new Set();
+        const neededLazy=new Set(collectReferencedLazyResources(preset,[ui.draw,ui.state,rec?.output]));
         for(const [rk,rv] of Object.entries(preset.resources||{})){
+          if(rv?.lazy&&!neededLazy.has(rk))continue;
           if(rv?.sha256){
-            const stored=await addonRawRead("resource."+rv.sha256);
+            const stored=rv.lazy?await loadLazyAddonResource(rv):await addonRawRead("resource."+rv.sha256);
             if(stored){
               if(rv.type==="svg"){const uri=addonSvgDataUri(stored.value);resData[rk]=uri;resUris.add(uri);}
               else resData[rk]=stored.value;

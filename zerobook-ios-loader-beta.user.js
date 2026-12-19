@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 Beta · iOS 로더
 // @namespace    https://zeta-ai.io/zerobook-ios-loader-beta
-// @version      1.1.6-beta.2
+// @version      1.1.6-beta.3
 // @description  제로북 iOS 호환 로더 (Userscripts 격리 영역 릴레이 / Stay 직접 접근).
 // @match        https://zeta-ai.io/*
 // @match        https://frame.pingpong.ai/v*/index.html

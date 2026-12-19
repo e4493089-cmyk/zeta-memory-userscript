@@ -1,11 +1,11 @@
 {
   "specVersion": 1,
   "id": "official.couple-tarot",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "minEngine": 1,
   "name": "커플 타로 · 운세",
   "icon": "🔮",
-  "description": "78장 타로 덱 무작위 추첨·순차 공개와 서사 맞춤 연애 리딩",
+  "description": "78장 미니멀 타로 일러스트, 순차 공개와 서사 맞춤 연애·관계 리딩",
   "genres": [
     "common",
     "romance",
@@ -179,13 +179,13 @@
     }
   },
   "template": {
-    "main": "<div class=\"topic-bar\">✦ {{state.topic}}</div>{{#if draw.draw}}<div class=\"deck-grid\">{{#each draw.draw}}<div class=\"t-slot\">{{#lt @index state.revealed}}<div class=\"t-card front{{#if reversed}} rev{{/if}}\"><span class=\"t-num\">{{num}}</span><div class=\"t-en\">{{en}}</div><div class=\"t-ko\">{{ko}}</div><span class=\"t-ori{{#if reversed}} rev{{/if}}\">{{#if reversed}}↓ {{else}}↑ {{/if}}{{orientation}}</span></div>{{else}}<div class=\"t-card back\"><img src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div>{{/lt}}</div>{{/each}}</div>{{/if}}{{#if output.readings}}<h3 class=\"r-head\">{{output.headline}}</h3>{{#each output.readings}}<article class=\"read-card\"><div class=\"r-top\"><strong>{{position}} · {{card}}</strong><span>{{orientation}}</span></div><p>{{meaning}}</p></article>{{/each}}<section class=\"advice\"><h4>✦ 종합 조언</h4><p>{{output.advice}}</p></section>{{else}}<p class=\"hint\">'카드 뽑기' 후 '다음 카드 공개'로 한 장씩 열어보고, '해석하기'를 눌러보세요.</p>{{/if}}",
-    "empty": "<p class=\"hint\">상단에서 리딩 주제를 고르고 하단의 '카드 뽑기'를 눌러 78장 덱에서 카드를 추첨해 보세요.</p>"
+    "main": "<div class=\"tarot-wrap\"><header class=\"t-head\"><span class=\"t-kicker\">TAROT READING</span><h2 class=\"t-topic\">{{state.topic}}</h2></header>{{#if draw.draw}}<section class=\"deck-stage\"><div class=\"deck-grid\">{{#each draw.draw}}<div class=\"t-slot\">{{#lt @index state.revealed}}<article class=\"t-card front{{#if reversed}} is-rev{{/if}}\"><div class=\"t-frame\"><div class=\"t-top\"><span class=\"t-num\">{{num}}</span>{{#if reversed}}<span class=\"t-rev-mark\">REV</span>{{/if}}</div><div class=\"t-art-box{{#if reversed}} rotated{{/if}}\">{{#ifres art}}<img class=\"t-art\" src=\"{{res art}}\" alt=\"{{ko}} 일러스트\">{{else}}<div class=\"t-art-fb\"><span>{{num}}</span></div>{{/ifres}}</div><div class=\"t-en\">{{en}}</div></div></article><div class=\"t-caption\"><div class=\"t-ko\">{{ko}}</div><div class=\"t-ori{{#if reversed}} rev{{/if}}\">{{#if reversed}}역방향{{else}}정방향{{/if}}</div></div>{{else}}<div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div><div class=\"t-caption\"><div class=\"t-ko muted\">카드 {{@number}}</div><div class=\"t-ori muted\">미공개</div></div>{{/lt}}</div>{{/each}}</div></section>{{/if}}{{#if output.readings}}<section class=\"reading-sec\"><h3 class=\"r-head\">{{output.headline}}</h3><div class=\"read-list\">{{#each output.readings}}<article class=\"read-card\"><div class=\"r-top\"><span class=\"r-pos\">{{position}}</span><strong class=\"r-name\">{{card}}</strong><span class=\"r-ori\">{{orientation}}</span></div><p class=\"r-body\">{{meaning}}</p></article>{{/each}}</div><section class=\"advice\"><h4>종합 해석 · 관계 조언</h4><p>{{output.advice}}</p></section></section>{{else}}<p class=\"t-hint\">하단의 '다음 카드 공개'로 한 장씩 열어본 뒤 '해석하기'를 눌러보세요.</p>{{/if}}</div>",
+    "empty": "<div class=\"tarot-wrap\"><header class=\"t-head\"><span class=\"t-kicker\">TAROT READING</span><h2 class=\"t-topic\">{{state.topic}}</h2></header><section class=\"deck-stage empty-stage\"><div class=\"deck-grid preview\"><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div></div><p class=\"t-hint\">상단에서 주제를 고르고 하단의 '새 카드 뽑기'를 누르면 78장 덱에서 중복 없이 3장을 추첨해요.</p></section></div>"
   },
   "styles": {
-    "accent": "#5C549E",
-    "theme": "dark",
-    "css": "body{background:#111424;background-image:radial-gradient(ellipse at 50% 0%,#242A4F 0%,#111424 62%);color:#EFEAE0;padding:14px 11px 24px}.topic-bar{text-align:center;font-size:13px;font-weight:700;color:#E2C488;padding:7px 10px;border:1px solid rgba(212,180,117,.25);border-radius:10px;background:rgba(255,255,255,.04);margin-bottom:13px}.deck-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.t-card{width:100%;aspect-ratio:2/3;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 8px 20px rgba(0,0,0,.4)}.t-card.back img{width:100%;height:100%;object-fit:cover}.t-card.front{background:linear-gradient(165deg,#212642,#161A2E);border:1.5px solid #D4B475;padding:9px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}.t-num{font-family:Georgia,serif;font-size:12px;color:#D4B475}.t-en{font-family:Georgia,serif;font-size:10px;color:#A5A9C8;letter-spacing:.04em}.t-ko{font-size:12.5px;font-weight:700;color:#F5F0E6;line-height:1.25}.t-ori{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(212,180,117,.18);color:#E3C58A}.t-ori.rev{background:rgba(205,123,134,.24);color:#E8A5AE}.r-head{margin:0 0 10px;font-size:15.5px;font-weight:700;color:#F2EBD9;text-align:center}.read-card{background:rgba(28,33,56,.9);border:1px solid rgba(212,180,117,.24);border-radius:12px;padding:12px 13px;margin-bottom:9px}.r-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;font-size:13px;color:#E2C488}.read-card p{margin:0;font-size:13.5px;line-height:1.68;color:#D8DCEB}.advice{margin-top:11px;background:#1A1F38;border:1.5px solid #D4B475;border-radius:12px;padding:13px}.advice h4{margin:0 0 6px;font-size:12.5px;letter-spacing:.06em;color:#E2C488}.advice p{margin:0;font-size:13.5px;line-height:1.7;color:#F5EFE4}.hint{text-align:center;font-size:13px;color:#A8AECB;padding:18px 10px;line-height:1.6}.t-card.front.rev{border-color:#D17D8A;background:linear-gradient(165deg,#2B1E34,#181528)}.t-card.front.rev .t-num{color:#E8A5AE}"
+    "accent": "#56516B",
+    "theme": "light",
+    "css": "body{background:#F5F4F8;color:#34313F;padding:16px 12px 28px;-webkit-font-smoothing:antialiased}.tarot-wrap{max-width:460px;margin:0 auto;display:grid;gap:16px}.t-head{text-align:center;padding:4px 0 8px;border-bottom:1px solid rgba(196,175,133,.36)}.t-kicker{display:block;font-size:11px;letter-spacing:.18em;color:#8E87A3;font-weight:600;margin-bottom:4px}.t-topic{margin:0;font-size:17px;font-weight:700;color:#34313F;letter-spacing:-.01em}.deck-stage{display:grid;gap:12px}.deck-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:start}.deck-grid.preview .t-card{opacity:.92}.t-slot{display:flex;flex-direction:column;gap:6px;min-width:0;perspective:900px}.t-card{width:100%;aspect-ratio:100/160;border-radius:10px;overflow:hidden;position:relative;border:1px solid #D9D2C4;box-shadow:0 3px 10px rgba(52,49,63,.06)}.t-card.back{background:#29283C;border-color:#C4AF85}.t-back-img{width:100%;height:100%;object-fit:cover;display:block}.t-card.front{background:#FAF8F3;border:1px solid #C4AF85;padding:5px;animation:ztFlipIn .42s cubic-bezier(.22,.82,.36,1) both}.t-card.front.is-rev{border-color:#A9A0C3;background:#F9F6F2}.t-frame{width:100%;height:100%;border:1px solid rgba(196,175,133,.52);border-radius:6px;padding:5px 4px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:0}.t-top{width:100%;display:flex;align-items:center;justify-content:center;gap:4px;min-height:14px}.t-num{font-family:Georgia,serif;font-size:11.5px;font-weight:600;color:#56516B;letter-spacing:.04em}.t-rev-mark{font-size:9px;font-weight:700;letter-spacing:.04em;color:#8D5A68;padding:1px 4px;border-radius:4px;background:rgba(169,160,195,.22)}.t-art-box{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;padding:2px}.t-art-box.rotated{transform:rotate(180deg)}.t-art{width:100%;height:100%;max-height:100%;object-fit:contain;display:block}.t-art-fb{width:76%;aspect-ratio:1/1;border-radius:50%;border:1px solid #C4AF85;display:grid;place-items:center;font-family:Georgia,serif;font-size:15px;color:#56516B}.t-en{width:100%;text-align:center;font-family:Georgia,serif;font-size:8.5px;letter-spacing:.05em;color:#6E6882;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}.t-caption{text-align:center;display:grid;gap:2px}.t-ko{font-size:12px;font-weight:700;color:#34313F;line-height:1.25;word-break:keep-all}.t-ko.muted{color:#8E87A3;font-weight:600}.t-ori{display:inline-block;margin:0 auto;font-size:11px;font-weight:600;color:#56516B;padding:1px 7px;border-radius:99px;background:rgba(196,175,133,.22)}.t-ori.rev{color:#7C4A58;background:rgba(169,160,195,.26)}.t-ori.muted{color:#948EA6;background:transparent}.reading-sec{display:grid;gap:12px;padding-top:6px;border-top:1px solid rgba(196,175,133,.32)}.r-head{margin:0;font-size:16px;font-weight:700;color:#34313F;text-align:center;line-height:1.4}.read-list{display:grid;gap:10px}.read-card{background:#FAF8F3;border:1px solid rgba(196,175,133,.46);border-radius:12px;padding:13px 14px;display:grid;gap:7px}.r-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.r-pos{font-size:12px;font-weight:700;color:#8E87A3}.r-name{font-size:14px;font-weight:700;color:#34313F;margin-right:auto}.r-ori{font-size:12px;font-weight:600;color:#56516B;padding:2px 8px;border-radius:99px;background:rgba(169,160,195,.2)}.r-body{margin:0;font-size:13.5px;line-height:1.72;color:#444052}.advice{background:#FAF8F3;border:1px solid rgba(196,175,133,.5);border-left:3px solid #C4AF85;border-radius:12px;padding:14px}.advice h4{margin:0 0 6px;font-size:13px;font-weight:700;color:#56516B;letter-spacing:.02em}.advice p{margin:0;font-size:13.5px;line-height:1.74;color:#34313F}.t-hint{margin:4px 0 0;text-align:center;font-size:13px;line-height:1.6;color:#6E6882;padding:6px 8px}@keyframes ztFlipIn{0%{transform:rotateY(84deg) scale(.96);opacity:.35}100%{transform:rotateY(0) scale(1);opacity:1}}@media(max-width:359px){.deck-grid{gap:6px}.t-frame{padding:4px 3px}.t-ko{font-size:11.5px}.t-en{font-size:7.5px}}@media(prefers-reduced-motion:reduce){.t-card.front{animation:none}}"
   },
   "resources": {
     "cards": {
@@ -194,7 +194,397 @@
     },
     "back": {
       "type": "svg",
-      "src": "addons/resources/tarot-back.svg"
+      "src": "addons/resources/tarot/back.svg"
+    },
+    "card_M00": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M00.svg",
+      "lazy": true
+    },
+    "card_M01": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M01.svg",
+      "lazy": true
+    },
+    "card_M02": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M02.svg",
+      "lazy": true
+    },
+    "card_M03": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M03.svg",
+      "lazy": true
+    },
+    "card_M04": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M04.svg",
+      "lazy": true
+    },
+    "card_M05": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M05.svg",
+      "lazy": true
+    },
+    "card_M06": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M06.svg",
+      "lazy": true
+    },
+    "card_M07": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M07.svg",
+      "lazy": true
+    },
+    "card_M08": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M08.svg",
+      "lazy": true
+    },
+    "card_M09": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M09.svg",
+      "lazy": true
+    },
+    "card_M10": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M10.svg",
+      "lazy": true
+    },
+    "card_M11": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M11.svg",
+      "lazy": true
+    },
+    "card_M12": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M12.svg",
+      "lazy": true
+    },
+    "card_M13": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M13.svg",
+      "lazy": true
+    },
+    "card_M14": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M14.svg",
+      "lazy": true
+    },
+    "card_M15": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M15.svg",
+      "lazy": true
+    },
+    "card_M16": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M16.svg",
+      "lazy": true
+    },
+    "card_M17": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M17.svg",
+      "lazy": true
+    },
+    "card_M18": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M18.svg",
+      "lazy": true
+    },
+    "card_M19": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M19.svg",
+      "lazy": true
+    },
+    "card_M20": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M20.svg",
+      "lazy": true
+    },
+    "card_M21": {
+      "type": "svg",
+      "src": "addons/resources/tarot/M21.svg",
+      "lazy": true
+    },
+    "card_W01": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W01.svg",
+      "lazy": true
+    },
+    "card_W02": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W02.svg",
+      "lazy": true
+    },
+    "card_W03": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W03.svg",
+      "lazy": true
+    },
+    "card_W04": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W04.svg",
+      "lazy": true
+    },
+    "card_W05": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W05.svg",
+      "lazy": true
+    },
+    "card_W06": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W06.svg",
+      "lazy": true
+    },
+    "card_W07": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W07.svg",
+      "lazy": true
+    },
+    "card_W08": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W08.svg",
+      "lazy": true
+    },
+    "card_W09": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W09.svg",
+      "lazy": true
+    },
+    "card_W10": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W10.svg",
+      "lazy": true
+    },
+    "card_W11": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W11.svg",
+      "lazy": true
+    },
+    "card_W12": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W12.svg",
+      "lazy": true
+    },
+    "card_W13": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W13.svg",
+      "lazy": true
+    },
+    "card_W14": {
+      "type": "svg",
+      "src": "addons/resources/tarot/W14.svg",
+      "lazy": true
+    },
+    "card_C01": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C01.svg",
+      "lazy": true
+    },
+    "card_C02": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C02.svg",
+      "lazy": true
+    },
+    "card_C03": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C03.svg",
+      "lazy": true
+    },
+    "card_C04": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C04.svg",
+      "lazy": true
+    },
+    "card_C05": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C05.svg",
+      "lazy": true
+    },
+    "card_C06": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C06.svg",
+      "lazy": true
+    },
+    "card_C07": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C07.svg",
+      "lazy": true
+    },
+    "card_C08": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C08.svg",
+      "lazy": true
+    },
+    "card_C09": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C09.svg",
+      "lazy": true
+    },
+    "card_C10": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C10.svg",
+      "lazy": true
+    },
+    "card_C11": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C11.svg",
+      "lazy": true
+    },
+    "card_C12": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C12.svg",
+      "lazy": true
+    },
+    "card_C13": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C13.svg",
+      "lazy": true
+    },
+    "card_C14": {
+      "type": "svg",
+      "src": "addons/resources/tarot/C14.svg",
+      "lazy": true
+    },
+    "card_S01": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S01.svg",
+      "lazy": true
+    },
+    "card_S02": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S02.svg",
+      "lazy": true
+    },
+    "card_S03": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S03.svg",
+      "lazy": true
+    },
+    "card_S04": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S04.svg",
+      "lazy": true
+    },
+    "card_S05": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S05.svg",
+      "lazy": true
+    },
+    "card_S06": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S06.svg",
+      "lazy": true
+    },
+    "card_S07": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S07.svg",
+      "lazy": true
+    },
+    "card_S08": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S08.svg",
+      "lazy": true
+    },
+    "card_S09": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S09.svg",
+      "lazy": true
+    },
+    "card_S10": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S10.svg",
+      "lazy": true
+    },
+    "card_S11": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S11.svg",
+      "lazy": true
+    },
+    "card_S12": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S12.svg",
+      "lazy": true
+    },
+    "card_S13": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S13.svg",
+      "lazy": true
+    },
+    "card_S14": {
+      "type": "svg",
+      "src": "addons/resources/tarot/S14.svg",
+      "lazy": true
+    },
+    "card_P01": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P01.svg",
+      "lazy": true
+    },
+    "card_P02": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P02.svg",
+      "lazy": true
+    },
+    "card_P03": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P03.svg",
+      "lazy": true
+    },
+    "card_P04": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P04.svg",
+      "lazy": true
+    },
+    "card_P05": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P05.svg",
+      "lazy": true
+    },
+    "card_P06": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P06.svg",
+      "lazy": true
+    },
+    "card_P07": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P07.svg",
+      "lazy": true
+    },
+    "card_P08": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P08.svg",
+      "lazy": true
+    },
+    "card_P09": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P09.svg",
+      "lazy": true
+    },
+    "card_P10": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P10.svg",
+      "lazy": true
+    },
+    "card_P11": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P11.svg",
+      "lazy": true
+    },
+    "card_P12": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P12.svg",
+      "lazy": true
+    },
+    "card_P13": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P13.svg",
+      "lazy": true
+    },
+    "card_P14": {
+      "type": "svg",
+      "src": "addons/resources/tarot/P14.svg",
+      "lazy": true
     }
   },
   "memory": {
