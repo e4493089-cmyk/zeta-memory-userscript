@@ -8553,10 +8553,19 @@
     zerolab:"제로랩",community:"커뮤니티",sumone:"하트 캘린더",diary:"비밀 일기",letter:"편지",
     recap:"별 결산",tarot:"달과 별",custom:"마법봉",coffee:"커피",music:"음표",palette:"팔레트",feather:"깃펜"
   });
+  const ZEROLAB_OFFICIAL_SUMMARY=Object.freeze([
+    {id:"official.community-reaction",name:"커뮤니티 반응",description:"웹소설 독자들의 익명 게시글과 실시간 댓글 반응",iconKey:"community",genres:["common","romance","modern","fantasy"],version:"1.1.0"},
+    {id:"official.sumone",name:"썸원",description:"관계에 맞춘 오늘의 질문, 상대방 답변 공개, 승인형 기억 후보",iconKey:"sumone",genres:["common","romance","modern"],version:"1.1.0"},
+    {id:"official.secret-diary",name:"비밀 일기",description:"캐릭터가 몰래 적어 둔 1인칭 비밀 일기와 접어 둔 메모",iconKey:"diary",genres:["common","romance","modern","fantasy"],version:"1.1.0"},
+    {id:"official.unsent-letter",name:"보내지 못한 편지",description:"서랍 속에 넣어 둔 미발송 편지와 봉인 개봉",iconKey:"letter",genres:["common","romance","modern","fantasy"],version:"1.1.0"},
+    {id:"official.relationship-recap",name:"관계 결산",description:"선택한 대화 구간의 사건·감정·명대사를 에디토리얼 리포트로 정리",iconKey:"recap",genres:["common","romance","modern","fantasy"],version:"1.1.0"},
+    {id:"official.couple-tarot",name:"커플 타로 · 운세",description:"78장 미니멀 타로 일러스트, 순차 공개와 서사 맞춤 연애·관계 리딩",iconKey:"tarot",genres:["common","romance","modern","fantasy"],version:"2.0.0"}
+  ]);
+  const ZEROLAB_OFFICIAL_ICON_MAP=Object.freeze(Object.fromEntries(ZEROLAB_OFFICIAL_SUMMARY.map(x=>[x.id,x.iconKey])));
   function ensureZeroLabState(m){
-    if(!m.zerolab||typeof m.zerolab!=="object")m.zerolab={enabled:false,enabledIds:[],toolbar:{xPct:0.92,yPct:0.72,collapsed:false},iconCatalog:null};
+    if(!m.zerolab||typeof m.zerolab!=="object")m.zerolab={enabled:false,enabledIds:[],toolbar:{xPct:0.95,yPct:0.74,collapsed:false},iconCatalog:null,cachedCatalog:null};
     if(!Array.isArray(m.zerolab.enabledIds))m.zerolab.enabledIds=[];
-    if(!m.zerolab.toolbar||typeof m.zerolab.toolbar!=="object")m.zerolab.toolbar={xPct:0.92,yPct:0.72,collapsed:false};
+    if(!m.zerolab.toolbar||typeof m.zerolab.toolbar!=="object")m.zerolab.toolbar={xPct:0.95,yPct:0.74,collapsed:false};
     return m.zerolab;
   }
   const ZEROLAB_FALLBACK_SVG={
@@ -8564,15 +8573,30 @@
     custom:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><path d="M12 3l2.2 5.2L19.5 10l-5.3 1.8L12 17l-2.2-5.2L4.5 10l5.3-1.8Z" fill="#B4DBD6" stroke="#446E6A" stroke-width="1.6" stroke-linejoin="round"/></svg>'
   };
   const zeroLabIconMemCache=new Map();
+  const zeroLabIconInFlight=new Map();
+  function resolveZeroLabIconKey(presetOrKey){
+    if(!presetOrKey)return "custom";
+    if(typeof presetOrKey==="string")return ZEROLAB_OFFICIAL_ICON_MAP[presetOrKey]||presetOrKey;
+    const srcM=String(presetOrKey.resources?.iconSvg?.src||"").match(/icons\/([a-z0-9_-]+)\.svg$/i);
+    return presetOrKey._meta?.iconKey||presetOrKey.iconKey||(srcM&&srcM[1])||ZEROLAB_OFFICIAL_ICON_MAP[presetOrKey.id]||"custom";
+  }
+  function getZeroLabIconSync(presetOrKey,manifestHint=null){
+    const key=resolveZeroLabIconKey(presetOrKey);
+    const isObj=presetOrKey&&typeof presetOrKey==="object";
+    const sh=(isObj&&presetOrKey.resources?.iconSvg?.sha256)||manifestHint?.zerolab?.iconCatalog?.icons?.[key]?.sha256;
+    if(sh&&zeroLabIconMemCache.has(sh))return zeroLabIconMemCache.get(sh);
+    if(zeroLabIconMemCache.has("key:"+key))return zeroLabIconMemCache.get("key:"+key);
+    return addonSvgDataUri(key==="zerolab"?ZEROLAB_FALLBACK_SVG.zerolab:ZEROLAB_FALLBACK_SVG.custom);
+  }
   async function resolveZeroLabIconUri(presetOrKey,manifestHint=null){
     const isObj=presetOrKey&&typeof presetOrKey==="object";
-    const key=isObj?(presetOrKey._meta?.iconKey||presetOrKey.iconKey||"custom"):String(presetOrKey||"custom");
-    if(isObj&&presetOrKey.resources?.iconSvg?.sha256){
-      const sh=presetOrKey.resources.iconSvg.sha256;
-      if(zeroLabIconMemCache.has(sh))return zeroLabIconMemCache.get(sh);
-      const cached=await addonRawRead("resource."+sh);
+    const key=resolveZeroLabIconKey(presetOrKey);
+    const ownSha=isObj?presetOrKey.resources?.iconSvg?.sha256:null;
+    if(ownSha){
+      if(zeroLabIconMemCache.has(ownSha))return zeroLabIconMemCache.get(ownSha);
+      const cached=await addonRawRead("resource."+ownSha);
       if(cached?.type==="svg"&&typeof cached.value==="string"){
-        const uri=addonSvgDataUri(cached.value);zeroLabIconMemCache.set(sh,uri);return uri;
+        const uri=addonSvgDataUri(cached.value);zeroLabIconMemCache.set(ownSha,uri);zeroLabIconMemCache.set("key:"+key,uri);return uri;
       }
     }
     const m=manifestHint||await readAddonManifest();
@@ -8580,36 +8604,62 @@
     const entry=icCat?.icons?.[key]||icCat?.icons?.custom;
     if(entry?.sha256&&icCat?.commit){
       if(zeroLabIconMemCache.has(entry.sha256))return zeroLabIconMemCache.get(entry.sha256);
-      const loaded=await loadLazyAddonResource({type:"svg",sha256:entry.sha256,file:entry.file,commit:icCat.commit});
-      if(loaded?.type==="svg"&&typeof loaded.value==="string"){
-        const uri=addonSvgDataUri(loaded.value);zeroLabIconMemCache.set(entry.sha256,uri);return uri;
+      let p=zeroLabIconInFlight.get(entry.sha256);
+      if(!p){
+        p=(async()=>{
+          const loaded=await loadLazyAddonResource({type:"svg",sha256:entry.sha256,file:entry.file,commit:icCat.commit});
+          if(loaded?.type==="svg"&&typeof loaded.value==="string"){
+            const uri=addonSvgDataUri(loaded.value);
+            zeroLabIconMemCache.set(entry.sha256,uri);
+            zeroLabIconMemCache.set("key:"+key,uri);
+            return uri;
+          }
+          return null;
+        })().finally(()=>zeroLabIconInFlight.delete(entry.sha256));
+        zeroLabIconInFlight.set(entry.sha256,p);
       }
+      const uri=await p;
+      if(uri)return uri;
     }
-    const fbSvg=key==="zerolab"?ZEROLAB_FALLBACK_SVG.zerolab:ZEROLAB_FALLBACK_SVG.custom;
-    return addonSvgDataUri(fbSvg);
+    return getZeroLabIconSync(key,m);
+  }
+  function hydrateZeroLabIcon(imgEl,presetOrKey,manifestHint=null){
+    if(!imgEl)return;
+    imgEl.src=getZeroLabIconSync(presetOrKey,manifestHint);
+    void resolveZeroLabIconUri(presetOrKey,manifestHint).then(uri=>{
+      if(uri&&imgEl.src!==uri)imgEl.src=uri;
+    }).catch(()=>{});
   }
 
-  // Catalog fetch & SHA-256 verification (§9)
-  async function fetchAddonCatalog(){
-    const url=`${ADDON_CATALOG_REPO}/${EDITION.catalogBranch}/addons/catalog.json`;
-    const res=await request({method:"GET",url,anonymous:true,timeout:20000});
-    if(res.status<200||res.status>=300)throw Error("카탈로그 불러오기 실패 (HTTP "+res.status+")");
-    const cat=JSON.parse(res.responseText);
-    if(cat?.catalogVersion!==1||!Number.isInteger(cat.deploy)||!/^[a-f0-9]{40}$/i.test(String(cat.commit||""))||!Array.isArray(cat.presets))throw Error("카탈로그 형식 오류");
-    const m=await readAddonManifest();
-    if(cat.deploy<Number(m.maxDeploy||0))throw Error("이전 배포 번호의 카탈로그는 거부해요.");
-    const shouldSaveIcons=cat.icons&&typeof cat.icons==="object"&&(m.zerolab?.iconCatalog?.commit!==cat.commit);
-    if(cat.deploy>Number(m.maxDeploy||0)||shouldSaveIcons){
-      await mutateAddon(m.revision,async tx=>{
-        if(cat.deploy>Number(tx.manifest.maxDeploy||0))tx.manifest.maxDeploy=cat.deploy;
-        if(cat.icons&&typeof cat.icons==="object"){
+  // Catalog fetch & SHA-256 verification (§9) — deduplicated & non-blocking
+  let addonCatalogInFlight=null;
+  async function fetchAddonCatalog(force=false){
+    if(!force&&addonCatalogInFlight)return addonCatalogInFlight;
+    const p=(async()=>{
+      const url=`${ADDON_CATALOG_REPO}/${EDITION.catalogBranch}/addons/catalog.json`;
+      const res=await request({method:"GET",url,anonymous:true,timeout:12000});
+      if(res.status<200||res.status>=300)throw Error("카탈로그 불러오기 실패 (HTTP "+res.status+")");
+      const cat=JSON.parse(res.responseText);
+      if(cat?.catalogVersion!==1||!Number.isInteger(cat.deploy)||!/^[a-f0-9]{40}$/i.test(String(cat.commit||""))||!Array.isArray(cat.presets))throw Error("카탈로그 형식 오류");
+      const m=await readAddonManifest();
+      if(cat.deploy<Number(m.maxDeploy||0))throw Error("이전 배포 번호의 카탈로그는 거부해요.");
+      const slimPresets=cat.presets.map(x=>({id:x.id,version:x.version,name:x.name,description:x.description||"",iconKey:x.iconKey||ZEROLAB_OFFICIAL_ICON_MAP[x.id]||"custom",genres:x.genres||["common"],sha256:x.sha256||""}));
+      const shouldSave=cat.deploy>Number(m.maxDeploy||0)||m.zerolab?.iconCatalog?.commit!==cat.commit||!m.zerolab?.cachedCatalog;
+      if(shouldSave){
+        await mutateAddon(null,async tx=>{
+          if(cat.deploy>Number(tx.manifest.maxDeploy||0))tx.manifest.maxDeploy=cat.deploy;
           const zl=ensureZeroLabState(tx.manifest);
-          zl.iconCatalog={commit:cat.commit,icons:cat.icons};
-        }
-      });
-    }
-    runtimeDiag("addon-catalog-fetch",{ok:true,count:cat.presets.length});
-    return cat;
+          if(cat.icons&&typeof cat.icons==="object")zl.iconCatalog={commit:cat.commit,icons:cat.icons};
+          zl.cachedCatalog={deploy:cat.deploy,commit:cat.commit,presets:slimPresets};
+        });
+      }
+      runtimeDiag("addon-catalog-fetch",{ok:true,count:cat.presets.length});
+      return cat;
+    })();
+    addonCatalogInFlight=p;
+    const clearInFlight=()=>{if(addonCatalogInFlight===p)addonCatalogInFlight=null;};
+    p.then(clearInFlight,clearInFlight);
+    return p;
   }
   async function installOfficialPreset(cat,entry){
     const base=`${ADDON_CATALOG_REPO}/${cat.commit}/`;
@@ -8751,7 +8801,7 @@
     return JSON.stringify(out,null,2);
   }
 
-  // Zero Lab UI & Floating Toolbar CSS (unified settings row, spacious modal, translucent floating capsule)
+  // Zero Lab UI & Vertical Floating Toolbar CSS
   if(!inChatFrame) panelSheets.push(`
     #zlm-overlay #zlm-addon-engine{margin-top:16px;padding-top:16px;border-top:1px solid var(--za-border);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:6px;min-width:0;color:var(--za-text)}
     #zlm-overlay #zlm-addon-engine *{box-sizing:border-box;min-width:0}
@@ -8763,109 +8813,124 @@
     #zlm-overlay #zlm-addon-engine .zae-switches{grid-area:1/2;display:flex;align-items:center;gap:4px}
     .zae-gear{appearance:none;border:0;background:transparent;color:var(--za-sub);width:44px;height:44px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
     .zae-gear:hover{color:var(--za-accent);background:rgba(74,98,116,.08)}
-    .zae-switch{appearance:none;position:relative;display:inline-block;width:46px;height:44px;border:0;background:transparent;padding:0;margin:0;cursor:pointer;flex:none}
+    .zae-switch{appearance:none;position:relative;display:inline-block;width:44px;height:40px;border:0;background:transparent;padding:0;margin:0;cursor:pointer;flex:none}
     .zae-switch::before,.zae-switch::after{content:"";display:block;position:absolute;border-radius:99px}
-    .zae-switch::before{inset:9px 0;background:#a4afb6;transition:background .16s}
+    .zae-switch::before{inset:8px 0;background:#b2bcc2;transition:background .16s}
     .zae-switch[aria-checked=true]::before{background:var(--za-accent,#4A6274)}
-    .zae-switch::after{left:3px;top:12px;width:20px;height:20px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .16s}
+    .zae-switch::after{left:3px;top:11px;width:18px;height:18px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .16s}
     .zae-switch[aria-checked=true]::after{transform:translateX(20px)}
     .zae-switch:disabled{opacity:.45;cursor:not-allowed}
 
     /* Dedicated Zero Lab Management Modal & Viewer Host */
     #zlm-zerolab-host{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif;color:var(--za-text,#26343D)}
     #zlm-zerolab-host *{box-sizing:border-box;min-width:0}
-    .zae-mgr-bg{position:fixed;inset:0;z-index:2147483635;background:rgba(20,24,34,.48);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px}
+    .zae-mgr-bg{position:fixed;inset:0;z-index:2147483635;background:rgba(20,24,34,.42);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
     .zae-mgr-bg[hidden]{display:none!important}
-    .zae-mgr{width:min(640px,100%);max-height:min(88dvh,760px);background:#F8F9FB;color:var(--za-text,#26343D);border-radius:20px;border:1px solid rgba(38,52,61,.12);box-shadow:0 22px 64px rgba(18,24,36,.24);display:flex;flex-direction:column;overflow:hidden}
-    .zae-mgr-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 12px;background:#fff;border-bottom:1px solid #E8EDF1}
-    .zae-mgr-brand{display:flex;align-items:center;gap:10px}
-    .zae-mgr-brand img{width:28px;height:28px;display:block;flex:none}
-    .zae-mgr-brand strong{font-size:17px;font-weight:700;letter-spacing:-.01em}
-    .zae-mgr-tabs{flex:none;display:flex;align-items:center;gap:8px;padding:12px 16px;background:#fff;border-bottom:1px solid #E8EDF1;overflow-x:auto;scrollbar-width:none}
+    .zae-mgr{width:min(600px,100%);max-height:min(84dvh,720px);background:#F7F9FB;color:#26343D;border-radius:18px;border:1px solid rgba(38,52,61,.12);box-shadow:0 20px 60px rgba(18,24,36,.22);display:flex;flex-direction:column;overflow:hidden}
+    .zae-mgr-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:#fff;border-bottom:1px solid #EAEFF3}
+    .zae-mgr-brand{display:flex;align-items:center;gap:9px}
+    .zae-mgr-brand img{width:26px;height:26px;display:block;flex:none}
+    .zae-mgr-brand strong{font-size:16px;font-weight:700;letter-spacing:-.01em}
+    .zae-mgr-tabs{flex:none;display:flex;align-items:center;gap:6px;padding:10px 16px;background:#fff;border-bottom:1px solid #EAEFF3;overflow-x:auto;scrollbar-width:none}
     .zae-mgr-tabs::-webkit-scrollbar{display:none}
-    .zae-mgr-tabs button{appearance:none;border:1px solid #E2E7EC;background:#F4F6F9;color:#5A6672;min-height:40px;padding:0 16px;border-radius:99px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+    .zae-mgr-tabs button{appearance:none;border:1px solid #E2E7EC;background:#F4F6F9;color:#5A6672;min-height:36px;padding:0 14px;border-radius:99px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
     .zae-mgr-tabs button[aria-selected=true]{background:#4A6274;border-color:#4A6274;color:#fff}
-    .zae-mgr-body{flex:1;min-height:0;overflow:auto;padding:16px;display:grid;gap:14px;align-content:start}
-    .zae-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 6px;border-radius:99px;background:#D97A8B;color:#fff;font-size:11.5px;font-weight:700}
-    .zae-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
-    .zae-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
+    .zae-mgr-body{flex:1;min-height:0;overflow:auto;padding:14px 16px;display:grid;gap:12px;align-content:start}
+    .zae-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#D97A8B;color:#fff;font-size:11px;font-weight:700}
+    .zae-utilbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#fff;border:1px solid #E7ECF0;border-radius:12px}
+    .zae-utilbar-note{font-size:12.5px;color:#62707C}
+    .zae-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+    .zae-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
     .zae-chips::-webkit-scrollbar{display:none}
-    .zae-chip{appearance:none;border:1px solid #DDE3E8;background:#fff;color:#5A6672;min-height:38px;padding:0 14px;border-radius:99px;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+    .zae-chip{appearance:none;border:1px solid #DDE3E8;background:#fff;color:#5A6672;min-height:34px;padding:0 12px;border-radius:99px;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
     .zae-chip.on{background:#4A6274;border-color:#4A6274;color:#fff}
-    .zae-list{display:grid;gap:12px}
-    .zae-item{display:flex;flex-direction:column;gap:12px;padding:16px;background:#fff;border:1px solid #E6EBF0;border-radius:16px;box-shadow:0 2px 10px rgba(38,52,61,.04)}
-    .zae-item-head{display:flex;align-items:center;gap:12px}
-    .zae-ico-box{width:46px;height:46px;border-radius:14px;background:#F4F5FA;border:1px solid rgba(91,79,120,.08);display:grid;place-items:center;flex:none}
-    .zae-ico-box img{width:28px;height:28px;display:block}
-    .zae-item-meta{flex:1;min-width:0;display:grid;gap:4px}
-    .zae-item-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-    .zae-item-title h4{margin:0;font-size:15px;font-weight:700;color:#26343D;line-height:1.35}
-    .zae-item-desc{margin:0;font-size:13px;color:#62707C;line-height:1.5}
-    .zae-item-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid #F0F3F6;flex-wrap:wrap}
-    .zae-tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:#F1F4F7;color:#5B6874}
+    .zae-list{display:grid;background:#fff;border:1px solid #E6EBF0;border-radius:14px;overflow:hidden}
+    .zae-item{display:flex;align-items:center;gap:11px;padding:11px 13px;background:#fff;border-bottom:1px solid #EFF3F6}
+    .zae-item:last-child{border-bottom:0}
+    .zae-item-cat{flex-direction:column;align-items:stretch;gap:6px;padding:12px 14px}
+    .zae-item-head{display:flex;align-items:center;gap:11px;min-width:0}
+    .zae-ico-box{width:40px;height:40px;border-radius:12px;background:#F4F5FA;border:1px solid rgba(91,79,120,.08);display:grid;place-items:center;flex:none}
+    .zae-ico-box img{width:25px;height:25px;display:block}
+    .zae-item-meta{flex:1;min-width:0;display:grid;gap:2px}
+    .zae-item-title{display:flex;align-items:center;gap:6px;min-width:0}
+    .zae-item-title h4{margin:0;font-size:14px;font-weight:700;color:#26343D;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .zae-item-desc{margin:0;font-size:12.5px;color:#62707C;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .zae-item-acts{display:flex;align-items:center;gap:4px;flex:none}
+    .zae-tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:#F1F4F7;color:#5B6874;flex:none}
     .zae-tag.ok{background:#E8F4EE;color:#28684B}
     .zae-tag.upd{background:#FDF3E2;color:#986022}
-    .zae-fav{appearance:none;border:0;background:transparent;color:#B0BAC2;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;cursor:pointer;flex:none}
+    .zae-fav{appearance:none;border:0;background:transparent;color:#B8C2CA;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none}
     .zae-fav.on{color:#E0A32A}
-    .zae-card{background:#fff;border:1px solid #E6EBF0;border-radius:14px;padding:16px;display:grid;gap:10px}
-    .zae-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .zae-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 15px;border-radius:11px;border:1px solid #DCE2E8;background:#F3F6F8;color:#26343D;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+    .zae-card{background:#fff;border:1px solid #E6EBF0;border-radius:13px;padding:14px;display:grid;gap:8px}
+    .zae-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .zae-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #DCE2E8;background:#F3F6F8;color:#26343D;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
     .zae-btn.primary{background:#4A6274;border-color:#4A6274;color:#fff}
-    .zae-btn.sm{min-height:40px;padding:0 13px;font-size:13px}
+    .zae-btn.sm{min-height:36px;padding:0 11px;font-size:12.5px}
     .zae-btn:disabled{opacity:.45;cursor:not-allowed}
     .zae-icon-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-    .zae-icon-opt{appearance:none;border:1.5px solid #E2E7EC;background:#fff;border-radius:13px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-height:68px;font:inherit;font-size:12px;color:#55626E}
+    .zae-icon-opt{appearance:none;border:1.5px solid #E2E7EC;background:#fff;border-radius:12px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;min-height:66px;font:inherit;font-size:12px;color:#55626E}
     .zae-icon-opt.on{border-color:#5B4F78;background:#F5F3FA;color:#34313F;font-weight:700}
-    .zae-icon-opt img{width:28px;height:28px;display:block}
+    .zae-icon-opt img{width:26px;height:26px;display:block}
 
-    /* Content Viewer & Sheets */
+    /* Styled File Picker & JSON Input */
+    .zae-file-drop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border:1.5px dashed #C7D1DA;border-radius:11px;background:#F8FAFC;cursor:pointer;transition:border-color .15s,background .15s}
+    .zae-file-drop:hover{border-color:#4A6274;background:#F2F6F9}
+    .zae-file-drop input[type=file]{display:none}
+    .zae-file-name{font-size:13px;color:#55626E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .zae-textarea{width:100%;min-height:170px;padding:12px 13px;border:1px solid #D3DCE3;border-radius:11px;background:#F8FAFC;color:#26343D;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px!important;line-height:1.55;resize:vertical;outline:none}
+    .zae-textarea:focus{border-color:#4A6274;background:#fff;box-shadow:0 0 0 3px rgba(74,98,116,.12)}
+
+    /* Content Viewer & Responsive Popups */
     .zae-viewer{position:fixed;inset:0;z-index:2147483640;display:flex;flex-direction:column;height:100dvh;background:#fff;color:#26343D;overflow:hidden}
     .zae-viewer[hidden]{display:none!important}
     .zae-viewer.dark{background:#121722;color:#EEF2F6}
-    .zae-vhead{flex:none;min-height:54px;padding:calc(5px + env(safe-area-inset-top)) 12px 5px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #E6EBF0;background:inherit}
+    .zae-vhead{flex:none;min-height:52px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #E6EBF0;background:inherit}
     .zae-viewer.dark .zae-vhead{border-bottom-color:rgba(255,255,255,.1)}
-    .zae-vico{appearance:none;border:0;background:transparent;color:inherit;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;cursor:pointer;flex:none}
-    .zae-vsub{flex:none;display:flex;align-items:center;gap:8px;padding:9px 12px;overflow-x:auto;border-bottom:1px solid #E6EBF0;background:#F8FAFB}
+    .zae-vico{appearance:none;border:0;background:transparent;color:inherit;width:40px;height:40px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none}
+    .zae-vsub{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid #E6EBF0;background:#F8FAFB}
     .zae-viewer.dark .zae-vsub{background:#171E2C;border-bottom-color:rgba(255,255,255,.08)}
-    .zae-recbar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #E6EBF0;background:#F5F7F9}
+    .zae-recbar{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #E6EBF0;background:#F5F7F9}
     .zae-viewer.dark .zae-recbar{background:#151B28;border-bottom-color:rgba(255,255,255,.08)}
-    .zae-recbar select{flex:1;min-height:40px;border:1px solid #DCE2E8;border-radius:9px;padding:0 10px;background:#fff;color:#26343D;font:inherit;font-size:13px}
+    .zae-recbar select{flex:1;min-height:38px;border:1px solid #DCE2E8;border-radius:9px;padding:0 10px;background:#fff;color:#26343D;font:inherit;font-size:13px}
     .zae-viewer.dark .zae-recbar select{background:#1D2536;color:#EEF2F6;border-color:rgba(255,255,255,.14)}
     .zae-vstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
     .zae-iframe{flex:1;width:100%;height:100%;border:0;display:block}
     .zae-fallback{flex:1;overflow:auto;padding:14px;display:grid;gap:10px;align-content:start}
     .zae-loading{position:absolute;inset:0;z-index:15;background:rgba(18,24,32,.62);backdrop-filter:blur(3px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;padding:20px;text-align:center}
     .zae-loading[hidden]{display:none!important}
-    .zae-vdock{flex:none;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #E6EBF0;background:inherit}
+    .zae-vdock{flex:none;display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #E6EBF0;background:inherit}
     .zae-viewer.dark .zae-vdock{border-top-color:rgba(255,255,255,.1)}
     .zae-viewer.immersive :is(.zae-vhead,.zae-vsub,.zae-recbar,.zae-vdock){display:none!important}
     .zae-imm-zone{display:none;position:absolute;top:0;right:0;width:88px;height:64px;z-index:20;background:transparent;border:0;padding:10px;align-items:flex-start;justify-content:flex-end;cursor:pointer}
     .zae-viewer.immersive .zae-imm-zone{display:flex}
     .zae-imm-pill{opacity:0;pointer-events:none;transition:opacity .18s;background:rgba(18,24,32,.78);color:#fff;font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;border:1px solid rgba(255,255,255,.22)}
     .zae-imm-zone.revealed .zae-imm-pill{opacity:1;pointer-events:auto}
-    .zae-sheet-bg{position:fixed;inset:0;z-index:2147483645;background:rgba(16,24,32,.48);display:flex;align-items:flex-end;justify-content:center}
+    .zae-sheet-bg{position:fixed;inset:0;z-index:2147483645;background:rgba(16,24,32,.42);display:flex;align-items:flex-end;justify-content:center;padding:0}
+    .zae-sheet-bg.stacked{background:rgba(16,24,32,.2)}
     .zae-sheet-bg[hidden]{display:none!important}
-    .zae-sheet{width:min(540px,100%);max-height:calc(var(--zae-vvh,100dvh) - 24px);background:#fff;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
+    .zae-sheet{width:min(540px,100%);max-height:calc(var(--zae-vvh,100dvh) - 24px);background:#fff;border-radius:18px 18px 0 0;box-shadow:0 20px 60px rgba(16,24,36,.24);display:flex;flex-direction:column;overflow:hidden}
     .zae-sheet-body{flex:1;overflow:auto;padding:16px;display:grid;gap:12px}
-    .zae-sheet :is(input,textarea,select){font-size:16px!important}
+    .zae-sheet .zae-vdock{justify-content:flex-end}
+    .zae-sheet :is(input,select){font-size:16px!important}
     .zae-pre{margin:0;padding:12px;background:#F4F6F8;border-radius:10px;font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto}
 
-    /* Zero Lab Collapsible Draggable Floating Toolbar */
-    #zlm-zerolab-bar{position:fixed;z-index:2147483620;display:inline-flex;align-items:center;gap:2px;padding:4px;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(52,49,63,.11);border-radius:999px;box-shadow:0 8px 26px rgba(41,40,60,.14);max-width:calc(100vw - 20px);touch-action:none;user-select:none;-webkit-user-select:none;transition:box-shadow .18s}
+    /* Zero Lab Vertical Collapsible Draggable Floating Toolbar */
+    #zlm-zerolab-bar{position:fixed;z-index:2147483620;width:42px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(52,49,63,.12);border-radius:999px;box-shadow:0 6px 22px rgba(41,40,60,.14);touch-action:none;user-select:none;-webkit-user-select:none;transition:box-shadow .18s}
     #zlm-zerolab-bar[hidden]{display:none!important}
-    #zlm-zerolab-bar.zlb-right{flex-direction:row-reverse}
-    #zlm-zerolab-bar.zlb-dragging{box-shadow:0 12px 32px rgba(41,40,60,.22);cursor:grabbing}
-    #zlm-zerolab-bar .zlb-btn{appearance:none;border:0;background:transparent;width:44px;height:44px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;padding:0;transition:background .15s,transform .15s}
-    #zlm-zerolab-bar .zlb-btn:hover{background:rgba(91,79,120,.09)}
-    #zlm-zerolab-bar .zlb-btn:active{transform:scale(.94)}
-    #zlm-zerolab-bar .zlb-btn img{width:27px;height:27px;display:block;pointer-events:none}
-    #zlm-zerolab-bar .zlb-main{background:rgba(203,190,230,.24)}
-    #zlm-zerolab-bar .zlb-strip{display:flex;align-items:center;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:calc(100vw - 78px);opacity:1;transition:max-width .24s cubic-bezier(.22,.82,.36,1),opacity .18s ease}
+    #zlm-zerolab-bar.zlb-bottom{flex-direction:column-reverse}
+    #zlm-zerolab-bar.zlb-dragging{box-shadow:0 12px 30px rgba(41,40,60,.22);cursor:grabbing}
+    #zlm-zerolab-bar .zlb-btn{appearance:none;border:0;background:transparent;width:36px;height:36px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;padding:0;transition:background .15s,transform .15s}
+    #zlm-zerolab-bar .zlb-btn:hover{background:rgba(91,79,120,.1)}
+    #zlm-zerolab-bar .zlb-btn:active{transform:scale(.93)}
+    #zlm-zerolab-bar .zlb-btn img{width:21px;height:21px;display:block;pointer-events:none}
+    #zlm-zerolab-bar .zlb-main{background:rgba(203,190,230,.28)}
+    #zlm-zerolab-bar .zlb-strip{display:flex;flex-direction:column;align-items:center;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-height:min(54vh,300px);opacity:1;transition:max-height .22s cubic-bezier(.22,.82,.36,1),opacity .16s ease}
     #zlm-zerolab-bar .zlb-strip::-webkit-scrollbar{display:none}
-    #zlm-zerolab-bar.zlb-collapsed .zlb-strip{max-width:0;opacity:0;pointer-events:none;overflow:hidden}
-    #zlm-zerolab-bar .zlb-sep{width:1px;height:22px;background:rgba(52,49,63,.12);margin:0 2px;flex:none}
+    #zlm-zerolab-bar.zlb-collapsed .zlb-strip{max-height:0;opacity:0;pointer-events:none;overflow:hidden}
+    #zlm-zerolab-bar .zlb-sep{width:20px;height:1px;background:rgba(52,49,63,.12);margin:1px 0;flex:none}
     #zlm-zerolab-bar.zlb-collapsed .zlb-sep{display:none}
-    @media(max-width:520px){.zae-mgr-bg{padding:0;align-items:flex-end}.zae-mgr{border-radius:20px 20px 0 0;max-height:92dvh}}
+    @media(min-width:640px){.zae-sheet-bg{align-items:center;padding:20px}.zae-sheet{border-radius:18px;max-height:min(82dvh,680px)}.zae-sheet .zae-vdock{padding-bottom:12px}}
+    @media(max-width:520px){.zae-mgr-bg{padding:0;align-items:flex-end}.zae-mgr{border-radius:20px 20px 0 0;max-height:90dvh}.zae-sheet textarea{font-size:16px!important}}
     @media(min-width:760px){.zae-viewer{inset:20px;height:calc(100dvh - 40px);max-width:520px;margin:auto;border-radius:18px;border:1px solid #DDE3E8;box-shadow:0 20px 60px rgba(0,0,0,.22)}}
     @media(prefers-reduced-motion:reduce){#zlm-zerolab-bar .zlb-strip,#zlm-zerolab-bar .zlb-btn,.zae-switch::before,.zae-switch::after{transition:none}}
   `);
@@ -8874,9 +8939,9 @@
     back:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
     eye:'<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
     close:'<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
-    star:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
-    starFill:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
-    plus:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    star:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
+    starFill:'<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
+    plus:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     trash:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
     gear:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>'
   };
@@ -8898,9 +8963,8 @@
         root.textContent="제로랩 엔진을 초기화하지 못했어요. 본체 기능은 정상 동작해요.";
         return;
       }
-      const ui={tab:"installed",genre:"all",catGenre:"all",catalog:null,activePreset:null,records:[],recIdx:0,state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false};
+      const ui={tab:"installed",catGenre:"all",catalog:null,catalogSyncing:false,catalogTried:false,activePreset:null,records:[],recIdx:0,state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false,renderSeq:0,lastRenderedTab:""};
 
-      // Top-level host on document.body (or root in test DOMs) so modal, viewer, and floating toolbar work independently of #zlm-overlay
       const useBodyHost=document.body&&document.body!==document.getElementById("zlm-overlay");
       let host=document.getElementById("zlm-zerolab-host");
       if(!host){
@@ -8914,6 +8978,29 @@
       const floatBar=document.createElement("div");floatBar.id="zlm-zerolab-bar";floatBar.hidden=true;
       host.append(mgrBg,viewer,sheetBg,floatBar);
 
+      // Persistent modal shell so body scrollTop is preserved across updates
+      const mgrModal=document.createElement("div");mgrModal.className="zae-mgr";mgrModal.setAttribute("role","dialog");mgrModal.setAttribute("aria-label","제로랩 관리");
+      const mgrHead=document.createElement("header");mgrHead.className="zae-mgr-head";
+      const mgrBrand=document.createElement("div");mgrBrand.className="zae-mgr-brand";
+      const mgrBrandImg=document.createElement("img");mgrBrandImg.alt="제로랩";
+      const mgrBrandTitle=document.createElement("strong");mgrBrandTitle.textContent="제로랩";
+      mgrBrand.append(mgrBrandImg,mgrBrandTitle);
+      const mgrCloseB=document.createElement("button");mgrCloseB.type="button";mgrCloseB.className="zae-vico";mgrCloseB.setAttribute("aria-label","닫기");mgrCloseB.innerHTML=ZAE_SVG.close;
+      mgrCloseB.onclick=()=>{ui.mgrOpen=false;mgrBg.hidden=true;};
+      mgrHead.append(mgrBrand,mgrCloseB);
+
+      const mgrTabs=document.createElement("div");mgrTabs.className="zae-mgr-tabs";mgrTabs.setAttribute("role","tablist");
+      const tabBtns={};
+      for(const [k,label] of [["installed","내 콘텐츠"],["catalog","둘러보기"],["memory","기억 관리"]]){
+        const b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.dataset.tab=k;
+        b.textContent=label;
+        b.onclick=()=>{if(ui.tab===k)return;ui.tab=k;void renderZeroLabModal(false);};
+        tabBtns[k]=b;mgrTabs.append(b);
+      }
+      const mgrBody=document.createElement("div");mgrBody.className="zae-mgr-body";
+      mgrModal.append(mgrHead,mgrTabs,mgrBody);
+      mgrBg.append(mgrModal);
+
       if(window.visualViewport){
         const syncVvh=()=>{
           const h=Math.round(window.visualViewport.height)+"px";
@@ -8924,9 +9011,10 @@
         window.visualViewport.addEventListener("resize",syncVvh);
       }
 
-      const closeSheet=()=>{sheetBg.hidden=true;sheetBg.replaceChildren();};
+      const closeSheet=()=>{sheetBg.hidden=true;sheetBg.classList.remove("stacked");sheetBg.replaceChildren();};
       const openSheet=(title,bodyNode,footButtons=[])=>{
         sheetBg.replaceChildren();
+        sheetBg.classList.toggle("stacked",Boolean(ui.mgrOpen&&!mgrBg.hidden));
         const panel=document.createElement("div");panel.className="zae-sheet";
         const head=document.createElement("div");head.className="zae-vhead";
         const h=document.createElement("strong");h.textContent=title;h.style.fontSize="15px";
@@ -8954,30 +9042,30 @@
         });
       }
 
-      // Position clamping & edge-aware direction for floating toolbar
+      // Vertical floating toolbar positioning & vertical edge-aware expansion (upward on bottom half, downward on top half)
       function positionFloatingBar(tbCfg){
         const vw=window.innerWidth||390,vh=window.innerHeight||720;
-        const xPct=Math.max(0.02,Math.min(0.98,Number(tbCfg?.xPct??0.92)));
-        const yPct=Math.max(0.05,Math.min(0.92,Number(tbCfg?.yPct??0.72)));
-        const rightSide=xPct>0.5;
-        floatBar.classList.toggle("zlb-right",rightSide);
-        const topPx=Math.max(12,Math.min(vh-64,Math.round(vh*yPct)));
-        floatBar.style.top=topPx+"px";
-        if(rightSide){
-          const rightPx=Math.max(10,Math.min(vw-62,Math.round(vw*(1-xPct))));
-          floatBar.style.left="auto";floatBar.style.right=rightPx+"px";
+        const xPct=Math.max(0.02,Math.min(0.98,Number(tbCfg?.xPct??0.95)));
+        const yPct=Math.max(0.05,Math.min(0.92,Number(tbCfg?.yPct??0.74)));
+        const bottomHalf=yPct>0.5;
+        floatBar.classList.toggle("zlb-bottom",bottomHalf);
+        const leftPx=Math.max(8,Math.min(vw-50,Math.round(vw*xPct)-21));
+        floatBar.style.left=leftPx+"px";floatBar.style.right="auto";
+        if(bottomHalf){
+          const bottomPx=Math.max(14,Math.min(vh-56,Math.round(vh*(1-yPct))));
+          floatBar.style.top="auto";floatBar.style.bottom=bottomPx+"px";
         }else{
-          const leftPx=Math.max(10,Math.min(vw-62,Math.round(vw*xPct)));
-          floatBar.style.right="auto";floatBar.style.left=leftPx+"px";
+          const topPx=Math.max(14,Math.min(vh-56,Math.round(vh*yPct)));
+          floatBar.style.bottom="auto";floatBar.style.top=topPx+"px";
         }
       }
 
-      // Drag vs click disambiguation (>= 6px threshold) on floating toolbar
+      // Drag vs click disambiguation (>= 6px threshold) on vertical floating toolbar
       let dragState=null,suppressBarClick=false;
       floatBar.addEventListener("pointerdown",e=>{
         if(e.button&&e.button!==0)return;
-        const rect=floatBar.getBoundingClientRect?.()||{left:20,top:100,width:52,height:52};
-        dragState={pid:e.pointerId,sx:e.clientX,sy:e.clientY,origLeft:rect.left,origTop:rect.top,w:rect.width||52,h:rect.height||52,moved:false};
+        const rect=floatBar.getBoundingClientRect?.()||{left:20,top:100,width:42,height:42};
+        dragState={pid:e.pointerId,sx:e.clientX,sy:e.clientY,origLeft:rect.left,origTop:rect.top,w:rect.width||42,h:rect.height||42,moved:false};
       });
       if(typeof window!=="undefined"&&window.addEventListener){
         window.addEventListener("pointermove",e=>{
@@ -8989,9 +9077,9 @@
           }
           if(!dragState.moved)return;
           const vw=window.innerWidth||390,vh=window.innerHeight||720;
-          const nx=Math.max(10,Math.min(vw-dragState.w-10,dragState.origLeft+dx));
+          const nx=Math.max(8,Math.min(vw-dragState.w-8,dragState.origLeft+dx));
           const ny=Math.max(12,Math.min(vh-dragState.h-12,dragState.origTop+dy));
-          floatBar.style.right="auto";
+          floatBar.style.right="auto";floatBar.style.bottom="auto";
           floatBar.style.left=Math.round(nx)+"px";
           floatBar.style.top=Math.round(ny)+"px";
         });
@@ -9001,12 +9089,12 @@
           floatBar.classList.remove("zlb-dragging");
           if(!ds.moved)return;
           suppressBarClick=true;setTimeout(()=>{suppressBarClick=false;},80);
-          const rect=floatBar.getBoundingClientRect?.()||{left:ds.origLeft,top:ds.origTop,width:ds.w};
+          const rect=floatBar.getBoundingClientRect?.()||{left:ds.origLeft,top:ds.origTop,bottom:ds.origTop+ds.h,width:ds.w,height:ds.h};
           const vw=window.innerWidth||390,vh=window.innerHeight||720;
-          const centerX=rect.left+(rect.width||52)/2;
-          const rightSide=centerX>vw/2;
-          const xPct=rightSide?Math.max(0.51,Math.min(0.98,1-(Math.max(10,vw-rect.right)/vw))):Math.max(0.02,Math.min(0.49,Math.max(10,rect.left)/vw));
-          const yPct=Math.max(0.05,Math.min(0.92,rect.top/vh));
+          const centerY=rect.top+(rect.height||42)/2;
+          const bottomHalf=centerY>vh/2;
+          const xPct=Math.max(0.02,Math.min(0.98,(rect.left+21)/vw));
+          const yPct=bottomHalf?Math.max(0.51,Math.min(0.94,1-(Math.max(14,vh-rect.bottom)/vh))):Math.max(0.06,Math.min(0.49,Math.max(14,rect.top)/vh));
           try{
             const mCur=await readAddonManifest();
             await mutateAddon(mCur.revision,async tx=>{
@@ -9033,24 +9121,27 @@
         const enabledSet=new Set(zl.enabledIds||[]);
         const ids=Object.keys(m.presets||{}).filter(id=>enabledSet.has(id));
         const presets=(await Promise.all(ids.map(id=>addonRawRead("preset."+id)))).filter(Boolean);
-        const zlIconUri=await resolveZeroLabIconUri("zerolab",m);
         floatBar.replaceChildren();
         floatBar.classList.toggle("zlb-collapsed",Boolean(zl.toolbar.collapsed));
 
         const mainBtn=document.createElement("button");mainBtn.type="button";mainBtn.className="zlb-btn zlb-main";
         mainBtn.setAttribute("aria-label",zl.toolbar.collapsed?"제로랩 툴바 펼치기":"제로랩 툴바 접기");
         mainBtn.title=zl.toolbar.collapsed?"제로랩 펼치기":"제로랩 접기";
-        const mainImg=document.createElement("img");mainImg.src=zlIconUri;mainImg.alt="제로랩";
+        const mainImg=document.createElement("img");mainImg.alt="제로랩";
+        hydrateZeroLabIcon(mainImg,"zerolab",m);
         mainBtn.append(mainImg);
         mainBtn.onclick=async()=>{
           if(suppressBarClick)return;
+          const nextCollapsed=!floatBar.classList.contains("zlb-collapsed");
+          floatBar.classList.toggle("zlb-collapsed",nextCollapsed);
+          mainBtn.setAttribute("aria-label",nextCollapsed?"제로랩 툴바 펼치기":"제로랩 툴바 접기");
+          mainBtn.title=nextCollapsed?"제로랩 펼치기":"제로랩 접기";
           try{
             const mCur=await readAddonManifest();
             await mutateAddon(mCur.revision,async tx=>{
               const curZl=ensureZeroLabState(tx.manifest);
-              curZl.toolbar={...curZl.toolbar,collapsed:!curZl.toolbar.collapsed};
+              curZl.toolbar={...curZl.toolbar,collapsed:nextCollapsed};
             });
-            await renderFloatingToolbar();
           }catch(_){}
         };
         floatBar.append(mainBtn);
@@ -9061,7 +9152,8 @@
           for(const p of presets){
             const b=document.createElement("button");b.type="button";b.className="zlb-btn";
             b.setAttribute("aria-label",p.name);b.title=p.name;
-            const img=document.createElement("img");img.src=await resolveZeroLabIconUri(p,m);img.alt=p.name;
+            const img=document.createElement("img");img.alt=p.name;
+            hydrateZeroLabIcon(img,p,m);
             b.append(img);
             b.onclick=()=>{if(suppressBarClick)return;void openAddonViewer(p);};
             strip.append(b);
@@ -9070,6 +9162,19 @@
         }
         positionFloatingBar(zl.toolbar);
         floatBar.hidden=false;
+      }
+
+      function triggerBackgroundCatalogSync(force=false){
+        if(ui.catalogSyncing)return;
+        if(!force&&ui.catalogTried)return;
+        ui.catalogTried=true;ui.catalogSyncing=true;
+        void fetchAddonCatalog(force).then(cat=>{
+          ui.catalog=cat;
+          if(ui.mgrOpen&&ui.tab==="catalog")void renderZeroLabModal(true);
+          if(!floatBar.hidden)void renderFloatingToolbar();
+        }).catch(()=>{
+          // Keep existing summary/cached UI interactive on network failure or timeout
+        }).finally(()=>{ui.catalogSyncing=false;});
       }
 
       // 1. Unified Settings Row inside Addons Tab (#zlm-addon-engine)
@@ -9094,11 +9199,15 @@
           sw.disabled=true;
           try{
             const mCur=await readAddonManifest();
+            let nextOn=false;
             await mutateAddon(mCur.revision,async tx=>{
               const curZl=ensureZeroLabState(tx.manifest);
               curZl.enabled=!curZl.enabled;
+              nextOn=curZl.enabled;
             });
-            await renderSettingsRow();
+            root.dataset.mode=nextOn?"on":"off";
+            st.textContent=nextOn?"사용 중":"꺼짐";
+            sw.setAttribute("aria-checked",String(nextOn));
             await renderFloatingToolbar();
           }catch(e){showToast(e.message||"제로랩 상태 변경 실패",true);}
           finally{sw.disabled=false;}
@@ -9109,90 +9218,91 @@
         desc.textContent="대화를 기반으로 다양한 콘텐츠를 만들고 즐겨 보세요.";
         root.append(titleWrap,swWrap,desc);
         await renderFloatingToolbar();
-        if(ui.mgrOpen)await renderZeroLabModal();
       }
 
       async function openZeroLabModal(){
         ui.mgrOpen=true;
         mgrBg.hidden=false;
-        await renderZeroLabModal();
+        await renderZeroLabModal(false);
+        triggerBackgroundCatalogSync(false);
       }
 
-      // 2. Dedicated Spacious Zero Lab Management Modal
-      async function renderZeroLabModal(){
+      // 2. Non-blocking Persistent Zero Lab Management Modal (preserves scroll position & partial DOM updates)
+      async function renderZeroLabModal(preserveScroll=true){
+        const seq=++ui.renderSeq;
+        const prevScroll=preserveScroll&&ui.lastRenderedTab===ui.tab?mgrBody.scrollTop:0;
         const rid=hostRoomId(),m=await readAddonManifest(),zl=ensureZeroLabState(m);
+        if(seq!==ui.renderSeq)return;
         const rCfg=rid?await loadRoomCfg(rid):{favorites:[],hidden:[],records:[]};
         const mem=rid?(await addonRawRead("memory."+rid))||{items:[]}:{items:[]};
+        if(seq!==ui.renderSeq)return;
+
         const pendingCnt=(mem.items||[]).filter(x=>x.status==="pending").length;
-        const zlIconUri=await resolveZeroLabIconUri("zerolab",m);
+        hydrateZeroLabIcon(mgrBrandImg,"zerolab",m);
 
-        mgrBg.replaceChildren();
-        const modal=document.createElement("div");modal.className="zae-mgr";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","제로랩 관리");
-        const head=document.createElement("header");head.className="zae-mgr-head";
-        const brand=document.createElement("div");brand.className="zae-mgr-brand";
-        const bImg=document.createElement("img");bImg.src=zlIconUri;bImg.alt="제로랩";
-        const bTitle=document.createElement("strong");bTitle.textContent="제로랩";
-        brand.append(bImg,bTitle);
-        const closeB=document.createElement("button");closeB.type="button";closeB.className="zae-vico";closeB.setAttribute("aria-label","닫기");closeB.innerHTML=ZAE_SVG.close;
-        closeB.onclick=()=>{ui.mgrOpen=false;mgrBg.hidden=true;};
-        head.append(brand,closeB);
-
-        const tabs=document.createElement("div");tabs.className="zae-mgr-tabs";tabs.setAttribute("role","tablist");
-        for(const [k,label] of [["installed","내 콘텐츠"],["catalog","둘러보기"],["memory","기억 관리"]]){
-          const b=document.createElement("button");b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-selected",String(ui.tab===k));
-          b.textContent=label;
-          if(k==="memory"&&pendingCnt){const sp=document.createElement("span");sp.className="zae-badge";sp.textContent=String(pendingCnt);b.append(sp);}
-          b.onclick=()=>{ui.tab=k;void renderZeroLabModal();};
-          tabs.append(b);
+        for(const [k,btn] of Object.entries(tabBtns)){
+          btn.setAttribute("aria-selected",String(ui.tab===k));
+          if(k==="memory"){
+            btn.replaceChildren("기억 관리");
+            if(pendingCnt){const sp=document.createElement("span");sp.className="zae-badge";sp.textContent=String(pendingCnt);btn.append(sp);}
+          }
         }
 
-        const body=document.createElement("div");body.className="zae-mgr-body";
-
+        const frag=[];
         if(ui.tab==="installed"){
-          const bar=document.createElement("div");bar.className="zae-toolbar";
-          const chips=document.createElement("div");chips.className="zae-chips";
-          for(const k of ["all","common","romance","modern","fantasy"]){
-            const c=document.createElement("button");c.type="button";c.className="zae-chip"+(ui.genre===k?" on":"");c.textContent=ADDON_GENRE_LABELS[k];
-            c.onclick=()=>{ui.genre=k;void renderZeroLabModal();};chips.append(c);
-          }
+          const util=document.createElement("div");util.className="zae-utilbar";
+          const note=document.createElement("span");note.className="zae-utilbar-note";note.textContent="스위치를 켜면 플로팅 툴바에 아이콘이 표시돼요.";
           const acts=document.createElement("div");acts.className="zae-row";
           const impBtn=document.createElement("button");impBtn.type="button";impBtn.className="zae-btn sm";impBtn.innerHTML=ZAE_SVG.plus+"가져오기";impBtn.onclick=()=>openImportDialog();
           const guideBtn=document.createElement("button");guideBtn.type="button";guideBtn.className="zae-btn sm";guideBtn.textContent="AI 제작 가이드 복사";
           guideBtn.onclick=async()=>{try{await navigator.clipboard.writeText(ADDON_AI_GUIDE);showToast("제로랩 AI 제작 가이드를 복사했어요.");}catch(_){showToast("복사에 실패했어요.",true);}};
-          acts.append(impBtn,guideBtn);bar.append(chips,acts);body.append(bar);
+          acts.append(impBtn,guideBtn);util.append(note,acts);frag.push(util);
 
           const ids=Object.keys(m.presets||{});
           const presets=(await Promise.all(ids.map(id=>addonRawRead("preset."+id)))).filter(Boolean);
+          if(seq!==ui.renderSeq)return;
           const favs=new Set(rCfg.favorites||[]);
           const enabledSet=new Set(zl.enabledIds||[]);
-          const visible=presets
-            .filter(p=>ui.genre==="all"||(p.genres||[]).includes(ui.genre))
-            .sort((a,b)=>Number(favs.has(b.id))-Number(favs.has(a.id)));
-          if(!visible.length){
+          const sorted=presets.sort((a,b)=>Number(favs.has(b.id))-Number(favs.has(a.id)));
+          if(!sorted.length){
             const empty=document.createElement("div");empty.className="zae-card";
-            empty.innerHTML='<p style="margin:0;font-size:13.5px;color:#62707C;line-height:1.6">설치된 콘텐츠가 없어요. 둘러보기에서 공식 콘텐츠를 설치하거나 JSON 프리셋을 가져와 보세요.</p>';
-            body.append(empty);
+            empty.innerHTML='<p style="margin:0;font-size:13px;color:#62707C;line-height:1.6">설치된 콘텐츠가 없어요. 둘러보기에서 공식 콘텐츠를 설치하거나 JSON 프리셋을 가져와 보세요.</p>';
+            frag.push(empty);
           }else{
             const list=document.createElement("div");list.className="zae-list";
-            for(const p of visible){
-              const isOn=enabledSet.has(p.id);
-              const isFav=favs.has(p.id);
-              const recCnt=(rCfg.records||[]).filter(r=>r.presetId===p.id).length;
-              const icoUri=await resolveZeroLabIconUri(p,m);
+            for(const p of sorted){
+              let isOn=enabledSet.has(p.id);
+              let isFav=favs.has(p.id);
 
-              const card=document.createElement("article");card.className="zae-item";
-              const iHead=document.createElement("div");iHead.className="zae-item-head";
+              const row=document.createElement("article");row.className="zae-item";
               const icoBox=document.createElement("div");icoBox.className="zae-ico-box";
-              const icoImg=document.createElement("img");icoImg.src=icoUri;icoImg.alt=p.name;
+              const icoImg=document.createElement("img");icoImg.alt=p.name;
+              hydrateZeroLabIcon(icoImg,p,m);
               icoBox.append(icoImg);
 
               const meta=document.createElement("div");meta.className="zae-item-meta";
               const tRow=document.createElement("div");tRow.className="zae-item-title";
               const h4=document.createElement("h4");h4.textContent=p.name;
-              const tag=document.createElement("span");tag.className="zae-tag"+(isOn?" ok":"");tag.textContent=p._meta?.official?"공식":"사용자 제작";
+              const tag=document.createElement("span");tag.className="zae-tag"+(isOn?" ok":"");tag.textContent=p._meta?.official?"공식":"사용자";
               tRow.append(h4,tag);
               const descP=document.createElement("p");descP.className="zae-item-desc";descP.textContent=p.description;
               meta.append(tRow,descP);
+
+              const rightActs=document.createElement("div");rightActs.className="zae-item-acts";
+              const favBtn=document.createElement("button");favBtn.type="button";favBtn.className="zae-fav"+(isFav?" on":"");
+              favBtn.setAttribute("aria-label",isFav?"즐겨찾기 해제":"즐겨찾기");favBtn.innerHTML=isFav?ZAE_SVG.starFill:ZAE_SVG.star;
+              favBtn.onclick=async()=>{
+                if(!rid)return;
+                isFav=!isFav;
+                favBtn.classList.toggle("on",isFav);
+                favBtn.setAttribute("aria-label",isFav?"즐겨찾기 해제":"즐겨찾기");
+                favBtn.innerHTML=isFav?ZAE_SVG.starFill:ZAE_SVG.star;
+                try{
+                  await mutateRoomCfg(rid,rc=>{const s=new Set(rc.favorites||[]);if(isFav)s.add(p.id);else s.delete(p.id);rc.favorites=[...s];});
+                }catch(err){showToast(err.message||"즐겨찾기 저장 실패",true);}
+              };
+              const openB=document.createElement("button");openB.type="button";openB.className="zae-btn sm";openB.textContent="열기";
+              openB.onclick=()=>openAddonViewer(p);
 
               const pSw=document.createElement("button");pSw.type="button";pSw.className="zae-switch";
               pSw.setAttribute("role","switch");pSw.setAttribute("aria-checked",String(isOn));
@@ -9207,86 +9317,98 @@
                     const s=new Set(curZl.enabledIds||[]);
                     if(s.has(p.id))s.delete(p.id);else s.add(p.id);
                     curZl.enabledIds=[...s];
+                    isOn=s.has(p.id);
                   });
-                  await renderZeroLabModal();
+                  // Partial in-place DOM update: zero scroll reset!
+                  pSw.setAttribute("aria-checked",String(isOn));
+                  pSw.title=isOn?"플로팅 툴바에서 숨기기":"플로팅 툴바에 표시";
+                  tag.classList.toggle("ok",isOn);
                   await renderFloatingToolbar();
                 }catch(e){showToast(e.message||"상태 저장 실패",true);}
                 finally{pSw.disabled=false;}
               };
-              iHead.append(icoBox,meta,pSw);
-
-              const foot=document.createElement("div");foot.className="zae-item-foot";
-              const leftMeta=document.createElement("span");leftMeta.style.cssText="font-size:12.5px;color:#62707C";
-              leftMeta.textContent=`${isOn?"툴바 활성":"설치됨(비활성)"} · 기록 ${recCnt}`;
-              const rightActs=document.createElement("div");rightActs.style.cssText="display:flex;align-items:center;gap:6px";
-              const favBtn=document.createElement("button");favBtn.type="button";favBtn.className="zae-fav"+(isFav?" on":"");
-              favBtn.setAttribute("aria-label",isFav?"즐겨찾기 해제":"즐겨찾기");favBtn.innerHTML=isFav?ZAE_SVG.starFill:ZAE_SVG.star;
-              favBtn.onclick=async()=>{
-                if(!rid)return;
-                await mutateRoomCfg(rid,rc=>{const s=new Set(rc.favorites||[]);if(s.has(p.id))s.delete(p.id);else s.add(p.id);rc.favorites=[...s];});
-                void renderZeroLabModal();
-              };
-              const openB=document.createElement("button");openB.type="button";openB.className="zae-btn sm primary";openB.textContent="열기";
-              openB.onclick=()=>openAddonViewer(p);
-              rightActs.append(favBtn,openB);
-              foot.append(leftMeta,rightActs);
-
-              card.append(iHead,foot);
-              list.append(card);
+              rightActs.append(favBtn,openB,pSw);
+              row.append(icoBox,meta,rightActs);
+              list.append(row);
             }
-            body.append(list);
+            frag.push(list);
           }
         }else if(ui.tab==="catalog"){
+          triggerBackgroundCatalogSync(false);
           const top=document.createElement("div");top.className="zae-toolbar";
           const chips=document.createElement("div");chips.className="zae-chips";
           for(const k of ["all","common","romance","modern","fantasy"]){
             const c=document.createElement("button");c.type="button";c.className="zae-chip"+(ui.catGenre===k?" on":"");c.textContent=ADDON_GENRE_LABELS[k];
-            c.onclick=()=>{ui.catGenre=k;void renderZeroLabModal();};chips.append(c);
+            c.onclick=()=>{ui.catGenre=k;void renderZeroLabModal(false);};chips.append(c);
           }
-          const loadBtn=document.createElement("button");loadBtn.type="button";loadBtn.className="zae-btn primary sm";loadBtn.textContent=ui.catalog?"목록 새로고침":"공식 카탈로그 불러오기";
-          loadBtn.onclick=async()=>{loadBtn.disabled=true;try{ui.catalog=await fetchAddonCatalog();void renderZeroLabModal();}catch(e){showToast(e.message||"카탈로그 불러오기 실패",true);}finally{loadBtn.disabled=false;}};
-          top.append(chips,loadBtn);body.append(top);
-          if(!ui.catalog){
-            const hint=document.createElement("div");hint.className="zae-card";
-            hint.innerHTML='<p style="margin:0;font-size:13.5px;color:#62707C;line-height:1.6">버튼을 누를 때만 공식 카탈로그를 조회해요. 설치하지 않은 콘텐츠는 다운로드하지 않아요.</p>';
-            body.append(hint);
-          }else{
-            const listWrap=document.createElement("div");listWrap.className="zae-list";
-            const items=(ui.catalog.presets||[]).filter(entry=>ui.catGenre==="all"||(entry.genres||[]).includes(ui.catGenre));
-            for(const entry of items){
-              const inst=m.presets?.[entry.id];
-              const isUpToDate=inst&&inst.version===entry.version;
-              const icoUri=await resolveZeroLabIconUri(entry.iconKey||"custom",m);
-              const card=document.createElement("article");card.className="zae-item";
-              const iHead=document.createElement("div");iHead.className="zae-item-head";
-              const icoBox=document.createElement("div");icoBox.className="zae-ico-box";
-              const icoImg=document.createElement("img");icoImg.src=icoUri;icoImg.alt=entry.name;
-              icoBox.append(icoImg);
-              const meta=document.createElement("div");meta.className="zae-item-meta";
-              const tRow=document.createElement("div");tRow.className="zae-item-title";
-              const h4=document.createElement("h4");h4.textContent=entry.name;
-              const stTag=document.createElement("span");stTag.className="zae-tag "+(inst?(isUpToDate?"ok":"upd"):"");
-              stTag.textContent=inst?(isUpToDate?"설치됨":"업데이트 있음"):"미설치";
-              tRow.append(h4,stTag);
-              meta.append(tRow);
-              if(entry.description){const dp=document.createElement("p");dp.className="zae-item-desc";dp.textContent=entry.description;meta.append(dp);}
-              const b=document.createElement("button");b.type="button";b.className="zae-btn sm"+(isUpToDate?"":" primary");
-              b.textContent=inst?(isUpToDate?"다시 설치":"업데이트"):"설치";
-              b.onclick=async()=>{b.disabled=true;try{if(await installOfficialPreset(ui.catalog,entry)){showToast("콘텐츠를 설치했어요.");void renderZeroLabModal();void renderFloatingToolbar();}}catch(e){showToast(e.message||"설치 실패",true);}finally{b.disabled=false;}};
-              iHead.append(icoBox,meta,b);
+          const loadBtn=document.createElement("button");loadBtn.type="button";loadBtn.className="zae-btn sm";loadBtn.textContent=ui.catalogSyncing?"확인 중…":"최신 목록 확인";
+          loadBtn.disabled=ui.catalogSyncing;
+          loadBtn.onclick=async()=>{
+            loadBtn.disabled=true;loadBtn.textContent="확인 중…";
+            try{
+              ui.catalog=await fetchAddonCatalog(true);
+              showToast("최신 카탈로그를 반영했어요.");
+              void renderZeroLabModal(true);
+            }catch(e){showToast(e.message||"카탈로그 확인 실패",true);}
+            finally{loadBtn.disabled=false;loadBtn.textContent="최신 목록 확인";}
+          };
+          top.append(chips,loadBtn);frag.push(top);
+
+          // Immediately display live catalog -> cached catalog -> built-in official summary (never blank/blocking!)
+          const sourceList=ui.catalog?.presets||zl.cachedCatalog?.presets||ZEROLAB_OFFICIAL_SUMMARY;
+          const items=sourceList.filter(entry=>ui.catGenre==="all"||(entry.genres||[]).includes(ui.catGenre));
+          const listWrap=document.createElement("div");listWrap.className="zae-list";
+          for(const entry of items){
+            const inst=m.presets?.[entry.id];
+            const isUpToDate=Boolean(inst&&(!entry.version||inst.version===entry.version));
+            const row=document.createElement("article");row.className="zae-item zae-item-cat";
+            const iHead=document.createElement("div");iHead.className="zae-item-head";
+            const icoBox=document.createElement("div");icoBox.className="zae-ico-box";
+            const icoImg=document.createElement("img");icoImg.alt=entry.name;
+            hydrateZeroLabIcon(icoImg,entry.iconKey||entry.id,m);
+            icoBox.append(icoImg);
+
+            const meta=document.createElement("div");meta.className="zae-item-meta";
+            const tRow=document.createElement("div");tRow.className="zae-item-title";
+            const h4=document.createElement("h4");h4.textContent=entry.name;
+            const stTag=document.createElement("span");stTag.className="zae-tag "+(inst?(isUpToDate?"ok":"upd"):"");
+            stTag.textContent=inst?(isUpToDate?"설치됨":"업데이트"):"미설치";
+            tRow.append(h4,stTag);
+            meta.append(tRow);
+            if(entry.description){const dp=document.createElement("p");dp.className="zae-item-desc";dp.textContent=entry.description;meta.append(dp);}
+
+            const b=document.createElement("button");b.type="button";b.className="zae-btn sm"+(isUpToDate?"":" primary");
+            b.textContent=inst?(isUpToDate?"재설치":"업데이트"):"설치";
+            b.onclick=async()=>{
+              b.disabled=true;b.textContent="설치 중…";
+              try{
+                const liveCat=ui.catalog||(ui.catalog=await fetchAddonCatalog(false));
+                const liveEntry=(liveCat.presets||[]).find(x=>x.id===entry.id);
+                if(!liveEntry)throw Error("카탈로그에서 해당 콘텐츠를 찾지 못했어요.");
+                if(await installOfficialPreset(liveCat,liveEntry)){
+                  showToast(entry.name+" 설치 완료");
+                  void renderZeroLabModal(true);
+                  void renderFloatingToolbar();
+                }
+              }catch(e){showToast(e.message||"설치 실패",true);}
+              finally{b.disabled=false;b.textContent=inst?(isUpToDate?"재설치":"업데이트"):"설치";}
+            };
+            iHead.append(icoBox,meta,b);
+            row.append(iHead);
+            if(entry.sha256){
               const det=document.createElement("details");
-              det.innerHTML=`<summary style="font-size:12px;color:#62707C;cursor:pointer">상세 검증 정보</summary><div style="font-size:12px;color:#62707C;word-break:break-all;margin-top:6px">ID: ${addonEscHtml(entry.id)} · v${addonEscHtml(entry.version)} · SHA-256: ${addonEscHtml(String(entry.sha256||"").slice(0,16))}…</div>`;
-              card.append(iHead,det);
-              listWrap.append(card);
+              det.innerHTML=`<summary style="font-size:11.5px;color:#7B8793;cursor:pointer">상세 검증 정보</summary><div style="font-size:11.5px;color:#7B8793;word-break:break-all;margin-top:4px">ID: ${addonEscHtml(entry.id)} · v${addonEscHtml(entry.version||"")} · SHA-256: ${addonEscHtml(String(entry.sha256).slice(0,16))}…</div>`;
+              row.append(det);
             }
-            body.append(listWrap);
+            listWrap.append(row);
           }
+          frag.push(listWrap);
         }else{
           const infoBoxPaused=rid?await get("zetaMemory.v2.infoBoxPaused."+rid,false):false;
           if(infoBoxPaused){
             const warn=document.createElement("div");warn.className="zae-card";
             warn.innerHTML='<p style="margin:0;font-size:12.5px;color:#986022">현재 방은 상태창 보호로 본편 자동 주입이 생략되고 있어요(보관·열람은 가능).</p>';
-            body.append(warn);
+            frag.push(warn);
           }
           const items=mem.items||[];
           const approvedActive=items.filter(x=>x.status==="approved"&&!x.paused&&x.kind!=="private");
@@ -9298,16 +9420,16 @@
             previewLines.push(ln);usedChars+=ln.length+1;
           }
           prevCard.innerHTML=`<div class="zae-row"><strong style="font-size:14px">본편 주입 미리보기</strong><span class="zae-tag ${ADDON_MEMORY_INJECTION_ENABLED?"ok":"upd"}">${ADDON_MEMORY_INJECTION_ENABLED?"주입 활성":"베타 검증 대기(비활성)"}</span></div><p style="margin:0;font-size:12.5px;color:#62707C;line-height:1.55">승인된 제로랩 기억은 최대 ${ADDON_LIMITS.memoryMaxChars.toLocaleString()}자(또는 주입 예산의 10% 중 작은 값)까지 별도 섹션으로만 들어가며, 본편 설정이 항상 우선해요.</p><pre class="zae-pre">${addonEscHtml(previewLines.length?"[부가기능 기록]\n"+previewLines.join("\n"):"(승인되어 주입 대기 중인 기억이 없어요)")}</pre>`;
-          body.append(prevCard);
+          frag.push(prevCard);
 
           if(!items.length){
             const emp=document.createElement("div");emp.className="zae-card";
-            emp.innerHTML='<p style="margin:0;font-size:13.5px;color:#62707C">승인 대기 중이거나 반영 중인 제로랩 기억이 없어요.</p>';
-            body.append(emp);
+            emp.innerHTML='<p style="margin:0;font-size:13px;color:#62707C">승인 대기 중이거나 반영 중인 제로랩 기억이 없어요.</p>';
+            frag.push(emp);
           }else{
             for(const it of items){
               const c=document.createElement("article");c.className="zae-card";
-              c.innerHTML=`<div class="zae-row"><span class="zae-tag ${it.status==="approved"&&!it.paused?"ok":""}">${it.status==="approved"?(it.paused?"일시 중지":"승인됨"):"승인 대기"}</span><span style="font-size:12px;color:#62707C">${addonEscHtml(it.presetName||"")} · ${String(it.text||"").length}자</span></div><div style="font-size:13.5px;line-height:1.6">${addonEscHtml(it.text)}</div>`;
+              c.innerHTML=`<div class="zae-row"><span class="zae-tag ${it.status==="approved"&&!it.paused?"ok":""}">${it.status==="approved"?(it.paused?"일시 중지":"승인됨"):"승인 대기"}</span><span style="font-size:12px;color:#62707C">${addonEscHtml(it.presetName||"")} · ${String(it.text||"").length}자</span></div><div style="font-size:13px;line-height:1.6">${addonEscHtml(it.text)}</div>`;
               const actRow=document.createElement("div");actRow.className="zae-row";actRow.style.justifyContent="flex-end";
               const saveMem=async mut=>{
                 const mCur=await readAddonManifest();
@@ -9316,11 +9438,11 @@
                   mut(cur);await tx.stageWrite("memory."+rid,cur);
                   tx.manifest.rooms[rid]=tx.manifest.rooms[rid]||{bytes:0};
                 });
-                void renderZeroLabModal();
+                void renderZeroLabModal(true);
               };
               const editB=document.createElement("button");editB.type="button";editB.className="zae-btn sm";editB.textContent="수정";
               editB.onclick=()=>{
-                const ta=document.createElement("textarea");ta.rows=4;ta.maxLength=120;ta.value=String(it.text||"");
+                const ta=document.createElement("textarea");ta.className="zae-textarea";ta.rows=4;ta.maxLength=120;ta.value=String(it.text||"");
                 const cB=document.createElement("button");cB.type="button";cB.className="zae-btn";cB.textContent="취소";cB.onclick=closeSheet;
                 const sB=document.createElement("button");sB.type="button";sB.className="zae-btn primary";sB.textContent="저장";
                 sB.onclick=async()=>{
@@ -9342,27 +9464,35 @@
               }
               const delB=document.createElement("button");delB.type="button";delB.className="zae-btn sm";delB.textContent="삭제";
               delB.onclick=()=>saveMem(cur=>{cur.items=cur.items.filter(x=>x.id!==it.id);});
-              actRow.append(delB);c.append(actRow);body.append(c);
+              actRow.append(delB);c.append(actRow);frag.push(c);
             }
           }
         }
-        modal.append(head,tabs,body);
-        mgrBg.append(modal);
+        mgrBody.replaceChildren(...frag);
+        ui.lastRenderedTab=ui.tab;
+        if(preserveScroll)mgrBody.scrollTop=prevScroll;
       }
 
       function openImportDialog(){
-        const wrap=document.createElement("div");wrap.style.display="grid";wrap.style.gap="10px";
-        const area=document.createElement("textarea");area.rows=8;area.placeholder="제로랩 콘텐츠 프리셋 JSON을 붙여넣으세요.";
+        const wrap=document.createElement("div");wrap.style.display="grid";wrap.style.gap="12px";
+        const drop=document.createElement("label");drop.className="zae-file-drop";
+        const fname=document.createElement("span");fname.className="zae-file-name";fname.textContent="JSON 파일을 선택하거나 아래에 직접 붙여넣으세요.";
+        const pickTag=document.createElement("span");pickTag.className="zae-btn sm";pickTag.textContent="파일 선택";
         const fileIn=document.createElement("input");fileIn.type="file";fileIn.accept=".json,application/json";
-        fileIn.onchange=async()=>{const f=fileIn.files?.[0];if(f)area.value=await f.text();};
-        wrap.append(fileIn,area);
+        const area=document.createElement("textarea");area.className="zae-textarea";area.rows=9;area.placeholder="제로랩 콘텐츠 프리셋 JSON을 붙여넣으세요.";
+        fileIn.onchange=async()=>{
+          const f=fileIn.files?.[0];
+          if(f){fname.textContent=f.name;area.value=await f.text();}
+        };
+        drop.append(fname,pickTag,fileIn);
+        wrap.append(drop,area);
         const cancel=document.createElement("button");cancel.type="button";cancel.className="zae-btn";cancel.textContent="취소";cancel.onclick=closeSheet;
         const ok=document.createElement("button");ok.type="button";ok.className="zae-btn primary";ok.textContent="검증 후 설치";
         ok.onclick=async()=>{
           try{
             const raw=JSON.parse(area.value);
             const installed=await installUserPreset(raw,"로컬 가져오기");
-            if(installed){closeSheet();showToast("콘텐츠를 설치했어요.");void renderZeroLabModal();}
+            if(installed){closeSheet();showToast("콘텐츠를 설치했어요.");void renderZeroLabModal(true);}
           }catch(e){showToast(e.message||"콘텐츠 가져오기 실패",true);}
         };
         openSheet("사용자 콘텐츠 가져오기",wrap,[cancel,ok]);
@@ -9371,10 +9501,11 @@
       async function openUserIconPickerSheet(p){
         const m=await readAddonManifest();
         const grid=document.createElement("div");grid.className="zae-icon-grid";
-        const curKey=p._meta?.iconKey||"custom";
+        const curKey=resolveZeroLabIconKey(p);
         for(const [k,label] of Object.entries(ZEROLAB_ICON_LABELS)){
           const b=document.createElement("button");b.type="button";b.className="zae-icon-opt"+(curKey===k?" on":"");
-          const img=document.createElement("img");img.src=await resolveZeroLabIconUri(k,m);img.alt=label;
+          const img=document.createElement("img");img.alt=label;
+          hydrateZeroLabIcon(img,k,m);
           const sp=document.createElement("span");sp.textContent=label;
           b.append(img,sp);
           b.onclick=async()=>{
@@ -9389,7 +9520,7 @@
               p._meta={...(p._meta||{}),iconKey:k};
               closeSheet();showToast("아이콘을 변경했어요.");
               void renderFloatingToolbar();
-              if(ui.mgrOpen)void renderZeroLabModal();
+              if(ui.mgrOpen)void renderZeroLabModal(true);
             }catch(e){showToast(e.message||"아이콘 변경 실패",true);}
           };
           grid.append(b);

@@ -1,5 +1,33 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.5 실사용 로딩·먹통 수정 · 둘러보기 즉시 표시 · 스크롤 유지 · 팝업·관리화면·세로 툴바 개편 (Antigravity)
+
+- **브랜치 및 버전**: `beta` · `1.9.17-beta.5` (안정판 `main`, InfoBox 처리, 기존 기억 주입 방식, `ADDON_MEMORY_INJECTION_ENABLED = false`, 커플 타로 `v2.0.0` 디자인·79종 SVG 유지)
+- **실사용(`beta.4`) 제보 원인 및 수정 내용**
+  1. **로딩 지연 및 화면 먹통 근본 수정 (`zerobook.user.js`)**:
+     - 원인: `renderZeroLabModal()` 및 `renderFloatingToolbar()`가 모달을 마운트하기 전에 `for` 루프에서 `await resolveZeroLabIconUri()`를 직렬로 대기해, 네트워크가 느리거나 실패할 때 15초 타임아웃이 누적되며 UI 전체가 멈추는 문제가 있었음. 또한 `fetchAddonCatalog()`의 `.finally(...)` 파생 프로미스가 요청 실패 시 미처리 거부(unhandled rejection)를 유발했음.
+     - 수정: 0ms 동기 폴백(`getZeroLabIconSync()`) + 중복 요청 통합(`zeroLabIconInFlight`, `addonCatalogInFlight`, 타임아웃 12초) + 비차단 사후 치환(`hydrateZeroLabIcon()`) + 렌더 레이스 가드(`ui.renderSeq`) 도입. 카탈로그·아이콘 요청이 지연되거나 실패해도 모달 열기·탭 전환·닫기 등 모든 UI 조작이 즉시 반응.
+  2. **`둘러보기` 공식 카탈로그 즉시 표시**:
+     - 최소 목록 요약(`ZEROLAB_OFFICIAL_SUMMARY`, 6종)과 로컬 캐시(`m.zerolab.cachedCatalog`)를 우선 렌더링하여 별도 버튼 클릭 없이 `둘러보기` 진입 즉시 6종 공식 콘텐츠가 표시되도록 변경. 최신 카탈로그 동기화(`triggerBackgroundCatalogSync()`)는 비동기로 백그라운드 실행하며, 실제 프리셋·상세 리소스는 설치 시에만 지연 다운로드.
+  3. **스위치/즐겨찾기 조작 시 스크롤 초기화 방지**:
+     - 모달 외곽(`mgrModal`, `mgrHead`, `mgrTabs`, `mgrBody`)을 영구 DOM 셸로 유지하고, 개별 콘텐츠 ON/OFF 스위치와 즐겨찾기(`☆`/`★`) 클릭 시 목록 전체를 재렌더링하지 않고 해당 버튼 속성(`aria-checked`, `.on`)만 부분 갱신 + 플로팅 툴바만 갱신하도록 변경. 탭 재렌더링 시에도 `mgrBody.scrollTop`을 복원.
+  4. **팝업 UI 개선 (`.zae-sheet-bg`, `.zae-sheet`, `.zae-file-drop`, `.zae-textarea`)**:
+     - PC(`@media (min-width: 640px)`)에서 하단 시트가 아닌 화면 중앙 모달로 표시, 취소/설치 버튼 우측 하단 정렬.
+     - 관리 모달 위에 팝업이 겹칠 때 `.zae-sheet-bg.stacked`를 적용해 배경이 이중으로 과도하게 어두워지거나 흐려지지 않도록 개선.
+     - 기본 `<input type="file">` 노출을 제거하고 제로북 톤에 맞는 점선 파일 선택 영역(`.zae-file-drop`)과 테두리·패딩·배경이 정리된 JSON 입력창(`.zae-textarea`)으로 교체.
+  5. **컴팩트 콘텐츠 관리 화면 & 기존 설치 공식 프리셋 아이콘 복구**:
+     - `내 콘텐츠`를 과도한 여백·반복 구분선·`"툴바 활성 · 기록 0"` 문구 없는 간결한 단일 행 리스트로 정리하고 장르 필터 제거(장르 필터는 `둘러보기` 전용). `가져오기`와 `AI 제작 가이드 복사`는 상단 `.zae-utilbar`로 정돈.
+     - `ZEROLAB_OFFICIAL_ICON_MAP` 기반 `resolveZeroLabIconKey()` 폴백 추가로, `beta.1`~`beta.3`에서 설치되어 `resources.iconSvg`/`_meta.iconKey`가 없던 기존 `official.community-reaction` 등 공식 콘텐츠도 기존 설치 정보·기록을 유지한 채 전용 파스텔 아이콘으로 정상 표시.
+  6. **세로형 접이식 플로팅 툴바 (`#zlm-zerolab-bar`)**:
+     - 가로형에서 폭 `42px`의 슬림한 세로 캡슐형으로 전환(아이콘 `21px`, 버튼 `36×36px`, 세로 간격 최소화).
+     - 화면 하단부(`yPct > 0.5`)에서는 위쪽(`.zlb-bottom`), 상단부에서는 아래쪽으로 자동 펼침, 화면 높이 초과 시 내부 세로 스크롤(`max-height: min(54vh, 300px)`). 접힘/펼침 모든 상태에서 드래그 이동·위치/접힘 상태 저장 유지.
+- **수정된 파일**: `zerobook.user.js`, `tools/make-beta.cjs` (`BETA_NUM = "5"`), `zerobook-beta.user.js` (`1.9.17-beta.5`, 1,060,010B), `zerobook-ios-loader-beta.user.js` (29,708B), `tests/zerobook-addon-panel.cjs`, `HANDOFF.md`.
+- **검증 결과**
+  - **정적·단위·통합 테스트**: `node tools/make-beta.cjs` 통과, `node tests/run-all.cjs` **23/23 통과** (`tests/zerobook-addon-panel.cjs`에 오프라인/지연 카탈로그 비차단·`둘러보기` 즉시 6종 표시·스위치/즐겨찾기 클릭 시 `scrollTop` 유지·구버전 `official.community-reaction` 아이콘 매핑·세로 툴바 `.zlb-bottom` 방향·`내 콘텐츠` 장르 필터 미노출 회귀 테스트 추가).
+  - **실제 헤드리스 Chromium 시각 캡처 검증 (실제 `zerobook-beta.user.js` + 12종 파스텔 SVG, 구버전 `community-reaction` 시뮬레이션 포함)**: 데스크톱(960px)·모바일(390px) 컴팩트 `내 콘텐츠`(커뮤니티 반응 파스텔 아이콘 정상 표시), `둘러보기` 즉시 목록, PC 중앙 `사용자 콘텐츠 가져오기` 팝업(이중 어두워짐 없음·파일 선택 영역·우측 버튼 정렬), 세로형 플로팅 툴바(데스크톱 960px 및 모바일 320px 하단 위쪽 펼침·접힘 상태) 캡처 후 육안 검수 완료.
+  - **미검증**: 실제 `zeta-ai.io` 실기기(PC/iOS Safari/Android)에서의 실사용 로딩 속도, 터치 드래그, 다른 유저스크립트 버튼·입력창과의 공존, 실제 API 호출.
+- **다음 작업 시작 지점**: 실제 제타 환경에 `1.9.17-beta.5` 설치 후 제로랩 설정 열기/탭 전환 응답성, 스위치 연속 조작 시 스크롤 유지, PC 가져오기 팝업 중앙 배치, 세로형 플로팅 툴바 드래그·접기/펼치기 실측 확인.
+
 ## 2026-12-19 · beta.4 제로랩(Zero Lab) UI 개편 · 접이식 플로팅 툴바 · 파스텔 Streamline 아이콘 (Antigravity)
 
 - **브랜치 및 버전**: `beta` · `1.9.17-beta.4` (안정판 `main`, InfoBox 처리, 기존 기억 주입 방식, `ADDON_MEMORY_INJECTION_ENABLED = false`, 커플 타로 `v2.0.0` 디자인·79종 SVG 유지)

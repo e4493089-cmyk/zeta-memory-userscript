@@ -52,9 +52,12 @@ class FakeEl {
     this._innerHTML = "";
     this.listeners = {};
     this.parentNode = null;
+    this.scrollTop = 0;
     this.classList = new FakeClassList(this);
     if (this.tagName === "IFRAME") this.srcdoc = "";
   }
+  getBoundingClientRect() { return { left: 10, top: 10, width: 42, height: 120 }; }
+  focus() {}
   get innerHTML() { return this._innerHTML; }
   set innerHTML(v) {
     this._innerHTML = String(v);
@@ -122,6 +125,8 @@ const toasts = [];
 let currentRoom = "room-A";
 let refreshAddonsCalls = 0;
 let refreshPanelCalls = 0;
+let requestCalls = 0;
+let mockRequest = async () => { requestCalls++; throw Error("simulated-network-offline"); };
 
 const overlay = new FakeEl("div"); overlay.id = "zlm-overlay"; overlay.hidden = true;
 const tabContent = new FakeEl("div"); tabContent.className = "zlm-tab-content";
@@ -153,7 +158,8 @@ const ctx = vm.createContext({
   btoa: s => Buffer.from(s, "binary").toString("base64"),
   crypto: crypto.webcrypto,
   document: fakeDocument,
-  window: { visualViewport: { height: 700, addEventListener: () => {} } },
+  window: { innerWidth: 960, innerHeight: 700, addEventListener: () => {}, visualViewport: { height: 700, addEventListener: () => {} } },
+  request: opts => mockRequest(opts),
   navigator: { clipboard: { writeText: async () => {} } },
   confirm: () => true,
   EDITION: { id: "beta", catalogBranch: "beta" },
@@ -380,7 +386,62 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   assert.equal(Array.isArray(activeMem) || activeMem.length === 0, true);
   assert.equal(activeMem.length, 0, "getApprovedAddonMemories must return [] while ADDON_MEMORY_INJECTION_ENABLED is false");
 
-  console.log("PASS addon panel mount, rollback safety, user preset, and lifecycle tests");
+  // Test H (beta.5): Compact 내 콘텐츠 (no genre filter, has utilbar) & scrollTop preserved on switch/favorite toggle
+  const mgrBodyBefore = modalHost.querySelector(".zae-mgr-body");
+  assert.ok(mgrBodyBefore, "persistent .zae-mgr-body must exist");
+  assert.equal(modalHost.querySelectorAll(".zae-chip").length, 0, "내 콘텐츠 must NOT render genre filter buttons");
+  assert.ok(modalHost.querySelector(".zae-utilbar"), "내 콘텐츠 must render dedicated .zae-utilbar");
+  mgrBodyBefore.scrollTop = 180;
+  const firstRow = modalHost.querySelector(".zae-item");
+  const firstRowSwitch = firstRow?.querySelector(".zae-switch");
+  const firstRowFav = firstRow?.querySelector(".zae-fav");
+  assert.ok(firstRowSwitch && firstRowFav, "compact list row must have switch and favorite button");
+  await firstRowSwitch.click();
+  await flush();
+  assert.equal(modalHost.querySelector(".zae-mgr-body"), mgrBodyBefore, "toggling switch must NOT recreate .zae-mgr-body");
+  assert.equal(mgrBodyBefore.scrollTop, 180, "toggling switch must preserve scrollTop");
+  await firstRowFav.click();
+  await flush();
+  assert.equal(modalHost.querySelector(".zae-mgr-body"), mgrBodyBefore, "toggling favorite must NOT recreate .zae-mgr-body");
+  assert.equal(mgrBodyBefore.scrollTop, 180, "toggling favorite must preserve scrollTop");
+
+  // Test I (beta.5): Immediate 둘러보기 official catalog display even when network fails/delays
+  mockRequest = async () => { requestCalls++; await new Promise(r => setTimeout(r, 80)); throw Error("simulated-timeout"); };
+  const exploreTabBtn = modalHost.querySelectorAll('[role="tab"]').find(b => b.textContent === "둘러보기");
+  assert.ok(exploreTabBtn, "둘러보기 tab button must exist");
+  const t0 = Date.now();
+  await exploreTabBtn.click();
+  await flush();
+  assert.ok(Date.now() - t0 < 200, "switching to 둘러보기 must not block on slow/failing network");
+  assert.ok(modalHost.querySelectorAll(".zae-chip").length >= 5, "둘러보기 must render genre filter buttons");
+  assert.equal(modalHost.querySelectorAll(".zae-item").length, 6, "둘러보기 must immediately render all 6 official presets from built-in summary");
+  // Wait for background request to settle and ensure no crash / modal stays interactive
+  await new Promise(r => setTimeout(r, 100));
+  const myTabBtn = modalHost.querySelectorAll('[role="tab"]').find(b => b.textContent === "내 콘텐츠");
+  await myTabBtn.click();
+  await flush();
+  assert.equal(modalHost.querySelectorAll(".zae-item").length, 1, "switching back to 내 콘텐츠 after failed catalog sync must remain responsive");
+
+  // Test J (beta.5): Legacy installed official preset (without iconSvg or _meta.iconKey) resolves real pastel iconKey
+  const legacyCommunity = { id: "official.community-reaction", version: "1.0.0", name: "커뮤니티 반응", resources: {} };
+  assert.equal(ctx.resolveZeroLabIconKey(legacyCommunity), "community", "legacy official.community-reaction must map to 'community' iconKey, not 'custom'");
+  assert.equal(ctx.resolveZeroLabIconKey("official.couple-tarot"), "tarot", "official.couple-tarot must map to 'tarot'");
+
+  // Test K (beta.5): Vertical floating toolbar edge-aware upward/downward expansion (.zlb-bottom)
+  await ctx.mutateAddon(null, async tx => {
+    const zl = ctx.ensureZeroLabState(tx.manifest);
+    zl.enabled = true;
+    zl.toolbar.yPct = 0.85;
+  });
+  await ctx.__getAddonInst().refresh();
+  assert.equal(bar.classList.contains("zlb-bottom"), true, "vertical toolbar in bottom half (yPct=0.85) must expand upward (.zlb-bottom)");
+  await ctx.mutateAddon(null, async tx => {
+    ctx.ensureZeroLabState(tx.manifest).toolbar.yPct = 0.2;
+  });
+  await ctx.__getAddonInst().refresh();
+  assert.equal(bar.classList.contains("zlb-bottom"), false, "vertical toolbar in top half (yPct=0.2) must expand downward");
+
+  console.log("PASS addon panel mount, rollback safety, user preset, and beta.5 lifecycle tests");
 })().catch(e => {
   console.error(e);
   process.exit(1);
