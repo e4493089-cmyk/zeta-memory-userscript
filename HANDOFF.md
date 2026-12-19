@@ -1,5 +1,38 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.2 애드온 마운트 연결 복구·자체 교차 검토·공식 6종 v1.1.0 고도화 (Antigravity)
+
+- **브랜치 및 버전**: `beta` · `1.9.17-beta.2` (안정판 `main` 미수정, InfoBox 주입 생략 정책 및 `ADDON_MEMORY_INJECTION_ENABLED = false` 유지)
+- **발견된 문제와 수정 내용 (자체 교차 검토 및 실사용 제보 반영)**
+  1. **[긴급 실사용 버그] 애드온 탭에 신규 관리 화면 미표시 (`1.9.17-beta.1`)**:
+     - 원인: `zerobook.user.js`의 `selectArchiveTab()`에서 `initAddonEngine(overlay.querySelector("#zlm-addon-engine"))` 호출이 누락되어 `#zlm-addon-engine`이 마운트되지 않았음. 또한 `openPanel()`에서 애드온 탭 재진입 시 동기화와 `onRoomChange()` 시 열린 뷰어 정리가 없었음.
+     - 수정: `selectArchiveTab()`과 `openPanel()`에 `initAddonEngine(...)` 호출 연결, `addonEngineInitPromise` 잠금으로 동시/중복 초기화 방지, `onRoomChange()`에서 `addonEngineInst?.onRoomChange?.()` 호출해 진행 중인 생성 취소·뷰어 닫기·허브 새로고침 처리.
+  2. **[중대한 데이터 손실 위험] `mutateAddon()` 롤백 시 기존 덮어쓴 키 삭제 결함**:
+     - 원인: 기존 `mutateAddon()`이 실패 시 `staged` 배열의 모든 키에 `addonRawDelete()`를 호출하여, 프리셋 업데이트나 방 기록 갱신 도중 실패할 경우 기존 사용자 데이터가 삭제될 수 있었음. 또한 `installOfficialPreset()`이 `preset.<id>`를 2회 기록하고, 기록 저장 시 50건 초과분을 사용자 동의 없이 `.slice()`로 절삭했음.
+     - 수정: `mutateAddon()`이 쓰기 전 기존 값을 `prevValues`에 스냅샷해 롤백 시 기존 키는 원복·신규 키만 삭제하고 `origManifest`를 복구하도록 수정. `installOfficialPreset()`의 중복 쓰기 제거. 기록 저장 전 프리셋당 50건·방당 2MiB 한도를 명시적 오류로 차단(동의 없는 자동 삭제 제거).
+  3. **저장소 이름 변경 반영 (`zeta-memory-userscript` → `zeta-zerobook`)**:
+     - `zerobook.user.js`, `zerobook-ios-loader.user.js`, `zerobook-refine.user.js`, `tools/make-beta.cjs`(구 저장소명 잔류 시 빌드 실패 가드 추가), `connect/README.md`, `docs/zerobook-axiomatic-audit.md`, 로컬 `git remote origin` 주소 갱신. `@namespace`·내부 저장소 키·IndexedDB 식별자는 기존 데이터 호환을 위해 보존. UI 내 `메모리 저장소` 문구는 전수 검색 결과 0건 확인.
+  4. **보안·UI·모바일 보완**:
+     - `validateAddonCss()` 줄바꿈 이스케이프·`image()` 차단 추가, `validateAddonPreset()` 설치 시 `<svg`/`<math`/`<audio`/`<video`/외부 URL 거부 강화, `diagnosticEnvironment()`에 `edition` 추가 및 `ownDiagnosticError()`에 `zerobook-beta.user.js` 패턴 추가.
+     - 허브/뷰어 UI: 방별 즐겨찾기(★) 토글, 방별 숨기기(설치 여부 vs 사용 여부 구분), 둘러보기 장르 필터·설치/업데이트 상태 배지, 뷰어 이전 기록 선택 `<select>`·단건 삭제·생성 중 취소 오버레이·방 이동 중 저장 차단, 사용자 프리셋 인앱 JSON 편집(실시간 검증), 기억 탭 인라인 수정 및 `[부가기능 기록]` 주입 미리보기, `visualViewport` 기반 모바일 가상 키보드 시트 높이 대응, `ADDON_AI_GUIDE`에 복사 즉시 동작하는 최소 유효 JSON 예제 추가.
+  5. **공식 애드온 6종 `v1.1.0` & 타로 78장 고유 의미 고도화**:
+     - `addons/resources/tarot-78.json`: 마이너 아르카나 56장 전 카드의 정·역방향 의미를 고유한 카드별 의미로 전면 개편(78장 중 중복 0건).
+     - `addons/couple-tarot`: `새 카드 뽑기`(`draw`)와 `카드 유지 재해석`(`regenerate`) 분리, 역방향 시각적 구분 강화.
+     - `addons/unsent-letter`: 시대별 편지지 4종(`빈티지`/`현대`/`동양 서찰`/`양피지`) 선택 및 미발송 가상 기록 구분 배지 추가.
+     - `community-reaction`·`sumone`·`secret-diary`·`relationship-recap`: 말투 반복/프롬프트 복창 방지, 비연인 관계 지원, 캐릭터별 문체·인지 경계 강화, 없는 통계/변화 생성 금지 보강.
+     - `addons/catalog.json` `deploy: 2` 재발행(커밋 `073f045` 고정 SHA-256).
+- **변경된 파일 및 주요 함수**
+  - `zerobook.user.js` (`selectArchiveTab`, `openPanel`, `onRoomChange`, `mutateAddon`, `installOfficialPreset`, `validateAddonCss`, `validateAddonPreset`, `initAddonEngine`, `ADDON_AI_GUIDE`)
+  - `tools/make-beta.cjs` (`BETA_NUM = "2"`, 구 저장소명 가드), `zerobook-beta.user.js` (`1.9.17-beta.2`), `zerobook-ios-loader-beta.user.js`
+  - `tests/zerobook-addon-panel.cjs` (신규 통합 테스트), `addons/*/preset.json`, `addons/resources/tarot-78.json`, `addons/catalog.json`
+- **검증 결과 (단계별 구분)**
+  - **정적·단위·통합 테스트 (모의 DOM/VM)**: `node tools/make-beta.cjs` 통과, `node tests/run-all.cjs` **22/22 통과** (기존 21개 + 신규 `zerobook-addon-panel.cjs`: 실제 `zerobook-beta.user.js` 기준 최초 진입·동시 중복 초기화 방지·탭 재진입·패널 닫기/열기·방 이동·사용자 제작 프리셋 전체 생애주기·롤백 안전성·기억 주입 잠금 검증).
+  - **실제 헤드리스 Chromium 렌더링 검증 (모의 데이터, 오프라인)**: `zerobook-beta.user.js`의 실제 `renderAddonTemplate`·`sanitizeAddonHtml`(실제 `DOMParser`)·`validateAddonCss`·`<iframe sandbox="">`·엄격한 CSP로 공식 6종 전부 정상 렌더링 확인(외부 URL 0건, CSS 오류 0건).
+  - **미검증 (실제 제타 로그인·실기기 필요)**: 실제 `zeta-ai.io` 페이지에서 `1.9.17-beta.2` 설치 후 애드온 탭 표시 확인, 실제 API 호출 생성 품질, iOS Safari·Android 모바일 실기기 가상 키보드/터치 확인, 썸원 실사용 기억 주입·복제문 제거 확인(`ADDON_MEMORY_INJECTION_ENABLED = false` 유지 중).
+- **미해결 사항 및 다음 작업 시작 지점**
+  1. 사용자가 실제 제타 환경에 `beta` 브랜치의 `zerobook-beta.user.js` (`1.9.17-beta.2`)를 설치해 애드온 탭 표시, 공식 카탈로그(`deploy: 2`) 설치, 6종 생성 및 모바일 UX를 실측 검증.
+  2. 실측 피드백 반영 후, 썸원 기억 주입·복제문 제거 검증을 별도 단계로 진행해 `ADDON_MEMORY_INJECTION_ENABLED` 활성화 여부 결정.
+
 ## 2026-12-19 · beta 브랜치 애드온 엔진·베타 환경·공식 6종 프리셋 1차 구현 (Antigravity)
 
 - **브랜치 및 기준 커밋**: `beta` (안정판 `main` `9e78eec` v1.9.17에서 분기, `main` 미수정)
