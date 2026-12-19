@@ -1,7 +1,7 @@
 {
   "catalogVersion": 1,
-  "deploy": 4,
-  "commit": "d9f14295afa66c240d0744d5c7124c2fbef8992b",
+  "deploy": 5,
+  "commit": "95598acd7e8a629c6d55b400c3b676c051b987bf",
   "icons": {
     "coffee": {
       "file": "addons/resources/icons/coffee.svg",
@@ -82,7 +82,7 @@
     },
     {
       "id": "official.couple-tarot",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "minEngine": 1,
       "name": "커플 타로 · 운세",
       "description": "78장 미니멀 타로 일러스트, 순차 공개와 서사 맞춤 연애·관계 리딩",
@@ -96,7 +96,7 @@
         "fantasy"
       ],
       "file": "addons/couple-tarot/preset.json",
-      "sha256": "0e1a6a1cdf130f84d9aeae0fdfcbe0cd365a0582db8b453fbd7ab165204a953d",
+      "sha256": "17cb7f943e3da462cffd4afe6d417d0f2f388293665bb781aecc5e37ba399744",
       "resources": {
         "cards": {
           "file": "addons/resources/tarot-78.json",
@@ -507,7 +507,7 @@
     },
     {
       "id": "official.unsent-letter",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "minEngine": 1,
       "name": "보내지 못한 편지",
       "description": "왁스 실링을 열어 읽는 2인칭 고백 편지",
@@ -520,7 +520,7 @@
         "fantasy"
       ],
       "file": "addons/unsent-letter/preset.json",
-      "sha256": "57d5fb3959f4484fc693203a65164425ceaf89898f750dea72ac699bb426691f",
+      "sha256": "55a574ff6448c3655a3c74523e3688fcf1c96c75b6e9735d5680b7e5a4f1b2c1",
       "resources": {
         "seal": {
           "file": "addons/resources/letter-seal.svg",

@@ -43,7 +43,7 @@ const answers = {
     quotes: [{ who: "가상 A", text: "물 마셔.", note: "걱정을 숨긴 한마디" }], views: [{ who: "가상 A", tone: "조심스러움", body: "더 다가가고 싶지만 아직 망설인다." }], promises: ["다음엔 노을 보러 오기"] },
   "official.secret-diary": { date: "6월 20일 토요일", weather: "바람 많음", page: "<p>오늘은 바닷가를 걸었다. <span class=\"crossed\">아무 일도</span> 별일 아닌 척했지만 마음이 계속 시끄러웠다.</p><p class=\"small-hand\">물병을 건넬 때 손이 떨린 걸 들켰을까.</p>", memo: "   " },
   "official.sumone": { dayLabel: "DAY 12", question: "요즘 가장 고마웠던 순간은?", userName: "나", userAnswer: "물병 건네줬을 때", charName: "가상 A", charAnswer: "같이 걸어 준 것 자체가 고마웠어.", memoryCandidates: ["둘은 바닷가 산책을 좋아한다."] },
-  "official.unsent-letter": { page: "<p>보내지 못한 편지를 쓴다. 오늘 바닷가에서 하지 못한 말이 많았다.</p><p class=\"small-hand\">다음에는 먼저 말할게.</p>" }
+  "official.unsent-letter": { to: "가상 B", from: "가상 A", date: "6월 20일 밤", hint: "바닷가에서 끝내 건네지 못한 말", ps: "P.S. 다음엔 우산 하나만 챙겨 와.", page: "<p>보내지 못한 편지를 쓴다. 오늘 바닷가에서 하지 못한 말이 많았다. <span class=\"crossed\">별일 아니라고</span> 사실은 계속 신경 쓰였다.</p><p class=\"small-hand\">다음에는 먼저 말할게.</p>" }
 };
 
 const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -70,7 +70,7 @@ const store=new Map();
 const panelSheets=[];
 let currentRoom="room-A",askDelay=0;
 const H={log:[],reads:0,writes:0,requests:0};
-const EDITION={id:"beta",catalogBranch:"beta"},ADDON_ENGINE_VERSION=1,ZEROBOOK_VERSION="1.9.17-beta.6 harness";
+const EDITION={id:"beta",catalogBranch:"beta"},ADDON_ENGINE_VERSION=1,ZEROBOOK_VERSION="1.9.17-beta.7 harness";
 const CARD_TYPES={fixed:"고정 설정",milestone:"이정표",spine:"핵심 서사",episode:"날짜별 에피소드",knowledge:"인지·비밀",place:"장소·조직",world:"세계관",event:"사건 로그",character:"인물 카드",relation:"인물 관계",item:"중요 물품",lore:"세계관 자료",keyword:"키워드북",thread:"미해결 떡밥",quote:"중요 대사",speech:"호칭·말투",state:"현재 상태",ooc:"OOC 보관함"};
 const DIAG_ENUMS={reason:["response-format","storage-unavailable","api-auth-or-key","timeout","network","other"]};
 const inChatFrame=false,encoder=new TextEncoder();

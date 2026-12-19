@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 Beta
 // @namespace    https://zeta-ai.io/zerobook-beta
-// @version      1.9.17-beta.6
+// @version      1.9.17-beta.7
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -40,7 +40,7 @@
   const EDITION = Object.freeze({
     id: "beta",
     title: "제로북 Beta",
-    versionSuffix: "-beta.6",
+    versionSuffix: "-beta.7",
     vaultName: "ZETA-Archive-Encrypted-Beta",
     bridge: "zeta-memory-frame-v2-beta",
     otherBridge: "zeta-memory-frame-v2",

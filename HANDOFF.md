@@ -1,5 +1,35 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.7 프리셋 수정(타로 안내 문구·편지 4종 종이 테마) · 카탈로그 deploy=5 · 미캡처/4종 하네스 검증 (Antigravity)
+
+- **브랜치 및 버전**: `beta` · `1.9.17-beta.7` (기준 `7fd4215`, `main` `c168f4b` v1.9.20 미수정, `ADDON_MEMORY_INJECTION_ENABLED = false` 및 모든 보호 정책 유지)
+- **안정판(`main` v1.9.20) InfoBox 코드 검토 결과**
+  - `infoBoxMarkdown()`, `trailingAssets()`, `trailingInfoBoxes()`, `journalTextTarget()` 코드 대조 결과 다중 인물·다중 상태창·에셋 직후 상태창 구조는 현재 구현으로 처리되며, 저장 후 재조회 불일치 시 원문 복원 및 방별 `infoBoxBlockPaused` 차단으로 보호됨.
+  - 라벨/값의 `:`, 줄바꿈, 백틱 포함 시 제타 서버 파서 동작과 4가지 실전 시나리오는 로그인 제타 실측이 필요하여 **미검증** 상태(추측 수정 금지 원칙에 따라 `main` 미변경).
+- **베타(`beta.7`) 변경 내용**
+  1. **커플 타로 프리셋 `v2.0.1` (`addons/couple-tarot/preset.json`)**:
+     - `template.empty` 안내 문구의 `'새 카드 뽑기'`를 실제 첫 단계 버튼 명칭인 `'카드 뽑기'`로 통일.
+  2. **보내지 못한 편지 프리셋 `v1.1.1` (`addons/unsent-letter/preset.json`)**:
+     - `template.main`의 봉투(`.env`)와 개봉 편지지(`.sheet`)에 `paper-{{state.paper}}` 클래스 연결.
+     - 미사용 `.letter.*` 규칙을 제거하고 `state.paper.values`에 선언된 4종(`.paper-vintage`, `.paper-modern`, `.paper-eastern`, `.paper-royal`) 전용 CSS 추가. `extractTemplateClasses()`가 선언된 4개 값만 허용함을 테스트로 확인.
+  3. **공식 카탈로그 재배포 (`addons/catalog.json`, `deploy: 5`, 커밋 `95598ac`)**:
+     - `tools/addons-release.cjs`로 프리셋 커밋(`95598ac`) 고정 및 SHA-256 갱신.
+     - `tools/make-beta.cjs` `BETA_NUM`을 `7`로 올려 `zerobook-beta.user.js` (`1.9.17-beta.7`, 1,084,101B) 및 `zerobook-ios-loader-beta.user.js` (29,708B) 재생성.
+  4. **커뮤니티 반응 필터 의혹 확인**:
+     - `addons/community-reaction/preset.json` (`state.tab.default = "전체"`)과 `zerobook.user.js` (`openAddonViewer`, `startGeneration`, `addRecordToView`, `paintViewer`) 전수 검토 및 하네스 생성 확인 결과, 생성 직후 자동으로 `"화제"`로 전환되는 코드 경로는 없음(하네스 재현 불가, 생성 직후 `전체` 활성 및 전 게시글 표시 정상). 생성 전 사용자가 `"화제"` 칩을 누른 상태로 생성한 경우에만 `stateSnap.tab`이 저장·유지됨.
+  5. **본체 크기 점검**:
+     - v1.9.17 대비 `+17.56%` (`+161,892B`: 엔진 블록 `148.4KB`, CSS `16.9KB`, 미사용 CSS 클래스 `0건`, 중복 CSS 선택자 `0건`, 미사용 함수 `0건`). 보안·기능·공통 알림·InfoBox 보호를 약화하지 않고 15% 이하로 줄이는 것은 불가하므로 `tests/zerobook-addon-engine.cjs`의 20% 경계값을 유지.
+- **검증 결과**
+  - **자동 테스트**: `node tests/run-all.cjs` **24/24 통과** (`tests/zerobook-official-presets.cjs`에 타로 빈 화면 문구, 편지 4종 `paper-*` 동적 클래스 허용·비선언 클래스 거부, 나머지 4종 출력 검증·렌더링 회귀 테스트 추가).
+  - **하네스 실제 Chromium 렌더링 캡처 (`tests/ui/build-zerolab-harness.cjs`, 오프라인 가상 AI 응답)**:
+    - 미캡처 화면 2종: 0개 설치 상태(390px 모달 빈 안내 + 320px 툴바 설정 버튼), 다수 설치 8종(공식 6종 + 사용자 제작 2종, 390px 모달 + 320px 세로 툴바).
+    - 수정 프리셋: 커플 타로 `v2.0.1` 빈 화면(`'카드 뽑기'` 일치), 보내지 못한 편지 `v1.1.1` 동양 서찰 봉투·양피지 개봉·현대 편지지 개봉.
+    - 나머지 4종 생성·저장·렌더링(관계 결산·비밀 일기·썸원·보내지 못한 편지) 및 커뮤니티 반응 생성 직후 `전체` 필터 칩 활성 확인.
+  - **실제 제타 / 실기기 (미검증)**:
+    - 안정판 v1.9.20 InfoBox 4종 실사용 테스트(다중 인물·다중 상태창·에셋 직후·특수문자 `:`, 줄바꿈, 백틱).
+    - 베타 `beta.7` 나머지 4종 실제 API 생성 확인, 실제 GM 저장소 성능 실측, iOS Safari(베타 iOS 로더)·Android 실기기 드래그/회전/키보드/안전 영역/타 유저스크립트 공존.
+- **다음 작업 시작 지점**: 실제 로그인 제타 환경에서 (1) 안정판 v1.9.20 InfoBox 4종 엣지케이스 실측, (2) 베타 `1.9.17-beta.7` 카탈로그 `deploy: 5` 업데이트 후 타로·편지 4종 종이 테마 및 나머지 4종 실제 API 생성·GM 저장소 성능·iOS/Android 실기기 확인.
+
 ## 2026-12-19 · beta.6 InfoBox 이식 · 제로랩 생성 오류 수정 · 뷰어·툴바·로딩·공통 오류 알림 (Claude)
 
 - 기준 `beta` `7f33c97`(beta.5 복구 + 뷰어 생성 가드·툴바 복원). `main`은 수정하지 않음(1.9.17 그대로)

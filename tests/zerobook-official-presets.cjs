@@ -104,19 +104,46 @@ assert.equal(new Set(drawn3.map(c => c.id)).size, 3);
   });
   assert.ok(tarotHtml.includes(drawn3[0].ko) && tarotHtml.includes("타로 카드 뒷면"), "tarot sequential reveal must show 1 front and 2 backs");
 
-  const letterClosed = ctx.renderAddonTemplate(presets.get("official.unsent-letter").p.template.main, {
-    state: { opened: false },
+  const tarotEmpty = presets.get("official.couple-tarot").p.template.empty;
+  assert.ok(tarotEmpty.includes("'카드 뽑기'") && !tarotEmpty.includes("'새 카드 뽑기'"), "tarot empty hint must match first button '카드 뽑기'");
+
+  const letterPreset = presets.get("official.unsent-letter").p;
+  const letterAllowed = ctx.extractTemplateClasses(letterPreset.template.main, letterPreset);
+  for (const paper of ["vintage", "modern", "eastern", "royal"]) {
+    assert.ok(letterAllowed.has("paper-" + paper), `unsent-letter must allow declared paper-${paper}`);
+  }
+  assert.equal(letterAllowed.has("paper-arbitrary"), false, "unsent-letter must not allow undeclared paper class");
+
+  const letterClosed = ctx.renderAddonTemplate(letterPreset.template.main, {
+    state: { opened: false, paper: "eastern" },
     resources: { seal: "data:image/svg+xml;base64,AA==", stamp: "data:image/svg+xml;base64,BB==" },
     output: { to: "하은", from: "서도윤", date: "10월 14일", hint: "봉인됨", page: "<p>안녕</p>" }
   });
-  assert.ok(letterClosed.includes("왁스 봉인") && !letterClosed.includes("From."));
+  assert.ok(letterClosed.includes("왁스 봉인") && letterClosed.includes("paper-eastern") && !letterClosed.includes("From."));
 
-  const letterOpened = ctx.renderAddonTemplate(presets.get("official.unsent-letter").p.template.main, {
-    state: { opened: true },
+  const letterOpened = ctx.renderAddonTemplate(letterPreset.template.main, {
+    state: { opened: true, paper: "royal" },
     resources: { seal: "data:image/svg+xml;base64,AA==", stamp: "data:image/svg+xml;base64,BB==" },
     output: { to: "하은", from: "서도윤", date: "10월 14일", ps: "추신", page: "<p>안녕</p>" }
   }, { htmlField: "page", allowedClasses: ["crossed", "small-hand"] });
-  assert.ok(letterOpened.includes("From. 서도윤") && letterOpened.includes("추신"));
+  assert.ok(letterOpened.includes("From. 서도윤") && letterOpened.includes("추신") && letterOpened.includes("paper-royal"));
+
+  // Validate & render remaining 4 official presets end-to-end
+  const sampleOutputs = {
+    "official.relationship-recap": { rangeLabel: "최근 30턴", headline: "가까워진 거리", tags: ["설렘"], summary: "요약", timeline: [{ point: "초반", title: "만남", desc: "인사" }], quotes: [{ who: "가상 A", text: "안녕", note: "첫마디" }], views: [{ who: "가상 A", tone: "차분", body: "기억" }], promises: ["다시 만나기"] },
+    "official.secret-diary": { date: "6월 20일", weather: "맑음", page: "<p>일기 본문</p>", memo: "짧은 메모" },
+    "official.sumone": { dayLabel: "DAY 1", question: "오늘 기분은?", userName: "나", userAnswer: "좋아", charName: "가상 A", charAnswer: "나도 좋아", memoryCandidates: ["오늘 기분이 좋았다."] },
+    "official.unsent-letter": { to: "가상 B", from: "가상 A", date: "6월 20일", hint: "봉투 힌트", ps: "추신", page: "<p>편지 본문</p>" }
+  };
+  for (const [id, sample] of Object.entries(sampleOutputs)) {
+    const p = presets.get(id).p;
+    const parsed = ctx.parseAndValidateAddonOutput(JSON.stringify(sample), p);
+    assert.ok(parsed && parsed.data, `${id} must validate sample output`);
+    const st = {};
+    for (const [k, v] of Object.entries(p.state || {})) st[k] = v.default;
+    const rendered = ctx.renderAddonTemplate(p.template.main, { state: st, output: parsed.data, resources: {} }, p.output.mode === "html" ? { htmlField: p.output.field, allowedClasses: p.output.classes || [] } : {});
+    assert.ok(rendered.length > 20, `${id} must render non-empty HTML`);
+  }
 }
 
 // 4. Verify addons/catalog.json if present
