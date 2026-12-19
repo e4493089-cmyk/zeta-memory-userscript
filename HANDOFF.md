@@ -1,5 +1,11 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.9 v1.9.22 수정 이식 (Claude)
+
+- `main` v1.9.22(`294df6c`)의 Firefox 잠금 대체 경로(`pageLockHold`, `webLocksUnusable`, `lock-fallback`)와 `content-blocked` 분류를 beta 원본에 이식. 제로랩·베타 분리 값은 유지
+- `BETA_NUM` 9 → `1.9.17-beta.9`, iOS 베타 로더 `1.1.6-beta.9`. `node tests/run-all.cjs` 24/24
+- 미검증: Android Firefox 실기기
+
 ## 2026-12-19 · beta.8 실사용 검증·발견 오류 수정, 안정판 v1.9.21 (Claude)
 
 - 기준: `main` `c168f4b`(v1.9.20), `beta` `0ce981c`(beta.7)

@@ -11,6 +11,26 @@ async function check(src){
   const work=()=>api.serializedMutation("archive-state",async()=>{await new Promise(r=>setTimeout(r,2));events.push("write");return 7});
   const values=await Promise.all([work(),work()]);
   ok(values.join()==="7,7"&&events.join()==="lock,write,release,lock,write,release","lock lifetime");
+  // v1.9.22: Android Firefox refuses the sandbox Promise the lock callback returns
+  // ("Permission denied to access property then"). The work must still run exactly once,
+  // its result must reach the caller, and later calls skip the unusable lock.
+  {
+    const denied=()=>Error('Permission denied to access property "then"');
+    let lockCalls=0,writes=0;
+    const ffAfter={async request(name,opts,cb){lockCalls++;const r=cb({name});void r;await Promise.resolve();throw denied();}};
+    const a=Function("navigator","const mutationQueues=new Map();"+cut("  function serializedMutation(","  function patchSettings(")+"return {serializedMutation,requestBookLock}")({userAgent:"Firefox/162",locks:ffAfter});
+    const save=()=>a.serializedMutation("archive-state",async()=>{writes++;return "saved"});
+    ok(await save()==="saved"&&writes===1,"work that already ran returns its own result");
+    ok(await save()==="saved"&&writes===2&&lockCalls===1,"later calls skip the refused lock");
+    let beforeCalls=0,beforeWrites=0;
+    const ffBefore={async request(){beforeCalls++;throw denied();}};
+    const b=Function("navigator","const mutationQueues=new Map();"+cut("  function serializedMutation(","  function patchSettings(")+"return {serializedMutation,requestBookLock}")({userAgent:"Firefox/162",locks:ffBefore});
+    const carrier=await b.requestBookLock(ffBefore,"zeta-memory-carrier:r",{mode:"exclusive",ifAvailable:true},lock=>{beforeWrites++;return lock?"ran":"busy"});
+    ok(carrier==="ran"&&beforeWrites===1,"refused before the callback: run once with a fallback lock");
+    const other={async request(){throw Error("AbortError")}};
+    const c=Function("navigator","const mutationQueues=new Map();"+cut("  function serializedMutation(","  function patchSettings(")+"return {serializedMutation,requestBookLock}")({userAgent:"Firefox/162",locks:other});
+    await reject(c.requestBookLock(other,"x",{},()=>"never"));
+  }
   let runs=0;
   await reject(api.serializedMutation("settings",async()=>{runs++;throw Error("failed")}));
   ok(runs===1&&await work()===7,"single execution and recovery");
