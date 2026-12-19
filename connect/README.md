@@ -4,7 +4,7 @@
 
 ## 시작하기
 
-1. Windows에 [Node.js 24 이상](https://nodejs.org/)과 [Git](https://git-scm.com/download/win)이 필요합니다. [저장소 ZIP](https://github.com/e4493089-cmyk/zeta-memory-userscript/archive/refs/heads/main.zip)을 풀고 connect 폴더에서 start.cmd를 실행하세요. 처음에만 GitHub의 OpenAI DevKit과 npm 의존성을 받아 빌드합니다. sdk 폴더는 설치 전용으로 비워 두세요.
+1. Windows에 [Node.js 24 이상](https://nodejs.org/)과 [Git](https://git-scm.com/download/win)이 필요합니다. [저장소 ZIP](https://github.com/e4493089-cmyk/zeta-zerobook/archive/refs/heads/main.zip)을 풀고 connect 폴더에서 start.cmd를 실행하세요. 처음에만 GitHub의 OpenAI DevKit과 npm 의존성을 받아 빌드합니다. sdk 폴더는 설치 전용으로 비워 두세요.
 2. 1을 누르고 Enter를 누르세요. 처음에는 브라우저에서 OpenAI 계정과 구독 사용 권한을 확인하세요. 승인 주소는 자동 수신합니다. 이전에 연결한 계정이 있으면 재사용합니다.
 3. 창을 열어 둔 채 **제로북 → 애드온 → 응답 교정 → 추가하고 켜기 → ChatGPT Connect**에서 연결 코드 입력을 누르세요. 도우미에 나온 48자리 임시 코드만 입력하세요. 코드는 실행 중 다른 방에서도 사용할 수 있어요. 다른 사람에게 보여 주지 마세요.
 4. 브라우저가 로컬 네트워크 접근을 물으면 사이트 권한과 주소를 직접 확인하세요. 연결 후 모델을 고르고 마지막 대화와 필요한 기억을 불러오세요. 보낼 내용 확인을 열어 검토한 뒤 ChatGPT 구독으로 교정을 누르세요. 기존 제로북 AI 버튼은 별도 API를 사용합니다.

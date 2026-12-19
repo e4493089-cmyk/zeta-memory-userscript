@@ -29,13 +29,13 @@
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @connect      *.workers.dev
-// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook-ios-loader.user.js
-// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook-ios-loader.user.js
+// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook-ios-loader.user.js
+// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook-ios-loader.user.js
 // ==/UserScript==
 
 (() => {
   "use strict";
-  const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js";
+  const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook.user.js";
   const MIN_COMPAT_CORE="1.8.101";
   const CACHE="zerobook.ios.loader.runtime.v1", MAX_SOURCE=2*1024*1024, UPDATE_INTERVAL=6*60*60*1000;
   const frame=location.origin==="https://frame.pingpong.ai";

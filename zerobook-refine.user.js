@@ -7,8 +7,8 @@
 // @noframes
 // @grant        none
 // @run-at       document-idle
-// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook-refine.user.js
-// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook-refine.user.js
+// @updateURL    https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook-refine.user.js
+// @downloadURL  https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook-refine.user.js
 // ==/UserScript==
 (()=>{
   "use strict";

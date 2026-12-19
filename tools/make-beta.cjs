@@ -23,12 +23,12 @@ function buildBetaCore() {
   out = out.replace(/^(\/\/ @namespace\s+)https:\/\/zeta-ai\.io\/\s*$/m, "$1https://zeta-ai.io/zerobook-beta");
   out = out.replace(/^(\/\/ @version\s+)\d+\.\d+\.\d+\s*$/m, `$1${baseVer}${betaSuffix}`);
   out = out.replace(
-    /^(\/\/ @updateURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-memory-userscript\/main\/zerobook\.user\.js\s*$/m,
-    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/beta/zerobook-beta.user.js"
+    /^(\/\/ @updateURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-zerobook\/main\/zerobook\.user\.js\s*$/m,
+    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/beta/zerobook-beta.user.js"
   );
   out = out.replace(
-    /^(\/\/ @downloadURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-memory-userscript\/main\/zerobook\.user\.js\s*$/m,
-    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/beta/zerobook-beta.user.js"
+    /^(\/\/ @downloadURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-zerobook\/main\/zerobook\.user\.js\s*$/m,
+    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/beta/zerobook-beta.user.js"
   );
 
   const editionRe = /\/\/ ZEROBOOK_EDITION_BEGIN[\s\S]*?\/\/ ZEROBOOK_EDITION_END/;
@@ -54,6 +54,7 @@ function buildBetaCore() {
   if (/^\/\/ @namespace\s+https:\/\/zeta-ai\.io\/\s*$/m.test(out)) throw new Error("Stable @namespace leaked into beta");
   if (/indexedDB\.open\("ZETA-Archive-Encrypted"/.test(out)) throw new Error("Stable IndexedDB vault name leaked into beta");
   if (/main\/zerobook\.user\.js/.test(out)) throw new Error("Stable update/download URL leaked into beta");
+  if (/zeta-memory-userscript/.test(out)) throw new Error("Old repo name zeta-memory-userscript leaked into beta");
 
   fs.writeFileSync(outPath, out, "utf8");
   execFileSync(process.execPath, ["--check", outPath], { stdio: "inherit" });
@@ -70,16 +71,16 @@ function buildBetaIosLoader() {
   out = out.replace(/^(\/\/ @namespace\s+)https:\/\/zeta-ai\.io\/zerobook-ios-loader\s*$/m, "$1https://zeta-ai.io/zerobook-ios-loader-beta");
   out = out.replace(/^(\/\/ @version\s+)(\d+\.\d+\.\d+)\s*$/m, `$1$2-beta.${BETA_NUM}`);
   out = out.replace(
-    /^(\/\/ @updateURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-memory-userscript\/main\/zerobook-ios-loader\.user\.js\s*$/m,
-    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/beta/zerobook-ios-loader-beta.user.js"
+    /^(\/\/ @updateURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-zerobook\/main\/zerobook-ios-loader\.user\.js\s*$/m,
+    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/beta/zerobook-ios-loader-beta.user.js"
   );
   out = out.replace(
-    /^(\/\/ @downloadURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-memory-userscript\/main\/zerobook-ios-loader\.user\.js\s*$/m,
-    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/beta/zerobook-ios-loader-beta.user.js"
+    /^(\/\/ @downloadURL\s+)https:\/\/raw\.githubusercontent\.com\/e4493089-cmyk\/zeta-zerobook\/main\/zerobook-ios-loader\.user\.js\s*$/m,
+    "$1https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/beta/zerobook-ios-loader-beta.user.js"
   );
   out = out.replace(
-    'const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js";',
-    'const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/beta/zerobook-beta.user.js";'
+    'const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook.user.js";',
+    'const SOURCE="https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/beta/zerobook-beta.user.js";'
   );
   out = out.replace(
     'const CACHE="zerobook.ios.loader.runtime.v1"',

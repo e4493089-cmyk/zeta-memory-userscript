@@ -2,7 +2,7 @@
 
 2026-12-17 · 본체 1.8.111 → 1.8.112 · iOS 로더 1.1.5 → 1.1.6
 
-[패치 계획서](zerobook-axiomatic-plan.md) · [기준 커밋](https://github.com/e4493089-cmyk/zeta-memory-userscript/commit/1de55a76a924551408887914dd9c8bcc2cd90ebc) · [본체](../zerobook.user.js) · [iOS 로더](../zerobook-ios-loader.user.js)
+[패치 계획서](zerobook-axiomatic-plan.md) · [기준 커밋](https://github.com/e4493089-cmyk/zeta-zerobook/commit/1de55a76a924551408887914dd9c8bcc2cd90ebc) · [본체](../zerobook.user.js) · [iOS 로더](../zerobook-ios-loader.user.js)
 
 **핵심 결과**  
 답변을 받은 뒤 기록하는 4개 작업과 설정창을 갱신하는 9개 작업에서 각각 한 부분을 늦추거나 고장 냈다. 다른 작업이 함께 막힌 칸이 3개에서 0개, 36개에서 0개가 됐다. 실제 저장소 전체가 고장 나거나 제타가 응답하지 않는 상황은 별도 문제다.
