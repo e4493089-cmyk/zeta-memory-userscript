@@ -1,7 +1,7 @@
 {
   "specVersion": 1,
   "id": "official.couple-tarot",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "minEngine": 1,
   "name": "커플 타로 · 운세",
   "icon": "🔮",
@@ -180,7 +180,7 @@
   },
   "template": {
     "main": "<div class=\"tarot-wrap\"><header class=\"t-head\"><span class=\"t-kicker\">TAROT READING</span><h2 class=\"t-topic\">{{state.topic}}</h2></header>{{#if draw.draw}}<section class=\"deck-stage\"><div class=\"deck-grid\">{{#each draw.draw}}<div class=\"t-slot\">{{#lt @index state.revealed}}<article class=\"t-card front{{#if reversed}} is-rev{{/if}}\"><div class=\"t-frame\"><div class=\"t-top\"><span class=\"t-num\">{{num}}</span>{{#if reversed}}<span class=\"t-rev-mark\">REV</span>{{/if}}</div><div class=\"t-art-box{{#if reversed}} rotated{{/if}}\">{{#ifres art}}<img class=\"t-art\" src=\"{{res art}}\" alt=\"{{ko}} 일러스트\">{{else}}<div class=\"t-art-fb\"><span>{{num}}</span></div>{{/ifres}}</div><div class=\"t-en\">{{en}}</div></div></article><div class=\"t-caption\"><div class=\"t-ko\">{{ko}}</div><div class=\"t-ori{{#if reversed}} rev{{/if}}\">{{#if reversed}}역방향{{else}}정방향{{/if}}</div></div>{{else}}<div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div><div class=\"t-caption\"><div class=\"t-ko muted\">카드 {{@number}}</div><div class=\"t-ori muted\">미공개</div></div>{{/lt}}</div>{{/each}}</div></section>{{/if}}{{#if output.readings}}<section class=\"reading-sec\"><h3 class=\"r-head\">{{output.headline}}</h3><div class=\"read-list\">{{#each output.readings}}<article class=\"read-card\"><div class=\"r-top\"><span class=\"r-pos\">{{position}}</span><strong class=\"r-name\">{{card}}</strong><span class=\"r-ori\">{{orientation}}</span></div><p class=\"r-body\">{{meaning}}</p></article>{{/each}}</div><section class=\"advice\"><h4>종합 해석 · 관계 조언</h4><p>{{output.advice}}</p></section></section>{{else}}<p class=\"t-hint\">하단의 '다음 카드 공개'로 한 장씩 열어본 뒤 '해석하기'를 눌러보세요.</p>{{/if}}</div>",
-    "empty": "<div class=\"tarot-wrap\"><header class=\"t-head\"><span class=\"t-kicker\">TAROT READING</span><h2 class=\"t-topic\">{{state.topic}}</h2></header><section class=\"deck-stage empty-stage\"><div class=\"deck-grid preview\"><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div></div><p class=\"t-hint\">상단에서 주제를 고르고 하단의 '새 카드 뽑기'를 누르면 78장 덱에서 중복 없이 3장을 추첨해요.</p></section></div>"
+    "empty": "<div class=\"tarot-wrap\"><header class=\"t-head\"><span class=\"t-kicker\">TAROT READING</span><h2 class=\"t-topic\">{{state.topic}}</h2></header><section class=\"deck-stage empty-stage\"><div class=\"deck-grid preview\"><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div><div class=\"t-slot\"><div class=\"t-card back\"><img class=\"t-back-img\" src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div></div></div><p class=\"t-hint\">상단에서 주제를 고르고 하단의 '카드 뽑기'를 누르면 78장 덱에서 중복 없이 3장을 추첨해요.</p></section></div>"
   },
   "styles": {
     "accent": "#56516B",
