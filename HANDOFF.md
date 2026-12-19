@@ -1,5 +1,26 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta 브랜치 애드온 엔진·베타 환경·공식 6종 프리셋 1차 구현 (Antigravity)
+
+- **브랜치 및 기준 커밋**: `beta` (안정판 `main` `9e78eec` v1.9.17에서 분기, `main` 미수정)
+- **완료된 작업**
+  1. **명세서 최종 보완 및 참고 문서 보관**: `docs/addon-spec.md`에 저장소 비원자적 쓰기 복구(Write-Ahead `pendingOp` + CAS + 초기화 시 `reconcileAddonStorage`), GM→IDB 검증 후 평문 GM 키 제거, `vaultDelete`, `deleteRoom` 연계, 캐릭터 시점 비밀 누수 차단(다른 참조 경로 포함), `askAI` `systemPrompt`·`temperature`·`purpose` 확장, 모바일 풀시트 및 안전한 몰입 모드 복귀, `@connect raw.githubusercontent.com`, `DIAG_ENUMS.edition`·`-beta` 버전 정규식 반영. 참고 문서 `docs/addon-spec-addendum.md`, `docs/addon-prototype.html` 보관.
+  2. **베타 빌드 및 격리 환경**: `zerobook.user.js`에 단일 `EDITION` 분리 상수(`ZEROBOOK_EDITION_BEGIN/END`)·판 충돌 감지(`flagEditionConflict`, `edition-conflict` 시 `carrierFetch`·`prepareCarrier` 즉시 중단)·`vaultDelete`·`addon-catalog` 호스트 분류 추가. `tools/make-beta.cjs`로 `zerobook-beta.user.js` (`1.9.17-beta.1`)와 `zerobook-ios-loader-beta.user.js` 생성 및 마커·격리 자동 검증.
+  3. **범용 애드온 엔진 & 모바일 UI**: `zerobook.user.js`의 `ZEROBOOK_ADDON_ENGINE_BEGIN/END` 구간에 구현(공식 애드온 하드코딩 0건, `#zlm-addon-manager` 응답 교정 UI·테스트 100% 보존, `#zlm-addon-engine` 지연 초기화).
+     - 주요 함수: `validateAddonPreset`, `validateAddonCss`(주석·이스케이프 해제 후 검사), `validateAddonSvg`, `sanitizeAddonHtml`(`DOMParser` 분리 트리 재구성), `isPermissionExpanded`, `renderAddonTemplate`(`Object.create(null)`, `@index/@number/@first/@last`, `#eq/#lt/#gt`, 깊이 8·반복 2,000·512KiB 제한), `parseAndValidateAddonOutput`, `collectAddonReferences`(6상태 인지 구분 + `unknown` `sourceRefs` 전 경로 마스킹), `mutateAddon`/`reconcileAddonStorage`/`migrateAddonStorage`/`deleteRoomAddonData`, `addonCryptoDraw`, `fetchAddonCatalog`/`installOfficialPreset`/`installUserPreset`/`exportPresetJson`, `initAddonEngine`(SVG 컨트롤 아이콘, 12px+, 44px 터치, 16px 입력, 부모 측 안전 몰입 복귀 영역+Escape).
+     - 기억 반영: `memoryWithCards` 최후순위 `부가기능 기록` 칸(`min(1000자, 10%)`, 항목 없으면 바이트 동일)과 `rewrittenEcho` 정규식·`injectionWidgetData` 연결. 단, 실사용 주입·복제문 제거 검증 전까지 `ADDON_MEMORY_INJECTION_ENABLED = false`로 안전 잠금 유지.
+  4. **공식 애드온 6종 프리셋 · 78장 타로 · 카탈로그**: `addons/community-reaction`, `addons/sumone`, `addons/secret-diary`, `addons/unsent-letter`, `addons/relationship-recap`, `addons/couple-tarot` + `addons/resources/`(SVG 5종 + 78장 타로 덱 `tarot-78.json`: 메이저 22 + 마이너 56) + `tools/addons-release.cjs` + `addons/catalog.json`(`deploy: 1`, 커밋 `9462b20` 고정 SHA-256).
+- **자체 교차 검토 및 반영 사항 (§13)**
+  - **검토자/개발자**: `display("저장 용량")`에 추가한 `addonTotalStorageBytes()` 호출이 `tests/zerobook-independence.cjs`의 `refreshPanel()` 격리 실행에서 `ReferenceError`를 일으킴 → `typeof addonTotalStorageBytes==="function"` 가드로 본체 독립성 복구(20/20→21/21 통과).
+  - **크기 측정 (§9/§12.2)**: `zerobook.user.js`가 v1.9.17 기준 922,149B에서 1,005,642B로 **+83,493B (+9.05%)** 증가(목표 +8% 대비 +1.05%p 초과). 원인: 범용 엔진 전체(검증기·정제기·템플릿·저장소 복구·카탈로그·모바일 풀시트 UI·AI 가이드 전문)를 한 번에 포함했고 가독성 중심 공백/CSS 포함. 보안 검사를 생략하지 않으면서 후속 단계에서 CSS·UI 마크업 압축 및 가이드 문구 정돈으로 +7%대 축소 가능.
+- **검증 결과 (모의/정적 검증 vs 미검증 구분)**
+  - **통과 (Node/VM 정적·단위·회귀 테스트)**: `node tools/make-beta.cjs` 문법·격리 검사 통과, `node tests/run-all.cjs` **21/21 통과**(기존 18개 + 신규 `zerobook-beta-edition.cjs`, `zerobook-addon-engine.cjs`, `zerobook-official-presets.cjs`).
+  - **미검증 (실제 브라우저·실계정 필요)**: 실제 제타 페이지(`zeta-ai.io`)에서의 `sandbox=""` `srcdoc` iframe 렌더링 및 CSP 네트워크 차단 0건 확인, 실제 OpenRouter/Gemini API 호출로 공식 6종 생성 품질 확인, iOS Safari(Userscripts)·Android Edge 모바일 가상 키보드·뷰포트·저장 한도 실측, 썸원 기억 반영 실제 주입 5턴 및 복제문 제거 실사용 확인(`ADDON_MEMORY_INJECTION_ENABLED` 활성화 전 필수).
+- **다음 작업 시작 지점 (다른 AI 모델 인수인계용)**
+  1. 실제 브라우저(PC Chrome/Edge + Android Edge + iOS Safari)에서 `zerobook-beta.user.js` 설치 후 공식 카탈로그(`beta` 브랜치) 설치·생성·몰입 모드·Fallback 렌더링 검증.
+  2. `initAddonEngine` UI 보강: 방별 즐겨찾기 토글 버튼·방별 숨김(설치 vs 사용 구분) 토글·기록 목록 선택/삭제 UI·사본 프리셋 인앱 편집 폼 추가.
+  3. 실사용 기억 주입·복제문 제거 검증 완료 후 `ADDON_MEMORY_INJECTION_ENABLED` 활성화 여부 사용자 확인.
+
 ## 2026-12-19 · v1.9.17 InfoBox 답변은 수정하지 않고 주입 생략 (Claude)
 
 - 기준 v1.9.16. 사용자 InfoBox 방에서 실사용 확인(구조·해시만 기록, 내용 미기록)

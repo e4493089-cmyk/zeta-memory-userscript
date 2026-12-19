@@ -1,0 +1,141 @@
+{
+  "catalogVersion": 1,
+  "deploy": 1,
+  "commit": "9462b20a8959cdd319ba4845b54eda59df2a5dc6",
+  "presets": [
+    {
+      "id": "official.community-reaction",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "커뮤니티 반응",
+      "icon": "💬",
+      "genres": [
+        "common",
+        "romance",
+        "modern",
+        "fantasy",
+        "romance-fantasy",
+        "hunter",
+        "wuxia",
+        "comedy"
+      ],
+      "file": "addons/community-reaction/preset.json",
+      "sha256": "c09a4390cb798440250f20a861b112d553be8f9b8d7b58b58457ff329f7084b8",
+      "resources": {}
+    },
+    {
+      "id": "official.couple-tarot",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "커플 타로 · 운세",
+      "icon": "🔮",
+      "genres": [
+        "common",
+        "romance",
+        "modern",
+        "romance-fantasy",
+        "fantasy"
+      ],
+      "file": "addons/couple-tarot/preset.json",
+      "sha256": "4b08153738a834b0a7045fc50f928f4f6c6017d3eafc9509883d8b03b1cdb971",
+      "resources": {
+        "cards": {
+          "file": "addons/resources/tarot-78.json",
+          "sha256": "8669458cc2b5239f3590a7e6b052e43d107615a9a8aeb513758049ac3da471c6"
+        },
+        "back": {
+          "file": "addons/resources/tarot-back.svg",
+          "sha256": "7422f121d24418bd4fc2a929e45f338cd5bfc583c3f240aa046febe91aaa20f0"
+        }
+      }
+    },
+    {
+      "id": "official.relationship-recap",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "관계 결산",
+      "icon": "✨",
+      "genres": [
+        "common",
+        "romance",
+        "modern",
+        "romance-fantasy",
+        "fantasy",
+        "wuxia"
+      ],
+      "file": "addons/relationship-recap/preset.json",
+      "sha256": "55aa2fa01daacea01c78700cfc4d99caa9f5da31a399d6b6eb6486fa4cc372e3",
+      "resources": {
+        "quote": {
+          "file": "addons/resources/recap-quote.svg",
+          "sha256": "1d89785da250abae4ddd765f1ac4b5ab822073359ed723c1e9da38dbfb50275a"
+        }
+      }
+    },
+    {
+      "id": "official.secret-diary",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "비밀 일기",
+      "icon": "📓",
+      "genres": [
+        "romance",
+        "modern",
+        "romance-fantasy",
+        "wuxia",
+        "fantasy",
+        "mystery"
+      ],
+      "file": "addons/secret-diary/preset.json",
+      "sha256": "a867afff447786befefc4b554fc445c2068ca6827be9867ef981f0495c8230ad",
+      "resources": {}
+    },
+    {
+      "id": "official.sumone",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "썸원",
+      "icon": "🌱",
+      "genres": [
+        "romance",
+        "modern",
+        "campus",
+        "romance-fantasy"
+      ],
+      "file": "addons/sumone/preset.json",
+      "sha256": "55b5cf3d5dad9892a97cdba8388c28d75ff451a9924d8715e51b52faee7cfc34",
+      "resources": {
+        "sprout": {
+          "file": "addons/resources/sumone-sprout.svg",
+          "sha256": "4471bb0aadced0f9ad17b991159c2271d4e8d15224671d9238df89566c141537"
+        }
+      }
+    },
+    {
+      "id": "official.unsent-letter",
+      "version": "1.0.0",
+      "minEngine": 1,
+      "name": "보내지 못한 편지",
+      "icon": "✉️",
+      "genres": [
+        "romance",
+        "modern",
+        "romance-fantasy",
+        "fantasy"
+      ],
+      "file": "addons/unsent-letter/preset.json",
+      "sha256": "e3696890e8414a9180282c535d245ecf5e23441f3d11eefbb73a2bc7d9d89d7e",
+      "resources": {
+        "seal": {
+          "file": "addons/resources/letter-seal.svg",
+          "sha256": "0009c04093f6c63965ec68b5f4343a25bb2079bbee534091f22770f7082e4afb"
+        },
+        "stamp": {
+          "file": "addons/resources/letter-stamp.svg",
+          "sha256": "92fc9c6e203d1c64dafe244be2346f95108b5620708d0ef671036dd18aa887b3"
+        }
+      }
+    }
+  ],
+  "signature": null
+}
