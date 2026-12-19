@@ -8005,7 +8005,7 @@
   function extractTemplateClasses(tpl){
     const set=new Set();
     for(const m of String(tpl||"").matchAll(/class\s*=\s*["']([^"']+)["']/gi)){
-      for(const c of m[1].split(/\s+/))if(/^[a-zA-Z0-9_-]+$/.test(c))set.add(c);
+      for(const c of m[1].replace(/\{\{[^}]*\}\}/g," ").split(/\s+/))if(/^[a-zA-Z0-9_-]+$/.test(c))set.add(c);
     }
     return set;
   }
@@ -8148,7 +8148,7 @@
     }
     function splitElse(inner){
       let depth=0,i=0;
-      const re=/\{\{(?:#(each|if|unless|eq|lt|gt)\b|\/(each|if|unless|eq|lt|gt)\}\}|else\}\})/g;
+      const re=/\{\{(?:#(each|if|unless|eq|lt|gt|ifres)\b|\/(each|if|unless|eq|lt|gt|ifres)\}\}|else\}\})/g;
       let m;
       while((m=re.exec(inner))){
         if(m[1])depth++;
@@ -9067,7 +9067,7 @@
         }
         const data={output:rec?.output||null,state:ui.state,input:rec?.inputs||{},targets:rec?.targets||[],draw:ui.draw,resources:resData,record:rec?{id:rec.id,createdAt:rec.createdAt}:null};
         const tplSpec=rec?.templateHash&&await addonRawRead("template."+rec.templateHash)||{template:preset.template,styles:preset.styles};
-        const allowCls=new Set([...extractTemplateClasses(tplSpec.template.main),...(preset.output?.classes||[])]);
+        const allowCls=new Set([...extractTemplateClasses(tplSpec.template.main),...extractTemplateClasses(tplSpec.template.empty),...(preset.output?.classes||[])]);
         let mode="iframe";
         try{
           const hasContent=Boolean(rec?.output)||Object.keys(ui.draw||{}).length>0;

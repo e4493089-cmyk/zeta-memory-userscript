@@ -1,5 +1,27 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.3 커플 타로 미니멀 SVG 79종 · 범용 지연 리소스 로딩 (Antigravity)
+
+- **브랜치 및 버전**: `beta` · `1.9.17-beta.3` (안정판 `main`, InfoBox 처리, 기존 기억 주입 방식, `ADDON_MEMORY_INJECTION_ENABLED = false`, 다른 5개 애드온 미변경)
+- **작업 범위 및 변경 내용**
+  1. **Lumina Tarot 라이선스 확인 및 출처 문서화**: `shetengteng/tt-lumina-tarot`의 `README.md`에서 내장 미니멀 SVG(`极简卡面`)가 MIT License임을 확인(CC BY-NC-SA 3.0 수채화 및 RWS 이미지는 미사용). `addons/resources/tarot/LICENSE.md`에 MIT 라이선스 전문·원본 출처·저작권 고지 작성.
+  2. **정적 타로 SVG 79종 제작 (`addons/resources/tarot/`)**:
+     - 메이저 아르카나 22장(`M00.svg`–`M21.svg`, 이모지 0건, 제로북 전용 미니멀 기하학 선화), 마이너 아르카나 56장(`W01`–`P14`, Lumina Tarot `MinorIllustration.vue` 핍/궁정 레이아웃 기반), 상하 완전 대칭 카드 뒷면 1장(`back.svg`).
+     - 팔레트: 화면 배경 `#F5F4F8`, 카드 앞면 `#FAF8F3`, 뒷면 `#29283C`, 선화 `#56516B`, 테두리/장식 `#C4AF85`, 보조 포인트 `#A9A0C3`, 텍스트 `#34313F`.
+     - 79개 SVG 총용량: **113,927바이트 (111.3 KiB)** (장당 평균 약 1.4 KiB). `addons/resources/tarot-78.json`의 기존 ID·정/역방향 의미 유지 및 `art: "card_<ID>"` 일대일 매핑 추가.
+  3. **범용 지연 리소스 로딩 및 조건부 클래스 보존 (`zerobook.user.js`)**:
+     - 특정 타로 하드코딩 없이 범용 `resources.*.lazy: true` 규격과 템플릿 헬퍼 `{{#ifres ...}}` / `{{res ...}}` 추가.
+     - `installOfficialPreset()`은 `lazy: true` 리소스를 설치 시 다운로드하지 않고 카탈로그 고정 커밋+SHA-256 메타만 보관. `renderViewerFrame()`이 `collectReferencedLazyResources()`로 실제 표시 대상만 골라 `loadLazyAddonResource()`로 다운로드·SHA-256/SVG 보안 검증·캐싱 수행(실패 시 크래시 없이 템플릿 `{{else}}` 대체 UI 표시).
+     - 실제 Chromium 시각 검수에서 발견된 버그 수정: `extractTemplateClasses()`가 `class="t-art-box{{#if reversed}} rotated{{/if}}"`의 조건부 클래스를 놓쳐 `rotated`가 제거되던 문제를 `{{...}}` 제거 후 토큰 분리로 해결하고, `renderViewerFrame()`의 `allowCls`에 `template.empty` 클래스도 포함.
+  4. **커플 타로 프리셋 `v2.0.0` 및 카탈로그 `deploy: 3`**:
+     - `addons/couple-tarot/preset.json` 전면 개편(라이트 아이보리·라벤더·골드 톤, 3D Y축 뒤집기 애니메이션 + `prefers-reduced-motion` 지원, 역방향 일러스트만 180° 회전·하단 이름/방향 안내 정상 방향 유지, `새 카드 뽑기` vs `카드 유지 재해석` 유지).
+     - `addons/catalog.json` `deploy: 3` (커밋 `3851dad` 고정 SHA-256), `zerobook-beta.user.js` (`1.9.17-beta.3`), `zerobook-ios-loader-beta.user.js` 재빌드.
+- **검증 결과**
+  - **정적·단위·통합 테스트**: `node tools/make-beta.cjs` 통과, `node tests/run-all.cjs` **23/23 통과** (신규 `tests/zerobook-tarot-resources.cjs`: 78장 1:1 매핑·79개 SVG 보안/무이모지·설치 시 3건만 다운로드·추첨 3장만 지연 로딩 및 2회차 캐시 0요청·다운로드 실패 시 `t-art-fb` 대체 렌더링·정/역방향 회전 검증).
+  - **실제 헤드리스 Chromium 시각 캡처 검증 (실제 `zerobook-beta.user.js` 엔진 + `preset.json` + SVG 리소스, 오프라인 모의 데이터)**: 모바일(390px) 뽑기 전·뒷면 3장·정방향 공개·역방향 180° 회전 공개·3장 전체+해석 결과 및 데스크톱(960px) 해석 화면 캡처 후 육안 검수 완료.
+  - **미검증**: 실제 `zeta-ai.io` 페이지에서의 실사용 설치·실제 API 호출·iOS Safari/Android 실기기 320px 터치 및 애니메이션 성능 확인.
+- **다음 작업 시작 지점**: 사용자가 실제 제타 환경에 `1.9.17-beta.3` 설치 후 카탈로그 `deploy: 3`에서 커플 타로 `v2.0.0`을 설치·실행해 실기기 렌더링 및 해석 품질 확인.
+
 ## 2026-12-19 · beta.2 애드온 마운트 연결 복구·자체 교차 검토·공식 6종 v1.1.0 고도화 (Antigravity)
 
 - **브랜치 및 버전**: `beta` · `1.9.17-beta.2` (안정판 `main` 미수정, InfoBox 주입 생략 정책 및 `ADDON_MEMORY_INJECTION_ENABLED = false` 유지)

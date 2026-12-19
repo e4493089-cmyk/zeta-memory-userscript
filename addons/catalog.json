@@ -1,7 +1,7 @@
 {
   "catalogVersion": 1,
-  "deploy": 2,
-  "commit": "073f0454e7a225e0598bab57ae1c2f5c0d4ca4ff",
+  "deploy": 3,
+  "commit": "3851dad0739a2b4fb87f1442c06537b7a48ce658",
   "presets": [
     {
       "id": "official.community-reaction",
@@ -25,7 +25,7 @@
     },
     {
       "id": "official.couple-tarot",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "minEngine": 1,
       "name": "커플 타로 · 운세",
       "icon": "🔮",
@@ -37,15 +37,327 @@
         "fantasy"
       ],
       "file": "addons/couple-tarot/preset.json",
-      "sha256": "8f1271b04b3a3b498531b102c7c1167adfe06868402ecf916de86753daf8fb29",
+      "sha256": "12632552c65448e11e17a61a6a969369242c31c00e4eeaf1b6c7daddb8533736",
       "resources": {
         "cards": {
           "file": "addons/resources/tarot-78.json",
-          "sha256": "a121890ebe4a9ceb2333d64047b6bbb3be1691e889ed97e29c52e640025abb9e"
+          "sha256": "30fd1f7bd57fea255eafc89327f24d3714ee577ab065c5794df789d14231bfed"
         },
         "back": {
-          "file": "addons/resources/tarot-back.svg",
-          "sha256": "7422f121d24418bd4fc2a929e45f338cd5bfc583c3f240aa046febe91aaa20f0"
+          "file": "addons/resources/tarot/back.svg",
+          "sha256": "77b1ac7193c2a6f5a58e55b67adedbb811cfc666fe2132d1134e735f44ee9dd4"
+        },
+        "card_M00": {
+          "file": "addons/resources/tarot/M00.svg",
+          "sha256": "e0a0f452b1a66699339a9b185d23ce185f4ebd3fb7012977d43af809df0c268e"
+        },
+        "card_M01": {
+          "file": "addons/resources/tarot/M01.svg",
+          "sha256": "4e1b20250a7f1cab8424e679602328d85e2b3ecc4adedf3e069e06644aac47b9"
+        },
+        "card_M02": {
+          "file": "addons/resources/tarot/M02.svg",
+          "sha256": "86a57f9fcb0316b95a34f573fa56ac697d736450fdd8a2136803ed53f2fed2a7"
+        },
+        "card_M03": {
+          "file": "addons/resources/tarot/M03.svg",
+          "sha256": "14ed25b4706a4cead5fef64e801bef66a8fe1ad2d6143cb2e26ab8897606b745"
+        },
+        "card_M04": {
+          "file": "addons/resources/tarot/M04.svg",
+          "sha256": "64915f21174ff1c429ccf13d276b889814218387e890a36ca31552b1fd1f3aa5"
+        },
+        "card_M05": {
+          "file": "addons/resources/tarot/M05.svg",
+          "sha256": "9c993724c4b42cd2f012bc134c52c7884c6cc9ce17e76dd0c16de297607198ce"
+        },
+        "card_M06": {
+          "file": "addons/resources/tarot/M06.svg",
+          "sha256": "7fca2904b39ca94bb1611489f44fd2810b063171fb9ee890e26b271a29f34dd8"
+        },
+        "card_M07": {
+          "file": "addons/resources/tarot/M07.svg",
+          "sha256": "b405348109dbdd03e547e0e8f9922a8f057f2917e42d6c25e710429a5a34310f"
+        },
+        "card_M08": {
+          "file": "addons/resources/tarot/M08.svg",
+          "sha256": "429148eebd29221c76da96110f077334aec95dec68d2fb0bf95bd2ce5321bcda"
+        },
+        "card_M09": {
+          "file": "addons/resources/tarot/M09.svg",
+          "sha256": "992a90c3c40bf879ef0dcfe1f2a8365424cedd0386d8ffc2f4313520e150f8a5"
+        },
+        "card_M10": {
+          "file": "addons/resources/tarot/M10.svg",
+          "sha256": "ae4b4a9a33ed4eda2ce4f31152b29e2bfd1984a93c80531862e1522955b598ee"
+        },
+        "card_M11": {
+          "file": "addons/resources/tarot/M11.svg",
+          "sha256": "dabdbb2f6f731a2f2bfeb9ff620d10a19d6f5d946e260f270d8767a0f22c8469"
+        },
+        "card_M12": {
+          "file": "addons/resources/tarot/M12.svg",
+          "sha256": "8f06c1ac1c3efbbcc9f74f4fa9f7a23e21e86622424733cedf621e65142281c1"
+        },
+        "card_M13": {
+          "file": "addons/resources/tarot/M13.svg",
+          "sha256": "34d1e40c70b2a9c6113cdbd65d094edf5b905baf057a7f8bfa99d63afcfbe9dd"
+        },
+        "card_M14": {
+          "file": "addons/resources/tarot/M14.svg",
+          "sha256": "03607c4d6ed22e7139f93cb9bcfc247846dfda1ad9d56c4dbfd42897e691ae59"
+        },
+        "card_M15": {
+          "file": "addons/resources/tarot/M15.svg",
+          "sha256": "508ac3da34418b6be00439002eff6e8699910f96c641a184ba2bae79d7d2f439"
+        },
+        "card_M16": {
+          "file": "addons/resources/tarot/M16.svg",
+          "sha256": "088411d6a314171158bd0156d852d7d078509490d562e7d3b773c4f3326f11d1"
+        },
+        "card_M17": {
+          "file": "addons/resources/tarot/M17.svg",
+          "sha256": "b9c9c5330fd58a1be582c5c5e925c871d51a13ea3d57f31f5ceaae5b35b3a773"
+        },
+        "card_M18": {
+          "file": "addons/resources/tarot/M18.svg",
+          "sha256": "d79009e6015e5c3e0bfdceced484de9af67b76544569c96fd6713d0107790ab3"
+        },
+        "card_M19": {
+          "file": "addons/resources/tarot/M19.svg",
+          "sha256": "c5e70139b6acf6beb5d7c041b19cab7f5318c4561eacfd381ff0d3d07dff2416"
+        },
+        "card_M20": {
+          "file": "addons/resources/tarot/M20.svg",
+          "sha256": "aff56fd89d7591dbd80e4a4d820052e173517dad78ae66d6d054477344cd8917"
+        },
+        "card_M21": {
+          "file": "addons/resources/tarot/M21.svg",
+          "sha256": "62f6f9c7ee8e291abb2bfc95fa666cd9a206ca98c82d41794da121b52ca9b226"
+        },
+        "card_W01": {
+          "file": "addons/resources/tarot/W01.svg",
+          "sha256": "04c079c877b93bd9446e4eadb68039c538a019cf24262b1042e966bb34fc0cd1"
+        },
+        "card_W02": {
+          "file": "addons/resources/tarot/W02.svg",
+          "sha256": "f0c3aeb2bd21233ddf204d2a22fba8759826e434fd2a85a4d97aa711bb9fa684"
+        },
+        "card_W03": {
+          "file": "addons/resources/tarot/W03.svg",
+          "sha256": "aa11b57a4dd8fe106e183855405d162af34b77159c25fd888280ac8de44e8ba7"
+        },
+        "card_W04": {
+          "file": "addons/resources/tarot/W04.svg",
+          "sha256": "77a450f13d903ebf8b6dc1f8cbbf69fe2e8e458ee65f75a103f715c62084981c"
+        },
+        "card_W05": {
+          "file": "addons/resources/tarot/W05.svg",
+          "sha256": "3b93f79e8240f329b01b16d30e8796949945c407327b42be513efe7990720121"
+        },
+        "card_W06": {
+          "file": "addons/resources/tarot/W06.svg",
+          "sha256": "bdf7b86f31124d963abe5bec2d905d6fbb7f67f1d06ce3432b6f62d642d9e3e9"
+        },
+        "card_W07": {
+          "file": "addons/resources/tarot/W07.svg",
+          "sha256": "5951a558280428e6902389e202c56e237a90da99181b165e9f8422d942ac78be"
+        },
+        "card_W08": {
+          "file": "addons/resources/tarot/W08.svg",
+          "sha256": "157502c42730a0a3f1c72e0ea35c4c71049507d55a4019045caf7d9cd7c3c7ad"
+        },
+        "card_W09": {
+          "file": "addons/resources/tarot/W09.svg",
+          "sha256": "6360c0184e9ff9d805e78e8d19568aa038c804cd36bff64383cd158764892420"
+        },
+        "card_W10": {
+          "file": "addons/resources/tarot/W10.svg",
+          "sha256": "e6a2d6d27b3136b92d11bb10e929e719b4a05b79b63eaa95782bf6d9cb898c2c"
+        },
+        "card_W11": {
+          "file": "addons/resources/tarot/W11.svg",
+          "sha256": "48da6b0c35f178b7e713805e2efcc75be826fa9491c21a434ecea2259c3f413e"
+        },
+        "card_W12": {
+          "file": "addons/resources/tarot/W12.svg",
+          "sha256": "050972ba2ef9faa2d694e3fef0676b6bd22ec2be5c5c96122dff83e3ce2a4443"
+        },
+        "card_W13": {
+          "file": "addons/resources/tarot/W13.svg",
+          "sha256": "55ad6eb865a007956b20808d5a9b0d7c9f8be1268b3703723c176d0148aa44c9"
+        },
+        "card_W14": {
+          "file": "addons/resources/tarot/W14.svg",
+          "sha256": "8e36a86992a1c4c3d9fa76e609a9a5562a02e376377651488222e289fea5feb3"
+        },
+        "card_C01": {
+          "file": "addons/resources/tarot/C01.svg",
+          "sha256": "5bb3512db96ce7e292a3e9fafddd4be193c1eea423df13856c4af962e099d0cb"
+        },
+        "card_C02": {
+          "file": "addons/resources/tarot/C02.svg",
+          "sha256": "e18f873088b6f0f9127dfee8006e1dbd54e1d303ef1371f580328262c2ffd1eb"
+        },
+        "card_C03": {
+          "file": "addons/resources/tarot/C03.svg",
+          "sha256": "af006ce0a0d12a552896ea040bbd32a6a645711b2f52dfe1827dabd1c0101950"
+        },
+        "card_C04": {
+          "file": "addons/resources/tarot/C04.svg",
+          "sha256": "fbc1fa38115d4d9c5af6dd50118fee9cf8484b550d98508d9943081a4dc1ea15"
+        },
+        "card_C05": {
+          "file": "addons/resources/tarot/C05.svg",
+          "sha256": "959f5fd4483da74e0d3e63abbef66df0e972a965143602034a30049cd24afcbe"
+        },
+        "card_C06": {
+          "file": "addons/resources/tarot/C06.svg",
+          "sha256": "35c1657b93a1ed2950054f28882d9691ee197970f58618d96436d6ba95df9bab"
+        },
+        "card_C07": {
+          "file": "addons/resources/tarot/C07.svg",
+          "sha256": "a900b6efc6e8d79532f31d19c049be3ebaa1256e7c144166b37f7b5ee898e188"
+        },
+        "card_C08": {
+          "file": "addons/resources/tarot/C08.svg",
+          "sha256": "3fd350cab13d65fdff6b4063e7c29ddfb48469f1f60eebcea094d82ca2617e38"
+        },
+        "card_C09": {
+          "file": "addons/resources/tarot/C09.svg",
+          "sha256": "8236ed9439ed3d5d7b88d645d2704f7cb599c66de26a7a7ea62280335390f92d"
+        },
+        "card_C10": {
+          "file": "addons/resources/tarot/C10.svg",
+          "sha256": "bcf962d18405eb667dbb0464a222826b64d205909d27a99f835ee23da84483d7"
+        },
+        "card_C11": {
+          "file": "addons/resources/tarot/C11.svg",
+          "sha256": "d5ed36ae69879379361760a960d2cef77f5ef11168084d51dd1052f6049cc372"
+        },
+        "card_C12": {
+          "file": "addons/resources/tarot/C12.svg",
+          "sha256": "056b0e735765f705cf55c974bc8503b4ce726983760d4dbcd91095e173c9a608"
+        },
+        "card_C13": {
+          "file": "addons/resources/tarot/C13.svg",
+          "sha256": "09f521a0fd42de362f8623b66ce2be4901fcf9b1960c6858413f5d50aa70d428"
+        },
+        "card_C14": {
+          "file": "addons/resources/tarot/C14.svg",
+          "sha256": "33f607078bff09a70325ec82fb35865f66bd3b7a127d4bba4c3b98dd210de7fa"
+        },
+        "card_S01": {
+          "file": "addons/resources/tarot/S01.svg",
+          "sha256": "3461c0d3e1f6632bf4aa1b7c2857dcea0f6931d4b85e38ce1c927c1231f10476"
+        },
+        "card_S02": {
+          "file": "addons/resources/tarot/S02.svg",
+          "sha256": "8e571df3d05ac74f82687e383399399a7ac462a95d21ec2df05d7d811ce11500"
+        },
+        "card_S03": {
+          "file": "addons/resources/tarot/S03.svg",
+          "sha256": "6bb36e8798b81a919ba4b7973356bbb4e690f831eb3d644f79d440f18954e2a8"
+        },
+        "card_S04": {
+          "file": "addons/resources/tarot/S04.svg",
+          "sha256": "56c81489d7ff9092387ea8a6bab690097aa100fa154cae594fe79625c5348b72"
+        },
+        "card_S05": {
+          "file": "addons/resources/tarot/S05.svg",
+          "sha256": "7bc8fae2c5e8e1caba6bbbe8d76c9604b09208c789b18aef49c6bceccaf5bb8f"
+        },
+        "card_S06": {
+          "file": "addons/resources/tarot/S06.svg",
+          "sha256": "09b53cf11a02e71337d8400c094aecc2b7099c2df9c32322faf2cc442d30f7c9"
+        },
+        "card_S07": {
+          "file": "addons/resources/tarot/S07.svg",
+          "sha256": "6f7c4d38c1ccab8b83e4e893a3a633cdd85151ef7462f67288632b1c0a4d2d7d"
+        },
+        "card_S08": {
+          "file": "addons/resources/tarot/S08.svg",
+          "sha256": "4e440c8e8f1d0780fec76de2d1370813ce8ee5fa03abe9be9910fd3743860f14"
+        },
+        "card_S09": {
+          "file": "addons/resources/tarot/S09.svg",
+          "sha256": "0e217fa97434cf3a3c19cecb630d5611901908aee9fe33e08a6326107fe54b89"
+        },
+        "card_S10": {
+          "file": "addons/resources/tarot/S10.svg",
+          "sha256": "a9a74b9d9426ef017d47e8c9b1581cc1eec51964f74e36548f48f73328836c7a"
+        },
+        "card_S11": {
+          "file": "addons/resources/tarot/S11.svg",
+          "sha256": "6d8988c3d4377eb349d5ae254da896c9017422d6330aeb41b65f59226836177c"
+        },
+        "card_S12": {
+          "file": "addons/resources/tarot/S12.svg",
+          "sha256": "81bbd39badffe16da87d1b95737f3e98670d84d4ff53b052c7bdfbd316b9d375"
+        },
+        "card_S13": {
+          "file": "addons/resources/tarot/S13.svg",
+          "sha256": "26a864fce3510a398373e63c6b33428d2a2613e1e58f006c6c1a6bda91832b3e"
+        },
+        "card_S14": {
+          "file": "addons/resources/tarot/S14.svg",
+          "sha256": "5a80dccb6b1d95ff824bdfbed38c8d49f0d6d99e1464288346207698b7a7e840"
+        },
+        "card_P01": {
+          "file": "addons/resources/tarot/P01.svg",
+          "sha256": "3af907cc409c95b26503744ff9f9977da4c949ac6f547022154d4ab80917f470"
+        },
+        "card_P02": {
+          "file": "addons/resources/tarot/P02.svg",
+          "sha256": "c2362ab35585d6625fe047305679736eea685060f731010e6305b46887a084c6"
+        },
+        "card_P03": {
+          "file": "addons/resources/tarot/P03.svg",
+          "sha256": "c3a40eb77a22afe3c2514fb1200296734832eccf7c2922eeeaf159ddb656c218"
+        },
+        "card_P04": {
+          "file": "addons/resources/tarot/P04.svg",
+          "sha256": "21a1bd6d3e673ba2694926c3e56f40e429cab5d51f83c9128e9e25f2ac86e2e3"
+        },
+        "card_P05": {
+          "file": "addons/resources/tarot/P05.svg",
+          "sha256": "056fa5966d29af09e87fc2d7b5b3c57d43e9aa6fd6c0ae5b242adb277900877b"
+        },
+        "card_P06": {
+          "file": "addons/resources/tarot/P06.svg",
+          "sha256": "c1551a6c834fa57d296ebecc60cf6d502ab8d8d92b48d5ebe7f38477ef6f8a09"
+        },
+        "card_P07": {
+          "file": "addons/resources/tarot/P07.svg",
+          "sha256": "a1b82d9e36b526754e15f659fe96919b0d4bcf3abb6682ef4d0d407159648b0f"
+        },
+        "card_P08": {
+          "file": "addons/resources/tarot/P08.svg",
+          "sha256": "af5e5beb12e29c16d397fcd915c5f4d6f33420bb778c76dcd77f3b7bd0696837"
+        },
+        "card_P09": {
+          "file": "addons/resources/tarot/P09.svg",
+          "sha256": "da8b48f8da30ea961ffb3f889afc6605fefe7f569d88a083cc1728adba707c10"
+        },
+        "card_P10": {
+          "file": "addons/resources/tarot/P10.svg",
+          "sha256": "2ceef51d175f4c13a5a8e4f58bb41538691f69a1f96333eaf60f215dc5e695b4"
+        },
+        "card_P11": {
+          "file": "addons/resources/tarot/P11.svg",
+          "sha256": "ac5037f7d1087bf9c94315f06ada1709ba63ca1bd878eb56dbb678af6de0ae2f"
+        },
+        "card_P12": {
+          "file": "addons/resources/tarot/P12.svg",
+          "sha256": "e26a50a7ff477357fccedc225f9b610d3fb8beee4c08a69b0136f178ae9cf782"
+        },
+        "card_P13": {
+          "file": "addons/resources/tarot/P13.svg",
+          "sha256": "b7ecf978668dfcb7868b6cf706dcb66917b38f99dd53e0c8525d49d0988410b9"
+        },
+        "card_P14": {
+          "file": "addons/resources/tarot/P14.svg",
+          "sha256": "c07c77e90d0d83a6333d34771dc00f066343dd77ad1f6be032405ce3c581711d"
         }
       }
     },
