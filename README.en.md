@@ -4,7 +4,7 @@
 
 An unofficial browser tool for long-running Zeta AI character chats and roleplay. Collect conversations, organize story continuity, characters and important events, and inject relevant memories into the chat.
 
-[Installation and guide](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [Report an issue](https://github.com/e4493089-cmyk/zeta-memory-userscript/issues)
+[Installation and guide](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [Report an issue](https://github.com/e4493089-cmyk/zeta-zerobook/issues)
 
 ## Features
 
@@ -20,7 +20,7 @@ An unofficial browser tool for long-running Zeta AI character chats and roleplay
 3. Open ZeroBook beside the model selector and create memories manually or through summarization.
 4. Enable automatic injection separately in each room.
 
-- [Desktop / Android install](https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js)
+- [Desktop / Android install](https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook.user.js)
 - [iOS / iPadOS — Installation and guide](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html)
 
 ## API and privacy
