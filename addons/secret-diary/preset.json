@@ -1,0 +1,53 @@
+{
+  "specVersion": 1,
+  "id": "official.secret-diary",
+  "version": "1.0.0",
+  "minEngine": 1,
+  "name": "비밀 일기",
+  "icon": "📓",
+  "description": "캐릭터가 몰래 적어 둔 1인칭 비밀 일기와 접어 둔 메모",
+  "genres": ["romance", "modern", "romance-fantasy", "wuxia", "fantasy", "mystery"],
+  "author": "zerobook",
+  "license": "CC-BY-4.0",
+  "forkedFrom": null,
+  "targets": { "modes": ["one"], "default": "one", "includeUser": false },
+  "references": [
+    { "id": "recent", "source": "turns.recent", "count": 15, "maxChars": 6000 },
+    { "id": "narrative", "source": "narrative", "maxChars": 4000 },
+    { "id": "people", "source": "cards", "types": ["character", "relation", "speech", "world"], "targetsOnly": true, "maxChars": 4000 },
+    { "id": "secrets", "source": "cards", "types": ["knowledge"], "perspective": "target", "maxChars": 3000 }
+  ],
+  "state": {
+    "paper": { "type": "enum", "values": ["modern", "classic", "hanji", "parchment"], "default": "modern" },
+    "foreignLang": { "type": "text", "default": "", "max": 40, "input": true, "label": "외국어 원문 일기 언어 (비우면 한국어, 예: 영어/일본어)" }
+  },
+  "actions": [
+    { "id": "paper", "type": "choose", "var": "paper", "options": [{"value":"modern","label":"줄노트"},{"value":"classic","label":"고전 만년필"},{"value":"hanji","label":"동양 한지"},{"value":"parchment","label":"양피지"}] },
+    { "id": "make", "type": "generate", "label": "비밀 일기 엿보기" },
+    { "id": "copy", "type": "copy", "label": "복사" }
+  ],
+  "prompt": {
+    "system": "너는 등장인물 {{char}}의 시점으로 남에게 절대 보여줄 생각 없이 적은 비밀 일기를 쓴다. {{char}}의 성격, 말투, 필기 습관을 반영한다. 절대 {{char}}가 모르는 사실이나 전지적 시점의 진실을 섞지 마라. 의심하거나 잘못 알고 있는 정보는 캐릭터의 착각·추측 그대로만 쓴다. 제한된 HTML 태그(<p>, <span class=\"crossed\">, <span class=\"scribble\">, <p class=\"small-hand\">, <p class=\"stain\">, <div class=\"translation\">)만 사용한다. 외국어가 요청되면 원문 문단 아래에 <div class=\"translation\">한국어 번역</div>을 붙인다.",
+    "user": "[작성자] {{targets}}\n[세계관·인물·말투]\n{{ref.people}}\n\n[작성자가 알거나 숨기는 정보]\n{{ref.secrets}}\n\n[서사]\n{{ref.narrative}}\n\n[최근 장면]\n{{ref.recent}}\n\n[외국어 요청] {{input.foreignLang}}\n\nJSON 객체 {\"date\":\"날짜·시각\",\"weather\":\"날씨\",\"memo\":\"접어둔 메모지 한 줄\",\"page\":\"<제한 HTML 본문>\"} 형식으로 출력하라.",
+    "language": "ko",
+    "temperature": 0.85
+  },
+  "output": {
+    "mode": "html",
+    "field": "page",
+    "maxChars": 12000,
+    "classes": ["crossed", "scribble", "small-hand", "stain", "translation", "ink-blue"]
+  },
+  "template": {
+    "main": "<article class=\"page paper-{{state.paper}}\"><div class=\"d-head\"><span class=\"d-date\">{{output.date}}</span><span class=\"d-weather\">{{output.weather}}</span></div><div class=\"ruled\">{{{html output.page}}}</div>{{#if output.memo}}<details class=\"memo\"><summary>📌 접어둔 메모지</summary><div class=\"memo-body\">{{output.memo}}</div></details>{{/if}}</article>",
+    "empty": "<p class=\"empty\">하단의 '비밀 일기 엿보기'를 눌러 캐릭터의 속마음을 확인해 보세요.</p>"
+  },
+  "styles": {
+    "accent": "#3D5578",
+    "theme": "light",
+    "css": "body{background:#EDE6D8;padding:12px 10px 24px;color:#22304A}.page{position:relative;background:#F7F2E8;border:1px solid #DFD5C3;border-radius:10px;padding:16px 16px 20px 34px;box-shadow:0 4px 16px rgba(58,45,30,.08)}.page::before{content:\"\";position:absolute;top:0;bottom:0;left:24px;width:1px;background:#E5BFC0}.paper-classic{background:#F5EFE2;color:#2A2622}.paper-hanji{background:#F4F0E6;border-color:#CFC4B0;padding-left:18px}.paper-hanji::before{display:none}.paper-parchment{background:linear-gradient(160deg,#EFE3C8,#E5D4B0);border-color:#C5AF84;color:#332618;padding-left:18px}.paper-parchment::before{display:none}.d-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;margin-bottom:6px;border-bottom:1.5px solid #D9CEBA;font-size:12.5px;font-weight:700;color:#4A586B}.ruled{background-image:repeating-linear-gradient(transparent 0,transparent 27px,#E3DAC9 27px,#E3DAC9 28px);font-family:\"AppleMyungjo\",\"NanumMyeongjo\",\"Batang\",Georgia,serif;font-size:15px;line-height:28px}.ruled p{margin:0 0 28px}.crossed{text-decoration:line-through;text-decoration-color:#9C5454;color:#7E838F}.scribble{display:inline-block;font-style:italic;transform:rotate(-.6deg)}.small-hand{font-size:13px;color:#646C79;text-align:right;font-style:italic}.stain{background:radial-gradient(ellipse at 72% 45%,rgba(120,140,175,.12) 0%,transparent 65%)}.translation{font-family:-apple-system,system-ui,sans-serif;font-size:13px;line-height:1.65;color:#526173;background:rgba(255,255,255,.55);padding:8px 10px;border-radius:7px;margin:-18px 0 22px}.memo{margin-top:14px;background:#FBF7DC;border:1px solid #E8DFB4;border-radius:8px}.memo>summary{padding:9px 11px;font-size:12.5px;font-weight:700;color:#75673E}.memo-body{padding:2px 11px 11px;font-family:\"AppleMyungjo\",\"Batang\",serif;font-size:13.5px;line-height:1.65;color:#4B4229}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#6E655A}"
+  },
+  "resources": {},
+  "memory": { "allowed": false },
+  "limits": { "promptChars": 20000, "outputChars": 12000, "recordsPerRoom": 50 }
+}

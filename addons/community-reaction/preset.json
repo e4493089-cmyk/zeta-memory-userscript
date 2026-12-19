@@ -1,0 +1,75 @@
+{
+  "specVersion": 1,
+  "id": "official.community-reaction",
+  "version": "1.0.0",
+  "minEngine": 1,
+  "name": "커뮤니티 반응",
+  "icon": "💬",
+  "description": "웹소설 독자들의 익명 게시글과 실시간 댓글 반응",
+  "genres": ["common", "romance", "modern", "fantasy", "romance-fantasy", "hunter", "wuxia", "comedy"],
+  "author": "zerobook",
+  "license": "CC-BY-4.0",
+  "forkedFrom": null,
+  "targets": { "modes": ["none"], "default": "none" },
+  "references": [
+    { "id": "narrative", "source": "narrative", "maxChars": 5000 },
+    { "id": "recent", "source": "turns.recent", "count": 20, "maxChars": 9000 },
+    { "id": "people", "source": "cards", "types": ["character", "relation"], "maxChars": 4000 }
+  ],
+  "state": {
+    "tab": { "type": "enum", "values": ["전체", "화제", "추리", "주접", "후기"], "default": "전체" },
+    "postCount": { "type": "number", "default": 4, "min": 2, "max": 6 }
+  },
+  "actions": [
+    { "id": "filter", "type": "tab", "var": "tab", "options": ["전체", "화제", "추리", "주접", "후기"] },
+    { "id": "make", "type": "generate", "label": "독자 반응 생성" },
+    { "id": "copy", "type": "copy", "label": "복사" }
+  ],
+  "prompt": {
+    "system": "너는 한국 웹소설 독자 익명 커뮤니티 게시판의 실시간 게시글과 댓글을 쓰는 작가다. 실제 한국 인터넷 커뮤니티의 자연스러운 말투, 줄임말, 과몰입 반응, 복선 추리를 구사하되 욕설과 혐오 표현은 피한다. 반드시 제공된 대화와 인물의 행동에만 근거해 반응하고, 없는 사건을 지어내지 마라.",
+    "user": "[작품 서사]\n{{ref.narrative}}\n\n[등장인물]\n{{ref.people}}\n\n[최근 장면]\n{{ref.recent}}\n\n위 장면을 방금 읽은 독자들의 게시글 {{state.postCount}}개와 댓글·대댓글(베스트 댓글 포함)을 JSON으로 작성하라.",
+    "language": "ko",
+    "temperature": 0.85
+  },
+  "output": {
+    "mode": "json",
+    "schema": {
+      "board": { "type": "text", "max": 60 },
+      "posts": {
+        "type": "list",
+        "max": 6,
+        "item": {
+          "cat": { "type": "enum", "values": ["화제", "추리", "주접", "후기"] },
+          "title": { "type": "text", "max": 80 },
+          "nick": { "type": "text", "max": 20 },
+          "time": { "type": "text", "max": 16 },
+          "views": { "type": "text", "max": 12 },
+          "likes": { "type": "number" },
+          "body": { "type": "text", "max": 600 },
+          "comments": {
+            "type": "list",
+            "max": 10,
+            "item": {
+              "nick": { "type": "text", "max": 20 },
+              "text": { "type": "text", "max": 240 },
+              "best": { "type": "boolean", "optional": true },
+              "reply": { "type": "boolean", "optional": true }
+            }
+          }
+        }
+      }
+    }
+  },
+  "template": {
+    "main": "<div class=\"board-bar\"><strong>{{output.board}}</strong><span>실시간 독자 반응</span></div>{{#each output.posts}}{{#eq state.tab \"전체\"}}<article class=\"post\"><div class=\"p-head\"><span class=\"cat\">{{cat}}</span><span class=\"p-meta\">조회 {{views}} · ♥ {{likes}}</span></div><h3 class=\"p-title\">{{title}}</h3><p class=\"p-body\">{{body}}</p><div class=\"p-nick\"><b>{{nick}}</b> · {{time}}</div><details class=\"cmt-box\"><summary>댓글 보기</summary><div class=\"cmt-list\">{{#each comments}}<div class=\"cmt{{#if reply}} reply{{/if}}\"><div class=\"cmt-top\">{{#if best}}<span class=\"best\">BEST</span>{{/if}}<b>{{nick}}</b></div><div>{{text}}</div></div>{{/each}}</div></details></article>{{else}}{{#eq cat state.tab}}<article class=\"post\"><div class=\"p-head\"><span class=\"cat\">{{cat}}</span><span class=\"p-meta\">조회 {{views}} · ♥ {{likes}}</span></div><h3 class=\"p-title\">{{title}}</h3><p class=\"p-body\">{{body}}</p><div class=\"p-nick\"><b>{{nick}}</b> · {{time}}</div><details class=\"cmt-box\"><summary>댓글 보기</summary><div class=\"cmt-list\">{{#each comments}}<div class=\"cmt{{#if reply}} reply{{/if}}\"><div class=\"cmt-top\">{{#if best}}<span class=\"best\">BEST</span>{{/if}}<b>{{nick}}</b></div><div>{{text}}</div></div>{{/each}}</div></details></article>{{/eq}}{{/eq}}{{/each}}",
+    "empty": "<p class=\"empty\">하단의 '독자 반응 생성'을 눌러 최근 장면에 대한 커뮤니티 반응을 확인해 보세요.</p>"
+  },
+  "styles": {
+    "accent": "#D65A6F",
+    "theme": "light",
+    "css": "body{background:#F3F5F8;color:#1F2933;padding:12px 10px 24px}.board-bar{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px;font-size:12px;color:#5E6C7A}.board-bar strong{color:#18222B;font-size:13px}.post{background:#fff;border:1px solid #E5E9EF;border-radius:12px;padding:13px;margin-bottom:9px}.p-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}.cat{font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;background:#FDECEF;color:#C83D57}.p-meta{margin-left:auto;font-size:12px;color:#738290;font-variant-numeric:tabular-nums}.p-title{margin:0 0 6px;font-size:15px;font-weight:700;line-height:1.4;color:#18222B}.p-body{margin:0 0 8px;font-size:14px;line-height:1.65;color:#303E4B}.p-nick{font-size:12px;color:#6E7D8B;margin-bottom:8px}.cmt-box{border-top:1px solid #EEF1F5;padding-top:8px}.cmt-box>summary{font-size:12.5px;font-weight:700;color:#4A6274}.cmt-list{margin-top:8px;display:flex;flex-direction:column;gap:7px}.cmt{background:#F7F9FB;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.55}.cmt.reply{margin-left:14px;border-left:2px solid #CFD8E1;border-radius:0 8px 8px 0}.cmt-top{display:flex;align-items:center;gap:5px;margin-bottom:3px;font-size:12px;color:#5E6D7B}.best{font-size:11px;font-weight:800;padding:1px 5px;border-radius:4px;background:#E0526B;color:#fff}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#6E7D8B}"
+  },
+  "resources": {},
+  "memory": { "allowed": false },
+  "limits": { "promptChars": 20000, "outputChars": 12000, "recordsPerRoom": 50 }
+}

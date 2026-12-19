@@ -1,0 +1,760 @@
+[
+  {
+    "id": "M00",
+    "arcana": "major",
+    "num": "0",
+    "en": "THE FOOL",
+    "ko": "바보",
+    "up": "새로운 시작·순수·모험",
+    "rev": "무모함·망설임·부주의"
+  },
+  {
+    "id": "M01",
+    "arcana": "major",
+    "num": "I",
+    "en": "THE MAGICIAN",
+    "ko": "마법사",
+    "up": "주도권·매력·실현",
+    "rev": "기만·미숙함·어긋난 의도"
+  },
+  {
+    "id": "M02",
+    "arcana": "major",
+    "num": "II",
+    "en": "HIGH PRIESTESS",
+    "ko": "여사제",
+    "up": "직감·신비·말없는 이해",
+    "rev": "숨겨진 비밀·닫힌 마음"
+  },
+  {
+    "id": "M03",
+    "arcana": "major",
+    "num": "III",
+    "en": "THE EMPRESS",
+    "ko": "여황제",
+    "up": "풍요·다정함·안정",
+    "rev": "과보호·의존·감정 과잉"
+  },
+  {
+    "id": "M04",
+    "arcana": "major",
+    "num": "IV",
+    "en": "THE EMPEROR",
+    "ko": "황제",
+    "up": "책임감·보호·확고함",
+    "rev": "고집·통제·경직됨"
+  },
+  {
+    "id": "M05",
+    "arcana": "major",
+    "num": "V",
+    "en": "THE HIEROPHANT",
+    "ko": "교황",
+    "up": "신뢰·약속·전통",
+    "rev": "형식주의·고정관념"
+  },
+  {
+    "id": "M06",
+    "arcana": "major",
+    "num": "VI",
+    "en": "THE LOVERS",
+    "ko": "연인",
+    "up": "선택·끌림·깊은 조화",
+    "rev": "엇갈림·망설임·갈등"
+  },
+  {
+    "id": "M07",
+    "arcana": "major",
+    "num": "VII",
+    "en": "THE CHARIOT",
+    "ko": "전차",
+    "up": "전진·결단·돌파",
+    "rev": "조급함·방향 상실"
+  },
+  {
+    "id": "M08",
+    "arcana": "major",
+    "num": "VIII",
+    "en": "STRENGTH",
+    "ko": "힘",
+    "up": "내면의 용기·인내·포용",
+    "rev": "불안·자신감 부족"
+  },
+  {
+    "id": "M09",
+    "arcana": "major",
+    "num": "IX",
+    "en": "THE HERMIT",
+    "ko": "은둔자",
+    "up": "성찰·혼자만의 시간",
+    "rev": "고립·외로움·회피"
+  },
+  {
+    "id": "M10",
+    "arcana": "major",
+    "num": "X",
+    "en": "WHEEL OF FORTUNE",
+    "ko": "운명의 수레바퀴",
+    "up": "전환점·우연·흐름",
+    "rev": "제자리걸음·지연"
+  },
+  {
+    "id": "M11",
+    "arcana": "major",
+    "num": "XI",
+    "en": "JUSTICE",
+    "ko": "정의",
+    "up": "균형·솔직함·공정",
+    "rev": "불균형·회피·오해"
+  },
+  {
+    "id": "M12",
+    "arcana": "major",
+    "num": "XII",
+    "en": "THE HANGED MAN",
+    "ko": "매달린 사람",
+    "up": "관점 전환·기다림",
+    "rev": "정체·불필요한 희생"
+  },
+  {
+    "id": "M13",
+    "arcana": "major",
+    "num": "XIII",
+    "en": "DEATH",
+    "ko": "죽음",
+    "up": "끝과 새 출발·변화",
+    "rev": "미련·변화 거부"
+  },
+  {
+    "id": "M14",
+    "arcana": "major",
+    "num": "XIV",
+    "en": "TEMPERANCE",
+    "ko": "절제",
+    "up": "조화·느린 호흡·치유",
+    "rev": "불안정·감정 기복"
+  },
+  {
+    "id": "M15",
+    "arcana": "major",
+    "num": "XV",
+    "en": "THE DEVIL",
+    "ko": "악마",
+    "up": "강한 집착·유혹",
+    "rev": "속박 해제·자각"
+  },
+  {
+    "id": "M16",
+    "arcana": "major",
+    "num": "XVI",
+    "en": "THE TOWER",
+    "ko": "탑",
+    "up": "충격적 전환·진실 폭로",
+    "rev": "위기 모면·지연된 변화"
+  },
+  {
+    "id": "M17",
+    "arcana": "major",
+    "num": "XVII",
+    "en": "THE STAR",
+    "ko": "별",
+    "up": "희망·치유·잔잔한 믿음",
+    "rev": "지친 기대·소극성"
+  },
+  {
+    "id": "M18",
+    "arcana": "major",
+    "num": "XVIII",
+    "en": "THE MOON",
+    "ko": "달",
+    "up": "숨긴 진심·불안·꿈",
+    "rev": "오해 해소·드러남"
+  },
+  {
+    "id": "M19",
+    "arcana": "major",
+    "num": "XIX",
+    "en": "THE SUN",
+    "ko": "태양",
+    "up": "따뜻한 확신·솔직함",
+    "rev": "과한 조심·일시적 그늘"
+  },
+  {
+    "id": "M20",
+    "arcana": "major",
+    "num": "XX",
+    "en": "JUDGEMENT",
+    "ko": "심판",
+    "up": "재회·각성·결단",
+    "rev": "후회·미뤄진 답"
+  },
+  {
+    "id": "M21",
+    "arcana": "major",
+    "num": "XXI",
+    "en": "THE WORLD",
+    "ko": "세계",
+    "up": "완성·깊은 유대·성취",
+    "rev": "미완·마지막 한 걸음"
+  },
+  {
+    "id": "WA",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "A",
+    "en": "ACE OF WANDS",
+    "ko": "완드 에이스",
+    "up": "열정·행동 · 새로운 불씨",
+    "rev": "열정·행동 · 지연된 시작"
+  },
+  {
+    "id": "W2",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "2",
+    "en": "TWO OF WANDS",
+    "ko": "완드 2",
+    "up": "열정·행동 · 균형과 계획",
+    "rev": "열정·행동 · 우유부단"
+  },
+  {
+    "id": "W3",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "3",
+    "en": "THREE OF WANDS",
+    "ko": "완드 3",
+    "up": "열정·행동 · 확장과 기대",
+    "rev": "열정·행동 · 엇갈린 호흡"
+  },
+  {
+    "id": "W4",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "4",
+    "en": "FOUR OF WANDS",
+    "ko": "완드 4",
+    "up": "열정·행동 · 안정과 휴식",
+    "rev": "열정·행동 · 권태와 정체"
+  },
+  {
+    "id": "W5",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "5",
+    "en": "FIVE OF WANDS",
+    "ko": "완드 5",
+    "up": "열정·행동 · 긴장과 경쟁",
+    "rev": "열정·행동 · 갈등 완화"
+  },
+  {
+    "id": "W6",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "6",
+    "en": "SIX OF WANDS",
+    "ko": "완드 6",
+    "up": "열정·행동 · 인정과 추억",
+    "rev": "열정·행동 · 과거에 머묾"
+  },
+  {
+    "id": "W7",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "7",
+    "en": "SEVEN OF WANDS",
+    "ko": "완드 7",
+    "up": "열정·행동 · 지켜냄과 용기",
+    "rev": "열정·행동 · 방어적 태도"
+  },
+  {
+    "id": "W8",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "8",
+    "en": "EIGHT OF WANDS",
+    "ko": "완드 8",
+    "up": "열정·행동 · 빠른 진전",
+    "rev": "열정·행동 · 서두름과 혼선"
+  },
+  {
+    "id": "W9",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "9",
+    "en": "NINE OF WANDS",
+    "ko": "완드 9",
+    "up": "열정·행동 · 성숙과 인내",
+    "rev": "열정·행동 · 지침과 경계"
+  },
+  {
+    "id": "W10",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "10",
+    "en": "TEN OF WANDS",
+    "ko": "완드 10",
+    "up": "열정·행동 · 결실과 책임",
+    "rev": "열정·행동 · 부담과 과로"
+  },
+  {
+    "id": "WP",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "P",
+    "en": "PAGE OF WANDS",
+    "ko": "완드 페이지",
+    "up": "열정·행동 · 순수한 호기심",
+    "rev": "열정·행동 · 미숙한 표현"
+  },
+  {
+    "id": "WKn",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "Kn",
+    "en": "KNIGHT OF WANDS",
+    "ko": "완드 나이트",
+    "up": "열정·행동 · 적극적 다가감",
+    "rev": "열정·행동 · 성급한 감정"
+  },
+  {
+    "id": "WQ",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "Q",
+    "en": "QUEEN OF WANDS",
+    "ko": "완드 퀸",
+    "up": "열정·행동 · 따뜻한 포용",
+    "rev": "열정·행동 · 예민함과 불안"
+  },
+  {
+    "id": "WK",
+    "arcana": "minor",
+    "suit": "wands",
+    "num": "K",
+    "en": "KING OF WANDS",
+    "ko": "완드 킹",
+    "up": "열정·행동 · 성숙한 리드",
+    "rev": "열정·행동 · 무뚝뚝함과 통제"
+  },
+  {
+    "id": "CA",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "A",
+    "en": "ACE OF CUPS",
+    "ko": "컵 에이스",
+    "up": "감정·사랑 · 새로운 불씨",
+    "rev": "감정·사랑 · 지연된 시작"
+  },
+  {
+    "id": "C2",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "2",
+    "en": "TWO OF CUPS",
+    "ko": "컵 2",
+    "up": "감정·사랑 · 균형과 계획",
+    "rev": "감정·사랑 · 우유부단"
+  },
+  {
+    "id": "C3",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "3",
+    "en": "THREE OF CUPS",
+    "ko": "컵 3",
+    "up": "감정·사랑 · 확장과 기대",
+    "rev": "감정·사랑 · 엇갈린 호흡"
+  },
+  {
+    "id": "C4",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "4",
+    "en": "FOUR OF CUPS",
+    "ko": "컵 4",
+    "up": "감정·사랑 · 안정과 휴식",
+    "rev": "감정·사랑 · 권태와 정체"
+  },
+  {
+    "id": "C5",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "5",
+    "en": "FIVE OF CUPS",
+    "ko": "컵 5",
+    "up": "감정·사랑 · 긴장과 경쟁",
+    "rev": "감정·사랑 · 갈등 완화"
+  },
+  {
+    "id": "C6",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "6",
+    "en": "SIX OF CUPS",
+    "ko": "컵 6",
+    "up": "감정·사랑 · 인정과 추억",
+    "rev": "감정·사랑 · 과거에 머묾"
+  },
+  {
+    "id": "C7",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "7",
+    "en": "SEVEN OF CUPS",
+    "ko": "컵 7",
+    "up": "감정·사랑 · 지켜냄과 용기",
+    "rev": "감정·사랑 · 방어적 태도"
+  },
+  {
+    "id": "C8",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "8",
+    "en": "EIGHT OF CUPS",
+    "ko": "컵 8",
+    "up": "감정·사랑 · 빠른 진전",
+    "rev": "감정·사랑 · 서두름과 혼선"
+  },
+  {
+    "id": "C9",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "9",
+    "en": "NINE OF CUPS",
+    "ko": "컵 9",
+    "up": "감정·사랑 · 성숙과 인내",
+    "rev": "감정·사랑 · 지침과 경계"
+  },
+  {
+    "id": "C10",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "10",
+    "en": "TEN OF CUPS",
+    "ko": "컵 10",
+    "up": "감정·사랑 · 결실과 책임",
+    "rev": "감정·사랑 · 부담과 과로"
+  },
+  {
+    "id": "CP",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "P",
+    "en": "PAGE OF CUPS",
+    "ko": "컵 페이지",
+    "up": "감정·사랑 · 순수한 호기심",
+    "rev": "감정·사랑 · 미숙한 표현"
+  },
+  {
+    "id": "CKn",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "Kn",
+    "en": "KNIGHT OF CUPS",
+    "ko": "컵 나이트",
+    "up": "감정·사랑 · 적극적 다가감",
+    "rev": "감정·사랑 · 성급한 감정"
+  },
+  {
+    "id": "CQ",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "Q",
+    "en": "QUEEN OF CUPS",
+    "ko": "컵 퀸",
+    "up": "감정·사랑 · 따뜻한 포용",
+    "rev": "감정·사랑 · 예민함과 불안"
+  },
+  {
+    "id": "CK",
+    "arcana": "minor",
+    "suit": "cups",
+    "num": "K",
+    "en": "KING OF CUPS",
+    "ko": "컵 킹",
+    "up": "감정·사랑 · 성숙한 리드",
+    "rev": "감정·사랑 · 무뚝뚝함과 통제"
+  },
+  {
+    "id": "SA",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "A",
+    "en": "ACE OF SWORDS",
+    "ko": "소드 에이스",
+    "up": "생각·결단 · 새로운 불씨",
+    "rev": "생각·결단 · 지연된 시작"
+  },
+  {
+    "id": "S2",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "2",
+    "en": "TWO OF SWORDS",
+    "ko": "소드 2",
+    "up": "생각·결단 · 균형과 계획",
+    "rev": "생각·결단 · 우유부단"
+  },
+  {
+    "id": "S3",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "3",
+    "en": "THREE OF SWORDS",
+    "ko": "소드 3",
+    "up": "생각·결단 · 확장과 기대",
+    "rev": "생각·결단 · 엇갈린 호흡"
+  },
+  {
+    "id": "S4",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "4",
+    "en": "FOUR OF SWORDS",
+    "ko": "소드 4",
+    "up": "생각·결단 · 안정과 휴식",
+    "rev": "생각·결단 · 권태와 정체"
+  },
+  {
+    "id": "S5",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "5",
+    "en": "FIVE OF SWORDS",
+    "ko": "소드 5",
+    "up": "생각·결단 · 긴장과 경쟁",
+    "rev": "생각·결단 · 갈등 완화"
+  },
+  {
+    "id": "S6",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "6",
+    "en": "SIX OF SWORDS",
+    "ko": "소드 6",
+    "up": "생각·결단 · 인정과 추억",
+    "rev": "생각·결단 · 과거에 머묾"
+  },
+  {
+    "id": "S7",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "7",
+    "en": "SEVEN OF SWORDS",
+    "ko": "소드 7",
+    "up": "생각·결단 · 지켜냄과 용기",
+    "rev": "생각·결단 · 방어적 태도"
+  },
+  {
+    "id": "S8",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "8",
+    "en": "EIGHT OF SWORDS",
+    "ko": "소드 8",
+    "up": "생각·결단 · 빠른 진전",
+    "rev": "생각·결단 · 서두름과 혼선"
+  },
+  {
+    "id": "S9",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "9",
+    "en": "NINE OF SWORDS",
+    "ko": "소드 9",
+    "up": "생각·결단 · 성숙과 인내",
+    "rev": "생각·결단 · 지침과 경계"
+  },
+  {
+    "id": "S10",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "10",
+    "en": "TEN OF SWORDS",
+    "ko": "소드 10",
+    "up": "생각·결단 · 결실과 책임",
+    "rev": "생각·결단 · 부담과 과로"
+  },
+  {
+    "id": "SP",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "P",
+    "en": "PAGE OF SWORDS",
+    "ko": "소드 페이지",
+    "up": "생각·결단 · 순수한 호기심",
+    "rev": "생각·결단 · 미숙한 표현"
+  },
+  {
+    "id": "SKn",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "Kn",
+    "en": "KNIGHT OF SWORDS",
+    "ko": "소드 나이트",
+    "up": "생각·결단 · 적극적 다가감",
+    "rev": "생각·결단 · 성급한 감정"
+  },
+  {
+    "id": "SQ",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "Q",
+    "en": "QUEEN OF SWORDS",
+    "ko": "소드 퀸",
+    "up": "생각·결단 · 따뜻한 포용",
+    "rev": "생각·결단 · 예민함과 불안"
+  },
+  {
+    "id": "SK",
+    "arcana": "minor",
+    "suit": "swords",
+    "num": "K",
+    "en": "KING OF SWORDS",
+    "ko": "소드 킹",
+    "up": "생각·결단 · 성숙한 리드",
+    "rev": "생각·결단 · 무뚝뚝함과 통제"
+  },
+  {
+    "id": "PA",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "A",
+    "en": "ACE OF PENTACLES",
+    "ko": "펜타클 에이스",
+    "up": "현실·신뢰 · 새로운 불씨",
+    "rev": "현실·신뢰 · 지연된 시작"
+  },
+  {
+    "id": "P2",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "2",
+    "en": "TWO OF PENTACLES",
+    "ko": "펜타클 2",
+    "up": "현실·신뢰 · 균형과 계획",
+    "rev": "현실·신뢰 · 우유부단"
+  },
+  {
+    "id": "P3",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "3",
+    "en": "THREE OF PENTACLES",
+    "ko": "펜타클 3",
+    "up": "현실·신뢰 · 확장과 기대",
+    "rev": "현실·신뢰 · 엇갈린 호흡"
+  },
+  {
+    "id": "P4",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "4",
+    "en": "FOUR OF PENTACLES",
+    "ko": "펜타클 4",
+    "up": "현실·신뢰 · 안정과 휴식",
+    "rev": "현실·신뢰 · 권태와 정체"
+  },
+  {
+    "id": "P5",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "5",
+    "en": "FIVE OF PENTACLES",
+    "ko": "펜타클 5",
+    "up": "현실·신뢰 · 긴장과 경쟁",
+    "rev": "현실·신뢰 · 갈등 완화"
+  },
+  {
+    "id": "P6",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "6",
+    "en": "SIX OF PENTACLES",
+    "ko": "펜타클 6",
+    "up": "현실·신뢰 · 인정과 추억",
+    "rev": "현실·신뢰 · 과거에 머묾"
+  },
+  {
+    "id": "P7",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "7",
+    "en": "SEVEN OF PENTACLES",
+    "ko": "펜타클 7",
+    "up": "현실·신뢰 · 지켜냄과 용기",
+    "rev": "현실·신뢰 · 방어적 태도"
+  },
+  {
+    "id": "P8",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "8",
+    "en": "EIGHT OF PENTACLES",
+    "ko": "펜타클 8",
+    "up": "현실·신뢰 · 빠른 진전",
+    "rev": "현실·신뢰 · 서두름과 혼선"
+  },
+  {
+    "id": "P9",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "9",
+    "en": "NINE OF PENTACLES",
+    "ko": "펜타클 9",
+    "up": "현실·신뢰 · 성숙과 인내",
+    "rev": "현실·신뢰 · 지침과 경계"
+  },
+  {
+    "id": "P10",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "10",
+    "en": "TEN OF PENTACLES",
+    "ko": "펜타클 10",
+    "up": "현실·신뢰 · 결실과 책임",
+    "rev": "현실·신뢰 · 부담과 과로"
+  },
+  {
+    "id": "PP",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "P",
+    "en": "PAGE OF PENTACLES",
+    "ko": "펜타클 페이지",
+    "up": "현실·신뢰 · 순수한 호기심",
+    "rev": "현실·신뢰 · 미숙한 표현"
+  },
+  {
+    "id": "PKn",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "Kn",
+    "en": "KNIGHT OF PENTACLES",
+    "ko": "펜타클 나이트",
+    "up": "현실·신뢰 · 적극적 다가감",
+    "rev": "현실·신뢰 · 성급한 감정"
+  },
+  {
+    "id": "PQ",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "Q",
+    "en": "QUEEN OF PENTACLES",
+    "ko": "펜타클 퀸",
+    "up": "현실·신뢰 · 따뜻한 포용",
+    "rev": "현실·신뢰 · 예민함과 불안"
+  },
+  {
+    "id": "PK",
+    "arcana": "minor",
+    "suit": "pentacles",
+    "num": "K",
+    "en": "KING OF PENTACLES",
+    "ko": "펜타클 킹",
+    "up": "현실·신뢰 · 성숙한 리드",
+    "rev": "현실·신뢰 · 무뚝뚝함과 통제"
+  }
+]

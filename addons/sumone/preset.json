@@ -1,0 +1,60 @@
+{
+  "specVersion": 1,
+  "id": "official.sumone",
+  "version": "1.0.0",
+  "minEngine": 1,
+  "name": "썸원",
+  "icon": "🌱",
+  "description": "하루 한 질문으로 쌓아가는 둘만의 커플 문답 다이어리",
+  "genres": ["romance", "modern", "campus", "romance-fantasy"],
+  "author": "zerobook",
+  "license": "CC-BY-4.0",
+  "forkedFrom": null,
+  "targets": { "modes": ["one"], "default": "one", "includeUser": false },
+  "references": [
+    { "id": "narrative", "source": "narrative", "maxChars": 4000 },
+    { "id": "recent", "source": "turns.recent", "count": 12, "maxChars": 5000 },
+    { "id": "people", "source": "cards", "types": ["character", "relation", "speech"], "targetsOnly": true, "maxChars": 4000 },
+    { "id": "past", "source": "records", "count": 3, "maxChars": 3000 }
+  ],
+  "state": {
+    "userAnswer": { "type": "text", "default": "", "max": 400, "input": true, "label": "오늘의 질문에 대한 내 답변 (비우면 새 질문만 먼저 제안)" },
+    "customQuestion": { "type": "text", "default": "", "max": 160, "input": true, "label": "직접 묻고 싶은 질문 (선택)" }
+  },
+  "actions": [
+    { "id": "make", "type": "generate", "label": "문답 작성하기" },
+    { "id": "copy", "type": "copy", "label": "복사" }
+  ],
+  "prompt": {
+    "system": "너는 따뜻한 커플 문답 앱 '썸원'의 진행자이자 등장인물 {{char}}다. 두 사람의 현재 관계와 말투에 어울리는 다정하고 진심 어린 문답을 만든다. 사용자가 직접 답변을 적었다면 그 답변에 자연스럽게 호응하는 {{char}}의 답장을 쓰고, 본편에 기억해 둘 만한 공유 사실이 있다면 memoryCandidates에 1~2문장으로 간결하게 요약한다.",
+    "user": "[대상 인물] {{targets}}\n[인물·말투·관계]\n{{ref.people}}\n\n[서사]\n{{ref.narrative}}\n\n[최근 장면]\n{{ref.recent}}\n\n[이전 문답]\n{{ref.past}}\n\n[직접 질문] {{input.customQuestion}}\n[사용자 답변] {{input.userAnswer}}\n\nJSON 스키마에 맞춰 오늘의 질문, 사용자 답변 정리, {{char}}의 답장, 기억 후보를 작성하라.",
+    "language": "ko",
+    "temperature": 0.78
+  },
+  "output": {
+    "mode": "json",
+    "schema": {
+      "dayLabel": { "type": "text", "max": 30 },
+      "question": { "type": "text", "max": 160 },
+      "userName": { "type": "text", "max": 24 },
+      "userAnswer": { "type": "text", "max": 500 },
+      "charName": { "type": "text", "max": 24 },
+      "charAnswer": { "type": "text", "max": 700 },
+      "memoryCandidates": { "type": "list", "max": 2, "item": { "type": "text", "max": 120 } }
+    }
+  },
+  "template": {
+    "main": "<div class=\"top-pill\"><img class=\"sprout\" src=\"{{resources.sprout}}\" alt=\"\"><span class=\"q-num\">{{output.dayLabel}}</span></div><section class=\"q-card\"><p class=\"q-text\">“{{output.question}}”</p></section>{{#if output.userAnswer}}<article class=\"ans me\"><div class=\"who\">{{output.userName}}의 답장</div><p class=\"ans-body\">{{output.userAnswer}}</p></article>{{/if}}<details class=\"reveal-ans\"><summary>💌 {{output.charName}}의 답장 열어보기</summary><div class=\"reveal-inner\"><p class=\"ans-body\">{{output.charAnswer}}</p></div></details>",
+    "empty": "<p class=\"empty\">하단의 '문답 작성하기'를 눌러 오늘의 질문과 답장을 나눠 보세요.</p>"
+  },
+  "styles": {
+    "accent": "#5B8266",
+    "theme": "light",
+    "css": "body{background:#FAF6F0;color:#3A312A;padding:16px 13px 24px}.top-pill{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:12px}.sprout{width:18px;height:18px}.q-num{font-size:12.5px;font-weight:700;color:#557359}.q-card{background:#FFFDF9;border:1px solid #EAE0D2;border-radius:18px;padding:18px 16px;text-align:center;margin-bottom:12px;box-shadow:0 4px 16px rgba(96,74,52,.05)}.q-text{margin:0;font-family:\"AppleMyungjo\",\"NanumMyeongjo\",\"Batang\",Georgia,serif;font-size:16.5px;font-weight:600;line-height:1.6;color:#2E2620}.ans{border-radius:15px;padding:13px 14px;margin-bottom:10px}.ans.me{background:#F5EBE3;border:1px solid #E9D9CC}.who{font-size:12px;font-weight:700;color:#B36559;margin-bottom:6px}.ans-body{margin:0;font-size:14px;line-height:1.72;color:#3B332C}.reveal-ans{background:#EDF3EB;border:1px solid #D8E5D6;border-radius:15px;overflow:hidden}.reveal-ans>summary{padding:13px 14px;font-size:13.5px;font-weight:700;color:#4B6E50}.reveal-ans[open]>summary{border-bottom:1px solid #DDE8DB}.reveal-inner{padding:12px 14px}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#827568}"
+  },
+  "resources": {
+    "sprout": { "type": "svg", "src": "addons/resources/sumone-sprout.svg" }
+  },
+  "memory": { "allowed": true, "suggestDefault": true, "kind": "shared", "maxCandidateChars": 120 },
+  "limits": { "promptChars": 18000, "outputChars": 6000, "recordsPerRoom": 50 }
+}
