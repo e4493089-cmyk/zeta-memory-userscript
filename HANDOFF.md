@@ -1,5 +1,15 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · InfoBox 수정 API 재파싱 실험 준비 · 중단 (Antigravity)
+
+- 기준 `9e78eec` (v1.9.17, main). 이후 원격 변경 없음. 구현 파일 변경 없음
+- 실사용 방 접근 불가: 이 원격 작업 환경의 브라우저는 제타 로그인 세션이 없어 방·메시지 API가 404(비로그인). 원격 환경에서는 대화형 로그인 불가 → 재파싱 실험(4단계)은 **시작하지 못함**. 답변 수정·전송 0건
+- 원본 확보 상태
+  - 이전 기록에는 상태창이 사라진 답변의 메시지 ID·후보 ID와 원래 INFO_BOX 내용이 남아 있지 않음(내용 미기록 정책)
+  - 요청서의 InfoBox 예시는 값이 `기존 기분 내용` 같은 자리표시라 원본으로 볼 수 없음 → 임의 생성 금지
+  - 원본 후보(코드 근거): v1.9.16은 기록에 `j.infoBox`(서버 INFO_BOX 그대로)와 `messageId`·`candidateId`를 저장함(`zerobook.user.js` 4182행). 재조회 실패 후 복원 경로에서 `journalTextTarget`이 상태창 불일치로 null을 돌려 `detachCarrier`로 갔다면 사용자 브라우저 저장소 `zetaMemory.v2.carrierDetached.<방ID>`에 남아 있을 가능성이 높음(3655행). 아니면 `zetaMemory.v2.carrier.<방ID>`·`zetaMemory.v2.carrierSaved.<방ID>.<후보ID>`. 사용자 브라우저에서만 확인 가능
+- 다음 시작 지점: 로그인된 사용자 브라우저(또는 사용자가 승인한 인증 경로)에서 위 저장소 값의 `messageId`·`candidateId`·`infoBox`를 확인 → 서버 현재 답변과 `original` 대조 → 요청서 4단계(글 끝에 InfoBox 코드블록만 붙여 PUT, 재조회로 INFO_BOX 재생성 확인) 진행. 실패 시 붙인 코드블록 제거, v1.9.17 생략 정책 유지
+
 ## 2026-12-19 · v1.9.17 InfoBox 답변은 수정하지 않고 주입 생략 (Claude)
 
 - 기준 v1.9.16. 사용자 InfoBox 방에서 실사용 확인(구조·해시만 기록, 내용 미기록)
