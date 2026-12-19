@@ -1,33 +1,127 @@
 {
   "specVersion": 1,
   "id": "official.unsent-letter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minEngine": 1,
   "name": "보내지 못한 편지",
   "icon": "✉️",
   "description": "왁스 실링을 열어 읽는 2인칭 고백 편지",
-  "genres": ["romance", "modern", "romance-fantasy", "fantasy"],
+  "genres": [
+    "romance",
+    "modern",
+    "romance-fantasy",
+    "fantasy"
+  ],
   "author": "zerobook",
   "license": "CC-BY-4.0",
   "forkedFrom": null,
-  "targets": { "modes": ["pair", "one"], "default": "one", "includeUser": true },
+  "targets": {
+    "modes": [
+      "pair",
+      "one"
+    ],
+    "default": "one",
+    "includeUser": true
+  },
   "references": [
-    { "id": "recent", "source": "turns.recent", "count": 15, "maxChars": 6000 },
-    { "id": "narrative", "source": "narrative", "maxChars": 4000 },
-    { "id": "people", "source": "cards", "types": ["character", "relation", "speech"], "targetsOnly": true, "maxChars": 4000 },
-    { "id": "secrets", "source": "cards", "types": ["knowledge"], "perspective": "target", "maxChars": 3000 }
+    {
+      "id": "recent",
+      "source": "turns.recent",
+      "count": 15,
+      "maxChars": 6000
+    },
+    {
+      "id": "narrative",
+      "source": "narrative",
+      "maxChars": 4000
+    },
+    {
+      "id": "people",
+      "source": "cards",
+      "types": [
+        "character",
+        "relation",
+        "speech"
+      ],
+      "targetsOnly": true,
+      "maxChars": 4000
+    },
+    {
+      "id": "secrets",
+      "source": "cards",
+      "types": [
+        "knowledge"
+      ],
+      "perspective": "target",
+      "maxChars": 3000
+    }
   ],
   "state": {
-    "opened": { "type": "boolean", "default": false },
-    "recipient": { "type": "text", "default": "", "max": 40, "input": true, "label": "수신인 이름 (비우면 사용자)" }
+    "opened": {
+      "type": "boolean",
+      "default": false
+    },
+    "recipient": {
+      "type": "text",
+      "default": "",
+      "max": 40,
+      "input": true,
+      "label": "수신인 이름 (비우면 사용자)"
+    },
+    "paper": {
+      "type": "enum",
+      "values": [
+        "vintage",
+        "modern",
+        "eastern",
+        "royal"
+      ],
+      "default": "vintage"
+    }
   },
   "actions": [
-    { "id": "seal", "type": "toggle", "var": "opened", "label": "봉인 열기 / 봉투 접기" },
-    { "id": "make", "type": "generate", "label": "편지 쓰기" },
-    { "id": "copy", "type": "copy", "label": "복사" }
+    {
+      "id": "paper",
+      "type": "choose",
+      "var": "paper",
+      "options": [
+        {
+          "value": "vintage",
+          "label": "빈티지"
+        },
+        {
+          "value": "modern",
+          "label": "현대 편지지"
+        },
+        {
+          "value": "eastern",
+          "label": "동양 서찰"
+        },
+        {
+          "value": "royal",
+          "label": "양피지"
+        }
+      ]
+    },
+    {
+      "id": "seal",
+      "type": "toggle",
+      "var": "opened",
+      "label": "봉인 열기 / 봉투 접기"
+    },
+    {
+      "id": "make",
+      "type": "generate",
+      "label": "편지 쓰기"
+    },
+    {
+      "id": "copy",
+      "type": "copy",
+      "label": "복사"
+    }
   ],
   "prompt": {
-    "system": "너는 등장인물 {{char}}가 상대에게 끝내 부치지 못하고 서랍에 넣어 둔 2인칭 편지를 쓴다. 캐릭터의 문체와 감정을 살리고, 캐릭터가 모르는 사실은 절대 쓰지 마라. 제한된 HTML(<p>, <span class=\"crossed\">)만 사용한다.",
+    "system": "너는 등장인물 {{char}}가 상대에게 끝내 부치지 못하고 서랍에 넣어 둔 2인칭 미발송 편지를 쓴다. 이 편지는 실제로 전달되지 않은 가상 기록이므로 전달된 확정 사건처럼 서술하지 마라. 캐릭터의 말투·감정·관계 거리감을 충실히 살리고, {{char}}가 모르는 비밀이나 전지적 정보는 절대 쓰지 마라. 제한된 HTML(<p>, <span class=\"crossed\">)만 사용한다.",
     "user": "[작성자] {{targets}}\n[수신인] {{input.recipient}}\n[인물·말투·관계]\n{{ref.people}}\n\n[작성자가 아는 정보]\n{{ref.secrets}}\n\n[서사]\n{{ref.narrative}}\n\n[최근 장면]\n{{ref.recent}}\n\nJSON 객체 {\"to\":\"수신인\",\"from\":\"작성자\",\"date\":\"날짜\",\"hint\":\"봉투 겉면 짧은 설명\",\"ps\":\"추신(P.S.)\",\"page\":\"<제한 HTML 본문>\"} 형식으로 출력하라.",
     "language": "ko",
     "temperature": 0.82
@@ -36,21 +130,36 @@
     "mode": "html",
     "field": "page",
     "maxChars": 12000,
-    "classes": ["crossed", "small-hand"]
+    "classes": [
+      "crossed",
+      "small-hand"
+    ]
   },
   "template": {
-    "main": "{{#if state.opened}}<article class=\"sheet\"><div class=\"s-top\"><div><div class=\"s-date\">{{output.date}}</div><div class=\"s-to\">To. {{output.to}}</div></div><img class=\"stamp\" src=\"{{resources.stamp}}\" alt=\"우표\"></div><div class=\"l-body\">{{{html output.page}}}</div><div class=\"crease\"></div><div class=\"sign\">From. {{output.from}}</div>{{#if output.ps}}<div class=\"ps\">{{output.ps}}</div>{{/if}}</article>{{else}}<section class=\"env\"><div class=\"env-in\"><div class=\"flap\"></div><img class=\"seal\" src=\"{{resources.seal}}\" alt=\"왁스 봉인\"><h2 class=\"to-line\">To. {{output.to}}</h2><p class=\"hint\">{{output.hint}}</p><div class=\"env-date\">{{output.date}} · {{output.from}}</div></div></section>{{/if}}",
+    "main": "{{#if state.opened}}<article class=\"sheet\"><div class=\"s-top\"><div><div class=\"s-date\">{{output.date}}</div><div class=\"s-to\">To. {{output.to}}</div></div><img class=\"stamp\" src=\"{{resources.stamp}}\" alt=\"우표\"></div><div class=\"l-body\">{{{html output.page}}}</div><div class=\"crease\"></div><div class=\"sign\">From. {{output.from}}</div>{{#if output.ps}}<div class=\"ps\">{{output.ps}}</div>{{/if}}<div class=\"unsent-note\">※ 부치지 못한 가상 편지 · 본편 전달 사건 아님</div></article>{{else}}<section class=\"env\"><div class=\"env-in\"><div class=\"flap\"></div><img class=\"seal\" src=\"{{resources.seal}}\" alt=\"왁스 봉인\"><h2 class=\"to-line\">To. {{output.to}}</h2><p class=\"hint\">{{output.hint}}</p><div class=\"env-date\">{{output.date}} · {{output.from}}</div></div></section>{{/if}}",
     "empty": "<p class=\"empty\">하단의 '편지 쓰기'로 보내지 못한 편지를 생성한 뒤 봉인을 열어보세요.</p>"
   },
   "styles": {
     "accent": "#8D3B46",
     "theme": "light",
-    "css": "body{background:#ECE5DC;color:#2C2623;padding:16px 13px 24px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}.env{background:#FCF9F2;border:1px solid #D9CBB7;border-radius:14px;padding:26px 18px;text-align:center;box-shadow:0 10px 28px rgba(68,50,36,.1)}.env-in{border:1px solid #E5D9C6;border-radius:9px;padding:24px 16px 20px}.flap{height:36px;margin:-24px -16px 18px;background:linear-gradient(160deg,transparent 49%,#E4D8C5 49.5%,#E4D8C5 50.5%,transparent 51%),linear-gradient(200deg,transparent 49%,#E4D8C5 49.5%,#E4D8C5 50.5%,transparent 51%)}.seal{width:68px;height:68px;margin:-36px auto 12px}.to-line{font-family:\"AppleMyungjo\",\"Batang\",Georgia,serif;font-size:19px;font-weight:700;margin:0 0 6px}.hint{font-size:13px;color:#7B6D5F;margin:0 0 10px;line-height:1.55}.env-date{font-size:12px;color:#9A8B7C}.sheet{position:relative;background:#FFFDF8;border:1px solid #D9CBB7;border-radius:6px;padding:18px 17px 20px;box-shadow:0 8px 26px rgba(62,48,36,.1)}.sheet::before{content:\"\";position:absolute;inset:6px;border:1px solid #EAE0CF;pointer-events:none}.s-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}.s-date{font-size:12px;color:#8D7D6D;margin-bottom:4px}.s-to{font-family:\"AppleMyungjo\",\"Batang\",Georgia,serif;font-size:16.5px;font-weight:700}.stamp{width:46px;height:56px;flex:none}.l-body{font-family:\"AppleMyungjo\",\"NanumMyeongjo\",\"Batang\",Georgia,serif;font-size:15px;line-height:1.9}.l-body p{margin:0 0 12px}.crossed{text-decoration:line-through;text-decoration-color:#96535B;color:#8A7E78}.crease{height:2px;margin:14px -17px;background:linear-gradient(to bottom,rgba(120,96,72,.09),rgba(255,255,255,.8))}.sign{text-align:right;font-family:\"AppleMyungjo\",\"Batang\",serif;font-size:14.5px;font-style:italic;color:#473B34}.ps{margin-top:12px;padding-top:10px;border-top:1px dashed #DFD2BE;font-size:12.5px;line-height:1.65;color:#6E5F52}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#7B6D5F}"
+    "css": "body{background:#ECE5DC;color:#2C2623;padding:16px 13px 24px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}.env{background:#FCF9F2;border:1px solid #D9CBB7;border-radius:14px;padding:26px 18px;text-align:center;box-shadow:0 10px 28px rgba(68,50,36,.1)}.env-in{border:1px solid #E5D9C6;border-radius:9px;padding:24px 16px 20px}.flap{height:36px;margin:-24px -16px 18px;background:linear-gradient(160deg,transparent 49%,#E4D8C5 49.5%,#E4D8C5 50.5%,transparent 51%),linear-gradient(200deg,transparent 49%,#E4D8C5 49.5%,#E4D8C5 50.5%,transparent 51%)}.seal{width:68px;height:68px;margin:-36px auto 12px}.to-line{font-family:\"AppleMyungjo\",\"Batang\",Georgia,serif;font-size:19px;font-weight:700;margin:0 0 6px}.hint{font-size:13px;color:#7B6D5F;margin:0 0 10px;line-height:1.55}.env-date{font-size:12px;color:#9A8B7C}.sheet{position:relative;background:#FFFDF8;border:1px solid #D9CBB7;border-radius:6px;padding:18px 17px 20px;box-shadow:0 8px 26px rgba(62,48,36,.1)}.sheet::before{content:\"\";position:absolute;inset:6px;border:1px solid #EAE0CF;pointer-events:none}.s-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}.s-date{font-size:12px;color:#8D7D6D;margin-bottom:4px}.s-to{font-family:\"AppleMyungjo\",\"Batang\",Georgia,serif;font-size:16.5px;font-weight:700}.stamp{width:46px;height:56px;flex:none}.l-body{font-family:\"AppleMyungjo\",\"NanumMyeongjo\",\"Batang\",Georgia,serif;font-size:15px;line-height:1.9}.l-body p{margin:0 0 12px}.crossed{text-decoration:line-through;text-decoration-color:#96535B;color:#8A7E78}.crease{height:2px;margin:14px -17px;background:linear-gradient(to bottom,rgba(120,96,72,.09),rgba(255,255,255,.8))}.sign{text-align:right;font-family:\"AppleMyungjo\",\"Batang\",serif;font-size:14.5px;font-style:italic;color:#473B34}.ps{margin-top:12px;padding-top:10px;border-top:1px dashed #DFD2BE;font-size:12.5px;line-height:1.65;color:#6E5F52}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#7B6D5F}.letter.modern{background:#FFFFFF;border:1px solid #D9E1E8;box-shadow:0 8px 24px rgba(32,48,64,.08)}.letter.eastern{background:#F6F0E2;border:1px solid #CBB994;font-family:Georgia,serif}.letter.royal{background:#F4E8CF;border:1.5px solid #B6925A;box-shadow:inset 0 0 24px rgba(154,114,52,.18)}.unsent-note{margin-top:14px;padding-top:10px;border-top:1px dashed rgba(120,96,72,.28);font-size:11.5px;color:#8A7765;text-align:right}"
   },
   "resources": {
-    "seal": { "type": "svg", "src": "addons/resources/letter-seal.svg" },
-    "stamp": { "type": "svg", "src": "addons/resources/letter-stamp.svg" }
+    "seal": {
+      "type": "svg",
+      "src": "addons/resources/letter-seal.svg"
+    },
+    "stamp": {
+      "type": "svg",
+      "src": "addons/resources/letter-stamp.svg"
+    }
   },
-  "memory": { "allowed": false },
-  "limits": { "promptChars": 20000, "outputChars": 12000, "recordsPerRoom": 50 }
+  "memory": {
+    "allowed": false
+  },
+  "limits": {
+    "promptChars": 20000,
+    "outputChars": 12000,
+    "recordsPerRoom": 50
+  }
 }

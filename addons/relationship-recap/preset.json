@@ -1,31 +1,104 @@
 {
   "specVersion": 1,
   "id": "official.relationship-recap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minEngine": 1,
   "name": "관계 결산",
   "icon": "✨",
   "description": "선택한 구간의 관계 변화·전환점·명대사를 정리하는 에디토리얼 리포트",
-  "genres": ["common", "romance", "modern", "romance-fantasy", "fantasy", "wuxia"],
+  "genres": [
+    "common",
+    "romance",
+    "modern",
+    "romance-fantasy",
+    "fantasy",
+    "wuxia"
+  ],
   "author": "zerobook",
   "license": "CC-BY-4.0",
   "forkedFrom": null,
-  "targets": { "modes": ["pair", "all"], "default": "pair", "includeUser": true },
+  "targets": {
+    "modes": [
+      "pair",
+      "all"
+    ],
+    "default": "pair",
+    "includeUser": true
+  },
   "references": [
-    { "id": "period", "source": "turns.range", "range": "user", "maxChars": 20000 },
-    { "id": "narrative", "source": "narrative", "maxChars": 6000 },
-    { "id": "cards", "source": "cards", "types": ["character", "relation", "milestone", "quote", "thread"], "maxChars": 6000 }
+    {
+      "id": "period",
+      "source": "turns.range",
+      "range": "user",
+      "maxChars": 20000
+    },
+    {
+      "id": "narrative",
+      "source": "narrative",
+      "maxChars": 6000
+    },
+    {
+      "id": "cards",
+      "source": "cards",
+      "types": [
+        "character",
+        "relation",
+        "milestone",
+        "quote",
+        "thread"
+      ],
+      "maxChars": 6000
+    }
   ],
   "state": {
-    "tab": { "type": "enum", "values": ["summary", "timeline", "quotes", "views"], "default": "summary" }
+    "tab": {
+      "type": "enum",
+      "values": [
+        "summary",
+        "timeline",
+        "quotes",
+        "views"
+      ],
+      "default": "summary"
+    }
   },
   "actions": [
-    { "id": "section", "type": "tab", "var": "tab", "options": [{"value":"summary","label":"요약"},{"value":"timeline","label":"연대기"},{"value":"quotes","label":"명대사"},{"value":"views","label":"서로의 시선"}] },
-    { "id": "make", "type": "generate", "label": "관계 결산 만들기" },
-    { "id": "copy", "type": "copy", "label": "복사" }
+    {
+      "id": "section",
+      "type": "tab",
+      "var": "tab",
+      "options": [
+        {
+          "value": "summary",
+          "label": "요약"
+        },
+        {
+          "value": "timeline",
+          "label": "연대기"
+        },
+        {
+          "value": "quotes",
+          "label": "명대사"
+        },
+        {
+          "value": "views",
+          "label": "서로의 시선"
+        }
+      ]
+    },
+    {
+      "id": "make",
+      "type": "generate",
+      "label": "관계 결산 만들기"
+    },
+    {
+      "id": "copy",
+      "type": "copy",
+      "label": "복사"
+    }
   ],
   "prompt": {
-    "system": "너는 두 인물의 서사와 관계 변화를 에디토리얼 매거진 형식으로 정리하는 편집자다. 반드시 제공된 대화 원문과 기억 카드에 실제로 존재하는 사건과 대사만 인용한다. 데이터에 없는 통계, 횟수, 사건을 사실처럼 지어내지 마라.",
+    "system": "너는 두 인물의 서사와 관계 변화를 에디토리얼 매거진 형식으로 정리하는 편집자다. 반드시 제공된 대화 원문과 기억 카드에 실제로 존재하는 사건·대사·감정만 인용한다. 데이터로 직접 셀 수 없는 수치·통계·횟수나 대화에 없는 사건을 사실처럼 지어내지 마라. 선택한 구간에서 뚜렷한 관계 변화나 극적인 사건이 없었다면 억지로 변화를 꾸며내지 말고, 유지된 거리감과 잔잔한 흐름을 사실대로 담백하게 정리하라.",
     "user": "[대상] {{targets}}\n[서사 요약]\n{{ref.narrative}}\n\n[인물·관계·이정표·명대사·떡밥]\n{{ref.cards}}\n\n[선택 구간 대화]\n{{ref.period}}\n\nJSON 스키마에 맞춰 관계 결산 리포트를 작성하라.",
     "language": "ko",
     "temperature": 0.65
@@ -33,38 +106,88 @@
   "output": {
     "mode": "json",
     "schema": {
-      "rangeLabel": { "type": "text", "max": 40 },
-      "headline": { "type": "text", "max": 80 },
-      "tags": { "type": "list", "max": 4, "item": { "type": "text", "max": 24 } },
-      "summary": { "type": "text", "max": 600 },
+      "rangeLabel": {
+        "type": "text",
+        "max": 40
+      },
+      "headline": {
+        "type": "text",
+        "max": 80
+      },
+      "tags": {
+        "type": "list",
+        "max": 4,
+        "item": {
+          "type": "text",
+          "max": 24
+        }
+      },
+      "summary": {
+        "type": "text",
+        "max": 600
+      },
       "timeline": {
         "type": "list",
         "max": 6,
         "item": {
-          "point": { "type": "text", "max": 24 },
-          "title": { "type": "text", "max": 60 },
-          "desc": { "type": "text", "max": 240 }
+          "point": {
+            "type": "text",
+            "max": 24
+          },
+          "title": {
+            "type": "text",
+            "max": 60
+          },
+          "desc": {
+            "type": "text",
+            "max": 240
+          }
         }
       },
       "quotes": {
         "type": "list",
         "max": 4,
         "item": {
-          "who": { "type": "text", "max": 24 },
-          "text": { "type": "text", "max": 240 },
-          "note": { "type": "text", "max": 120 }
+          "who": {
+            "type": "text",
+            "max": 24
+          },
+          "text": {
+            "type": "text",
+            "max": 240
+          },
+          "note": {
+            "type": "text",
+            "max": 120
+          }
         }
       },
       "views": {
         "type": "list",
         "max": 2,
         "item": {
-          "who": { "type": "text", "max": 30 },
-          "tone": { "type": "text", "max": 30 },
-          "body": { "type": "text", "max": 300 }
+          "who": {
+            "type": "text",
+            "max": 30
+          },
+          "tone": {
+            "type": "text",
+            "max": 30
+          },
+          "body": {
+            "type": "text",
+            "max": 300
+          }
         }
       },
-      "promises": { "type": "list", "max": 5, "item": { "type": "text", "max": 100 } }
+      "promises": {
+        "type": "list",
+        "max": 5,
+        "item": {
+          "type": "text",
+          "max": 100
+        }
+      }
     }
   },
   "template": {
@@ -77,8 +200,17 @@
     "css": "body{background:#141B24;color:#F0F3F7;padding:13px 12px 24px}.hero{background:linear-gradient(145deg,#212C3A,#18202B);border:1px solid rgba(230,194,139,.24);border-radius:16px;padding:16px;margin-bottom:10px}.range{display:inline-block;font-size:12px;font-weight:700;color:#E6C28B;background:rgba(230,194,139,.14);padding:3px 9px;border-radius:99px;margin-bottom:8px}.headline{margin:0 0 10px;font-size:18px;font-weight:800;line-height:1.38;color:#F7F9FB}.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.08);color:#D4DCE5}.card{background:#1C2531;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:14px;margin-bottom:10px}.card h3{margin:0 0 8px;font-size:13px;font-weight:700;color:#E6C28B}.card p{margin:0;font-size:14px;line-height:1.7;color:#D6DFE8}.prom{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:#CFD9E4}.tl{position:relative;padding-left:16px;display:flex;flex-direction:column;gap:12px}.tl::before{content:\"\";position:absolute;left:4px;top:6px;bottom:6px;width:1.5px;background:rgba(230,194,139,.35)}.tl-item{position:relative}.tl-item::before{content:\"\";position:absolute;left:-15px;top:5px;width:7px;height:7px;border-radius:50%;background:#E6C28B}.tl-pt{font-size:12px;font-weight:700;color:#DF9AA6;margin-bottom:2px}.tl-t{font-size:14px;font-weight:700;color:#F3F6FA;margin-bottom:3px}.tl-d{font-size:13px;line-height:1.6;color:#A8B6C6}.q-ico{width:20px;height:14px;margin-bottom:8px}.q-body{font-family:\"AppleMyungjo\",\"Batang\",Georgia,serif;font-size:15.5px;line-height:1.65;color:#F5F7FA;margin:0 0 9px}.q-foot{font-size:12px;color:#A8B6C6}.q-foot b{color:#E6C28B}.v-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;font-size:14px}.v-tone{font-size:12px;font-weight:700;color:#DF9AA6}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#9BA8B8}"
   },
   "resources": {
-    "quote": { "type": "svg", "src": "addons/resources/recap-quote.svg" }
+    "quote": {
+      "type": "svg",
+      "src": "addons/resources/recap-quote.svg"
+    }
   },
-  "memory": { "allowed": false },
-  "limits": { "promptChars": 32000, "outputChars": 12000, "recordsPerRoom": 30 }
+  "memory": {
+    "allowed": false
+  },
+  "limits": {
+    "promptChars": 32000,
+    "outputChars": 12000,
+    "recordsPerRoom": 30
+  }
 }

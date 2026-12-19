@@ -1,36 +1,144 @@
 {
   "specVersion": 1,
   "id": "official.couple-tarot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minEngine": 1,
   "name": "커플 타로 · 운세",
   "icon": "🔮",
   "description": "78장 타로 덱 무작위 추첨·순차 공개와 서사 맞춤 연애 리딩",
-  "genres": ["common", "romance", "modern", "romance-fantasy", "fantasy"],
+  "genres": [
+    "common",
+    "romance",
+    "modern",
+    "romance-fantasy",
+    "fantasy"
+  ],
   "author": "zerobook",
   "license": "CC-BY-4.0",
   "forkedFrom": null,
-  "targets": { "modes": ["pair", "one"], "default": "one", "includeUser": true },
+  "targets": {
+    "modes": [
+      "pair",
+      "one"
+    ],
+    "default": "one",
+    "includeUser": true
+  },
   "references": [
-    { "id": "recent", "source": "turns.recent", "count": 15, "maxChars": 6000 },
-    { "id": "narrative", "source": "narrative", "maxChars": 4000 },
-    { "id": "people", "source": "cards", "types": ["character", "relation"], "targetsOnly": true, "maxChars": 4000 }
+    {
+      "id": "recent",
+      "source": "turns.recent",
+      "count": 15,
+      "maxChars": 6000
+    },
+    {
+      "id": "narrative",
+      "source": "narrative",
+      "maxChars": 4000
+    },
+    {
+      "id": "people",
+      "source": "cards",
+      "types": [
+        "character",
+        "relation"
+      ],
+      "targetsOnly": true,
+      "maxChars": 4000
+    }
   ],
   "state": {
-    "topic": { "type": "enum", "values": ["오늘의 연애운", "상대방의 속마음", "두 사람의 궁합", "관계의 미래", "숨겨진 감정", "관계의 장애물", "재회 가능성", "관계 조언"], "default": "상대방의 속마음" },
-    "drawCount": { "type": "number", "default": 3, "min": 1, "max": 5 },
-    "revealed": { "type": "number", "default": 0, "min": 0, "max": 5 },
-    "question": { "type": "text", "default": "", "max": 200, "input": true, "label": "궁금한 질문 (선택)" }
+    "topic": {
+      "type": "enum",
+      "values": [
+        "오늘의 연애운",
+        "상대방의 속마음",
+        "두 사람의 궁합",
+        "관계의 미래",
+        "숨겨진 감정",
+        "관계의 장애물",
+        "재회 가능성",
+        "관계 조언"
+      ],
+      "default": "상대방의 속마음"
+    },
+    "drawCount": {
+      "type": "number",
+      "default": 3,
+      "min": 1,
+      "max": 5
+    },
+    "revealed": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 5
+    },
+    "question": {
+      "type": "text",
+      "default": "",
+      "max": 200,
+      "input": true,
+      "label": "궁금한 질문 (선택)"
+    }
   },
   "actions": [
-    { "id": "topic", "type": "choose", "var": "topic", "options": ["오늘의 연애운", "상대방의 속마음", "두 사람의 궁합", "관계의 미래", "숨겨진 감정", "관계의 장애물", "재회 가능성", "관계 조언"] },
-    { "id": "draw", "type": "draw", "label": "카드 뽑기", "from": "resources.cards", "count": 3, "unique": true, "orientation": true },
-    { "id": "reveal", "type": "step", "label": "다음 카드 공개", "var": "revealed", "by": 1, "max": "draw.length" },
-    { "id": "make", "type": "generate", "label": "해석하기", "requires": ["draw"] },
-    { "id": "copy", "type": "copy", "label": "복사" }
+    {
+      "id": "topic",
+      "type": "choose",
+      "var": "topic",
+      "options": [
+        "오늘의 연애운",
+        "상대방의 속마음",
+        "두 사람의 궁합",
+        "관계의 미래",
+        "숨겨진 감정",
+        "관계의 장애물",
+        "재회 가능성",
+        "관계 조언"
+      ]
+    },
+    {
+      "id": "draw",
+      "type": "draw",
+      "label": "새 카드 뽑기",
+      "from": "resources.cards",
+      "count": 3,
+      "unique": true,
+      "orientation": true
+    },
+    {
+      "id": "reveal",
+      "type": "step",
+      "label": "다음 카드 공개",
+      "var": "revealed",
+      "by": 1,
+      "max": "draw.length"
+    },
+    {
+      "id": "make",
+      "type": "generate",
+      "label": "해석하기",
+      "requires": [
+        "draw"
+      ]
+    },
+    {
+      "id": "reinterp",
+      "type": "regenerate",
+      "label": "카드 유지 재해석",
+      "requires": [
+        "draw"
+      ]
+    },
+    {
+      "id": "copy",
+      "type": "copy",
+      "label": "복사"
+    }
   ],
   "prompt": {
-    "system": "너는 78장 타로 덱을 읽는 섬세한 타로 리더다. 카드는 엔진이 이미 무작위로 뽑았으므로 절대 다른 카드로 바꾸지 말고, 제공된 카드의 이름·정/역방향·키워드와 두 사람의 현재 서사를 자연스럽게 엮어 해석한다.",
+    "system": "너는 78장 타로 덱을 읽는 섬세한 타로 리더다. 카드는 엔진이 이미 무작위로 중복 없이 뽑았으므로 절대 다른 카드로 바꾸거나 방향을 임의로 뒤집지 마라. 제공된 각 카드의 고유 정/역방향 의미와 두 사람의 실제 현재 서사를 자연스럽게 엮어 해석하고, 없는 사건을 단정하지 마라.",
     "user": "[리딩 주제] {{state.topic}}\n[질문] {{input.question}}\n[대상] {{targets}}\n[뽑힌 카드(변경 금지)]\n{{draw.draw}}\n\n[인물·관계]\n{{ref.people}}\n\n[서사]\n{{ref.narrative}}\n\n[최근 장면]\n{{ref.recent}}\n\nJSON 스키마에 맞춰 각 카드 해석과 종합 조언을 작성하라.",
     "language": "ko",
     "temperature": 0.8
@@ -38,33 +146,63 @@
   "output": {
     "mode": "json",
     "schema": {
-      "headline": { "type": "text", "max": 80 },
+      "headline": {
+        "type": "text",
+        "max": 80
+      },
       "readings": {
         "type": "list",
         "max": 5,
         "item": {
-          "position": { "type": "text", "max": 24 },
-          "card": { "type": "text", "max": 40 },
-          "orientation": { "type": "text", "max": 12 },
-          "meaning": { "type": "text", "max": 450 }
+          "position": {
+            "type": "text",
+            "max": 24
+          },
+          "card": {
+            "type": "text",
+            "max": 40
+          },
+          "orientation": {
+            "type": "text",
+            "max": 12
+          },
+          "meaning": {
+            "type": "text",
+            "max": 450
+          }
         }
       },
-      "advice": { "type": "text", "max": 400 }
+      "advice": {
+        "type": "text",
+        "max": 400
+      }
     }
   },
   "template": {
-    "main": "<div class=\"topic-bar\">✦ {{state.topic}}</div>{{#if draw.draw}}<div class=\"deck-grid\">{{#each draw.draw}}<div class=\"t-slot\">{{#lt @index state.revealed}}<div class=\"t-card front\"><span class=\"t-num\">{{num}}</span><div class=\"t-en\">{{en}}</div><div class=\"t-ko\">{{ko}}</div><span class=\"t-ori{{#if reversed}} rev{{/if}}\">{{orientation}}</span></div>{{else}}<div class=\"t-card back\"><img src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div>{{/lt}}</div>{{/each}}</div>{{/if}}{{#if output.readings}}<h3 class=\"r-head\">{{output.headline}}</h3>{{#each output.readings}}<article class=\"read-card\"><div class=\"r-top\"><strong>{{position}} · {{card}}</strong><span>{{orientation}}</span></div><p>{{meaning}}</p></article>{{/each}}<section class=\"advice\"><h4>✦ 종합 조언</h4><p>{{output.advice}}</p></section>{{else}}<p class=\"hint\">'카드 뽑기' 후 '다음 카드 공개'로 한 장씩 열어보고, '해석하기'를 눌러보세요.</p>{{/if}}",
+    "main": "<div class=\"topic-bar\">✦ {{state.topic}}</div>{{#if draw.draw}}<div class=\"deck-grid\">{{#each draw.draw}}<div class=\"t-slot\">{{#lt @index state.revealed}}<div class=\"t-card front{{#if reversed}} rev{{/if}}\"><span class=\"t-num\">{{num}}</span><div class=\"t-en\">{{en}}</div><div class=\"t-ko\">{{ko}}</div><span class=\"t-ori{{#if reversed}} rev{{/if}}\">{{#if reversed}}↓ {{else}}↑ {{/if}}{{orientation}}</span></div>{{else}}<div class=\"t-card back\"><img src=\"{{resources.back}}\" alt=\"타로 카드 뒷면\"></div>{{/lt}}</div>{{/each}}</div>{{/if}}{{#if output.readings}}<h3 class=\"r-head\">{{output.headline}}</h3>{{#each output.readings}}<article class=\"read-card\"><div class=\"r-top\"><strong>{{position}} · {{card}}</strong><span>{{orientation}}</span></div><p>{{meaning}}</p></article>{{/each}}<section class=\"advice\"><h4>✦ 종합 조언</h4><p>{{output.advice}}</p></section>{{else}}<p class=\"hint\">'카드 뽑기' 후 '다음 카드 공개'로 한 장씩 열어보고, '해석하기'를 눌러보세요.</p>{{/if}}",
     "empty": "<p class=\"hint\">상단에서 리딩 주제를 고르고 하단의 '카드 뽑기'를 눌러 78장 덱에서 카드를 추첨해 보세요.</p>"
   },
   "styles": {
     "accent": "#5C549E",
     "theme": "dark",
-    "css": "body{background:#111424;background-image:radial-gradient(ellipse at 50% 0%,#242A4F 0%,#111424 62%);color:#EFEAE0;padding:14px 11px 24px}.topic-bar{text-align:center;font-size:13px;font-weight:700;color:#E2C488;padding:7px 10px;border:1px solid rgba(212,180,117,.25);border-radius:10px;background:rgba(255,255,255,.04);margin-bottom:13px}.deck-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.t-card{width:100%;aspect-ratio:2/3;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 8px 20px rgba(0,0,0,.4)}.t-card.back img{width:100%;height:100%;object-fit:cover}.t-card.front{background:linear-gradient(165deg,#212642,#161A2E);border:1.5px solid #D4B475;padding:9px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}.t-num{font-family:Georgia,serif;font-size:12px;color:#D4B475}.t-en{font-family:Georgia,serif;font-size:10px;color:#A5A9C8;letter-spacing:.04em}.t-ko{font-size:12.5px;font-weight:700;color:#F5F0E6;line-height:1.25}.t-ori{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(212,180,117,.18);color:#E3C58A}.t-ori.rev{background:rgba(205,123,134,.24);color:#E8A5AE}.r-head{margin:0 0 10px;font-size:15.5px;font-weight:700;color:#F2EBD9;text-align:center}.read-card{background:rgba(28,33,56,.9);border:1px solid rgba(212,180,117,.24);border-radius:12px;padding:12px 13px;margin-bottom:9px}.r-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;font-size:13px;color:#E2C488}.read-card p{margin:0;font-size:13.5px;line-height:1.68;color:#D8DCEB}.advice{margin-top:11px;background:#1A1F38;border:1.5px solid #D4B475;border-radius:12px;padding:13px}.advice h4{margin:0 0 6px;font-size:12.5px;letter-spacing:.06em;color:#E2C488}.advice p{margin:0;font-size:13.5px;line-height:1.7;color:#F5EFE4}.hint{text-align:center;font-size:13px;color:#A8AECB;padding:18px 10px;line-height:1.6}"
+    "css": "body{background:#111424;background-image:radial-gradient(ellipse at 50% 0%,#242A4F 0%,#111424 62%);color:#EFEAE0;padding:14px 11px 24px}.topic-bar{text-align:center;font-size:13px;font-weight:700;color:#E2C488;padding:7px 10px;border:1px solid rgba(212,180,117,.25);border-radius:10px;background:rgba(255,255,255,.04);margin-bottom:13px}.deck-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.t-card{width:100%;aspect-ratio:2/3;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 8px 20px rgba(0,0,0,.4)}.t-card.back img{width:100%;height:100%;object-fit:cover}.t-card.front{background:linear-gradient(165deg,#212642,#161A2E);border:1.5px solid #D4B475;padding:9px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center}.t-num{font-family:Georgia,serif;font-size:12px;color:#D4B475}.t-en{font-family:Georgia,serif;font-size:10px;color:#A5A9C8;letter-spacing:.04em}.t-ko{font-size:12.5px;font-weight:700;color:#F5F0E6;line-height:1.25}.t-ori{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(212,180,117,.18);color:#E3C58A}.t-ori.rev{background:rgba(205,123,134,.24);color:#E8A5AE}.r-head{margin:0 0 10px;font-size:15.5px;font-weight:700;color:#F2EBD9;text-align:center}.read-card{background:rgba(28,33,56,.9);border:1px solid rgba(212,180,117,.24);border-radius:12px;padding:12px 13px;margin-bottom:9px}.r-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;font-size:13px;color:#E2C488}.read-card p{margin:0;font-size:13.5px;line-height:1.68;color:#D8DCEB}.advice{margin-top:11px;background:#1A1F38;border:1.5px solid #D4B475;border-radius:12px;padding:13px}.advice h4{margin:0 0 6px;font-size:12.5px;letter-spacing:.06em;color:#E2C488}.advice p{margin:0;font-size:13.5px;line-height:1.7;color:#F5EFE4}.hint{text-align:center;font-size:13px;color:#A8AECB;padding:18px 10px;line-height:1.6}.t-card.front.rev{border-color:#D17D8A;background:linear-gradient(165deg,#2B1E34,#181528)}.t-card.front.rev .t-num{color:#E8A5AE}"
   },
   "resources": {
-    "cards": { "type": "data", "src": "addons/resources/tarot-78.json" },
-    "back": { "type": "svg", "src": "addons/resources/tarot-back.svg" }
+    "cards": {
+      "type": "data",
+      "src": "addons/resources/tarot-78.json"
+    },
+    "back": {
+      "type": "svg",
+      "src": "addons/resources/tarot-back.svg"
+    }
   },
-  "memory": { "allowed": false },
-  "limits": { "promptChars": 20000, "outputChars": 12000, "recordsPerRoom": 50 }
+  "memory": {
+    "allowed": false
+  },
+  "limits": {
+    "promptChars": 20000,
+    "outputChars": 12000,
+    "recordsPerRoom": 50
+  }
 }
