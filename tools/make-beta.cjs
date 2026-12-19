@@ -6,7 +6,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const root = path.resolve(__dirname, "..");
-const BETA_NUM = process.env.ZEROBOOK_BETA_NUM || "9";
+const BETA_NUM = process.env.ZEROBOOK_BETA_NUM || "10";
 
 function buildBetaCore() {
   const srcPath = path.join(root, "zerobook.user.js");

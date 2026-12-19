@@ -1,5 +1,14 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.10 제로랩 `기억 관리` 탭이 열리지 않던 문제 (Claude)
+
+- 사용자 제보: 제로랩 설정 → `기억 관리` 탭이 아예 안 열림
+- 재현(하네스, 실제 beta 엔진): 탭을 누르면 `TypeError: Cannot read properties of undefined (reading 'toLocaleString')`, 화면이 `내 콘텐츠`에 머묾
+- 원인: 기억 관리 화면이 `ADDON_LIMITS.memoryMaxChars`를 읽는데 이 값이 정의된 적이 없음(beta.2 `29195da`부터). 규격 §7의 `min(1000자, 주입 상한의 10%)`에 맞춰 `memoryMaxChars:1000` 추가
+- 함께 수정: 이 화면의 상태창 경고가 v1.9.16의 옛 키 `infoBoxPaused`를 읽어, 지금은 주입되는 방에도 "상태창 보호로 생략" 경고가 뜰 수 있었음 → 현재 키 `infoBoxBlockPaused`로 변경
+- 검증: `zerobook-addon-panel.cjs`에 기억 관리 탭 열기 테스트 추가, 하네스에서 탭 열림·승인 대기 기억 표시 확인, `node tests/run-all.cjs` 24/24. 실제 제타 미확인
+- `1.9.17-beta.10`, iOS 베타 로더 `1.1.6-beta.10`
+
 ## 2026-12-19 · beta.9 v1.9.22 수정 이식 (Claude)
 
 - `main` v1.9.22(`294df6c`)의 Firefox 잠금 대체 경로(`pageLockHold`, `webLocksUnusable`, `lock-fallback`)와 `content-blocked` 분류를 beta 원본에 이식. 제로랩·베타 분리 값은 유지

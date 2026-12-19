@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북 Beta
 // @namespace    https://zeta-ai.io/zerobook-beta
-// @version      1.9.17-beta.9
+// @version      1.9.17-beta.10
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -40,7 +40,7 @@
   const EDITION = Object.freeze({
     id: "beta",
     title: "제로북 Beta",
-    versionSuffix: "-beta.9",
+    versionSuffix: "-beta.10",
     vaultName: "ZETA-Archive-Encrypted-Beta",
     bridge: "zeta-memory-frame-v2-beta",
     otherBridge: "zeta-memory-frame-v2",
@@ -8050,7 +8050,10 @@
   const ADDON_LIMITS=Object.freeze({
     recordsPerPreset:50,roomBytes:2*1024*1024,totalBytes:10*1024*1024,recordBytes:128*1024,
     promptChars:40000,outputChars:20000,templateBytes:64*1024,cssBytes:32*1024,
-    svgBytes:256*1024,resourcesBytes:2*1024*1024,maxDepth:8,maxIter:2000,maxRenderBytes:512*1024
+    svgBytes:256*1024,resourcesBytes:2*1024*1024,maxDepth:8,maxIter:2000,maxRenderBytes:512*1024,
+    // Spec §7: min(1000 chars, 10% of the room's injection limit). The memory tab read
+    // this field before it existed and threw, so the tab never opened (beta.2–beta.9).
+    memoryMaxChars:1000
   });
   const ADDON_TOP_KEYS=new Set(["specVersion","id","version","minEngine","name","icon","description","genres","author","license","forkedFrom","targets","references","state","actions","prompt","output","template","styles","resources","memory","limits"]);
   const ADDON_GENRES=new Set(["common","romance","modern","campus","romance-fantasy","wuxia","hunter","sf","mystery","fantasy","comedy"]);
@@ -9603,7 +9606,7 @@
           }
           frag.push(listWrap);
         }else{
-          const infoBoxPaused=rid?await get("zetaMemory.v2.infoBoxPaused."+rid,false):false;
+          const infoBoxPaused=rid?await get("zetaMemory.v2.infoBoxBlockPaused."+rid,false):false;
           if(infoBoxPaused){
             const warn=document.createElement("div");warn.className="zae-card";
             warn.innerHTML='<p style="margin:0;font-size:12.5px;color:#986022">현재 방은 상태창 보호로 본편 자동 주입이 생략되고 있어요(보관·열람은 가능).</p>';

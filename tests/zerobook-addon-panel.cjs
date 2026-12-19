@@ -622,6 +622,23 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   assert.ok(/roomChangeTimer=setTimeout\(\(\)=>\{roomChangeTimer=0;void onRoomChange\(\);\},120\)/.test(betaSrc), "room change runs within 120 ms");
   // beta.8: dark viewers style their chips.
   assert.ok(betaSrc.includes(".zae-viewer.dark .zae-chip{"), "dark viewer chips are styled");
+  // beta.10: the 기억 관리 tab threw on a missing ADDON_LIMITS.memoryMaxChars and never opened.
+  {
+    const errsBefore = [];
+    const onRej = e => errsBefore.push(e);
+    process.on("unhandledRejection", onRej);
+    await inst.openModal();
+    await flush();
+    const memTab = inst.host.querySelectorAll('[role="tab"]').find(b => b.dataset.tab === "memory");
+    assert.ok(memTab, "memory tab exists");
+    await memTab.click();
+    await flush();
+    await flush();
+    process.off("unhandledRejection", onRej);
+    assert.equal(errsBefore.length, 0, "opening the memory tab must not throw: " + errsBefore.map(String).join(" | "));
+    assert.ok(inst.host.querySelectorAll(".zae-card").length > 0, "memory tab renders its cards");
+    assert.equal(vm.runInContext("ADDON_LIMITS.memoryMaxChars", ctx), 1000);
+  }
   console.log("PASS addon panel mount, rollback safety, user preset, beta.5 lifecycle and beta.6 viewer tests");
 })().catch(e => {
   console.error(e);
