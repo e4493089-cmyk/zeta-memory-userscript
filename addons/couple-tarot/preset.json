@@ -585,6 +585,10 @@
       "type": "svg",
       "src": "addons/resources/tarot/P14.svg",
       "lazy": true
+    },
+    "iconSvg": {
+      "type": "svg",
+      "src": "addons/resources/icons/tarot.svg"
     }
   },
   "memory": {

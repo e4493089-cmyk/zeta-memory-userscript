@@ -152,6 +152,10 @@
     "stamp": {
       "type": "svg",
       "src": "addons/resources/letter-stamp.svg"
+    },
+    "iconSvg": {
+      "type": "svg",
+      "src": "addons/resources/icons/letter.svg"
     }
   },
   "memory": {

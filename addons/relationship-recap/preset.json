@@ -203,6 +203,10 @@
     "quote": {
       "type": "svg",
       "src": "addons/resources/recap-quote.svg"
+    },
+    "iconSvg": {
+      "type": "svg",
+      "src": "addons/resources/icons/recap.svg"
     }
   },
   "memory": {

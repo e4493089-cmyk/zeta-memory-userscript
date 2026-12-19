@@ -140,7 +140,12 @@
     "theme": "light",
     "css": "body{background:#EDE6D8;padding:12px 10px 24px;color:#22304A}.page{position:relative;background:#F7F2E8;border:1px solid #DFD5C3;border-radius:10px;padding:16px 16px 20px 34px;box-shadow:0 4px 16px rgba(58,45,30,.08)}.page::before{content:\"\";position:absolute;top:0;bottom:0;left:24px;width:1px;background:#E5BFC0}.paper-classic{background:#F5EFE2;color:#2A2622}.paper-hanji{background:#F4F0E6;border-color:#CFC4B0;padding-left:18px}.paper-hanji::before{display:none}.paper-parchment{background:linear-gradient(160deg,#EFE3C8,#E5D4B0);border-color:#C5AF84;color:#332618;padding-left:18px}.paper-parchment::before{display:none}.d-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;margin-bottom:6px;border-bottom:1.5px solid #D9CEBA;font-size:12.5px;font-weight:700;color:#4A586B}.ruled{background-image:repeating-linear-gradient(transparent 0,transparent 27px,#E3DAC9 27px,#E3DAC9 28px);font-family:\"AppleMyungjo\",\"NanumMyeongjo\",\"Batang\",Georgia,serif;font-size:15px;line-height:28px}.ruled p{margin:0 0 28px}.crossed{text-decoration:line-through;text-decoration-color:#9C5454;color:#7E838F}.scribble{display:inline-block;font-style:italic;transform:rotate(-.6deg)}.small-hand{font-size:13px;color:#646C79;text-align:right;font-style:italic}.stain{background:radial-gradient(ellipse at 72% 45%,rgba(120,140,175,.12) 0%,transparent 65%)}.translation{font-family:-apple-system,system-ui,sans-serif;font-size:13px;line-height:1.65;color:#526173;background:rgba(255,255,255,.55);padding:8px 10px;border-radius:7px;margin:-18px 0 22px}.memo{margin-top:14px;background:#FBF7DC;border:1px solid #E8DFB4;border-radius:8px}.memo>summary{padding:9px 11px;font-size:12.5px;font-weight:700;color:#75673E}.memo-body{padding:2px 11px 11px;font-family:\"AppleMyungjo\",\"Batang\",serif;font-size:13.5px;line-height:1.65;color:#4B4229}.empty{text-align:center;padding:40px 16px;font-size:13px;color:#6E655A}"
   },
-  "resources": {},
+  "resources": {
+    "iconSvg": {
+      "type": "svg",
+      "src": "addons/resources/icons/diary.svg"
+    }
+  },
   "memory": {
     "allowed": false
   },

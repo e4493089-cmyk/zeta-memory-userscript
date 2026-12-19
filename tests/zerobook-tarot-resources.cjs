@@ -92,7 +92,7 @@ assert.ok(preset.actions.some(a => a.type === "regenerate"), "must have regenera
   assert.ok(catEntry, "official.couple-tarot must exist in catalog.json");
   const ok = await ctx.installOfficialPreset(catalog, catEntry);
   assert.equal(ok, true, "installOfficialPreset must succeed");
-  assert.equal(fetchLog.length, 3, `install must only fetch preset + tarot-78.json + back.svg (got ${fetchLog.length})`);
+  assert.equal(fetchLog.length, 4, `install must only fetch preset + tarot-78.json + back.svg + tarot.svg (got ${fetchLog.length})`);
 
   // 4. Test lazy loading only fetches drawn cards and caches them
   const installed = await ctx.addonRawRead("preset.official.couple-tarot");

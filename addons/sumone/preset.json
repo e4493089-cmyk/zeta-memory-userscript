@@ -136,6 +136,10 @@
     "sprout": {
       "type": "svg",
       "src": "addons/resources/sumone-sprout.svg"
+    },
+    "iconSvg": {
+      "type": "svg",
+      "src": "addons/resources/icons/sumone.svg"
     }
   },
   "memory": {

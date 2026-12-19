@@ -218,13 +218,16 @@ vm.runInContext(
 const flush = () => new Promise(r => setTimeout(r, 20));
 
 (async () => {
-  // Test A: Initial entry via selectArchiveTab("addons")
+  // Test A: Initial entry via selectArchiveTab("addons") mounts unified Zero Lab settings row (NOT inline hub)
   overlay.hidden = false;
   ctx.selectArchiveTab("addons", overlay);
   await flush();
   assert.equal(refreshAddonsCalls, 1, "existing 응답 교정 manager must still refresh");
-  assert.ok(addonEngineRoot.querySelector(".zae-hub"), "#zlm-addon-engine must mount .zae-hub on addons tab entry");
-  assert.equal(addonEngineRoot.querySelectorAll(".zae-seg").length, 1, "hub must render segmented tabs");
+  assert.ok(addonEngineRoot.querySelector(".zae-gear"), "#zlm-addon-engine must render Zero Lab gear button");
+  assert.ok(addonEngineRoot.querySelector(".zae-switch"), "#zlm-addon-engine must render Zero Lab ON/OFF switch");
+  assert.equal(addonEngineRoot.querySelector(".zlb-desc")?.textContent, "대화를 기반으로 다양한 콘텐츠를 만들고 즐겨 보세요.");
+  assert.equal(ctx.__getAddonInst().isModalOpen(), false, "Zero Lab management modal must be closed initially");
+  assert.equal(ctx.__getAddonInst().floatBar.hidden, true, "floating toolbar must be hidden while Zero Lab is OFF");
   assert.equal(diagLog.filter(d => d.ev === "addon-init").length, 1, "addon-init must run once");
 
   // Test B: Concurrent duplicate-init prevention & tab re-entry
@@ -232,7 +235,7 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   ctx.selectArchiveTab("overview", overlay);
   ctx.selectArchiveTab("addons", overlay);
   await flush();
-  assert.equal(addonEngineRoot.querySelectorAll(".zae-hub").length, 1, "must never mount duplicate .zae-hub");
+  assert.equal(addonEngineRoot.querySelectorAll(".zae-switch").length, 1, "must never mount duplicate Zero Lab row");
   assert.equal(diagLog.filter(d => d.ev === "addon-init").length, 1, "addon-init must not re-run on tab re-entry");
 
   // Test C: Panel close & reopen on addons tab
@@ -242,9 +245,13 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   assert.equal(overlay.hidden, false, "openPanel must show overlay");
   assert.equal(refreshPanelCalls, 1, "openPanel must call refreshPanel");
   assert.equal(refreshAddonsCalls, 3, "openPanel on addons tab must refresh 응답 교정 manager too");
-  assert.ok(addonEngineRoot.querySelector(".zae-hub"), "addon hub must remain mounted after close & reopen");
 
-  // Test D: User-created JSON preset (NOT in official catalog) full lifecycle
+  // Test D: Zero Lab ON -> floating toolbar + dedicated modal + user-created preset + per-content switch + collapse/OFF independence
+  const zlSwitch = addonEngineRoot.querySelector(".zae-switch");
+  await zlSwitch.click();
+  await flush();
+  assert.equal(ctx.__getAddonInst().floatBar.hidden, false, "turning Zero Lab ON must show floating toolbar");
+
   const userCafePreset = {
     specVersion: 1,
     id: "user.cafe-receipt",
@@ -252,7 +259,7 @@ const flush = () => new Promise(r => setTimeout(r, 20));
     minEngine: 1,
     name: "카페 영수증",
     icon: "☕",
-    description: "대화를 바탕으로 가상 카페 주문 영수증을 만들어 주는 사용자 제작 애드온",
+    description: "대화를 바탕으로 가상 카페 주문 영수증을 만들어 주는 사용자 제작 콘텐츠",
     genres: ["common", "modern"],
     author: "tester",
     license: "CC-BY-4.0",
@@ -293,16 +300,42 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   const v = ctx.validateAddonPreset(userCafePreset, false);
   assert.equal(v.ok, true, "user-created preset must validate: " + v.errors.join(", "));
   await ctx.installUserPreset(userCafePreset, "로컬 테스트");
-  await ctx.__getAddonInst().refresh();
-  const tiles = addonEngineRoot.querySelectorAll(".zae-tile");
-  assert.equal(tiles.length, 1, "installed user preset must appear in hub grid");
-  assert.ok(tiles[0].innerHTML.includes("카페 영수증"), "tile must display preset name");
+
+  // Open Zero Lab modal via gear button
+  await addonEngineRoot.querySelector(".zae-gear").click();
+  await flush();
+  assert.equal(ctx.__getAddonInst().isModalOpen(), true, "clicking gear must open Zero Lab management modal");
+  const modalHost = ctx.__getAddonInst().host;
+  const items = modalHost.querySelectorAll(".zae-item");
+  assert.equal(items.length, 1, "installed user preset must appear in 내 콘텐츠");
+
+  // Installed preset starts inactive on toolbar; toggling its switch adds icon to floating toolbar
+  const bar = ctx.__getAddonInst().floatBar;
+  assert.equal(bar.querySelectorAll(".zlb-strip").length, 0, "inactive preset must not appear on toolbar");
+  await items[0].querySelector(".zae-switch").click();
+  await flush();
+  assert.equal(bar.querySelectorAll(".zlb-strip").length, 1, "enabling preset switch must add icon to floating toolbar");
+
+  // Collapse toolbar via Zero Lab representative icon (independent of Zero Lab ON/OFF)
+  await bar.querySelector(".zlb-main").click();
+  await flush();
+  assert.equal(bar.classList.contains("zlb-collapsed"), true, "clicking Zero Lab icon must collapse toolbar");
+  assert.equal(bar.hidden, false, "collapsed toolbar must stay visible");
+
+  // Turning Zero Lab OFF hides toolbar without deleting installed preset or enabledIds
+  await addonEngineRoot.querySelector(".zae-switch").click();
+  await flush();
+  assert.equal(bar.hidden, true, "turning Zero Lab OFF must hide floating toolbar");
+  assert.ok(await ctx.addonRawRead("preset.user.cafe-receipt"), "turning Zero Lab OFF must preserve installed presets");
+  const mAfterOff = await ctx.readAddonManifest();
+  assert.ok(mAfterOff.zerolab.enabledIds.includes("user.cafe-receipt"), "turning Zero Lab OFF must preserve enabledIds");
 
   // Open viewer & verify sandbox iframe + room switch cleanup
-  await tiles[0].click();
+  const openBtn = modalHost.querySelectorAll(".zae-btn").find(b => b.textContent === "열기");
+  await openBtn.click();
   await flush();
-  assert.equal(ctx.__getAddonInst().isViewerOpen(), true, "clicking tile must open viewer");
-  const iframe = addonEngineRoot.querySelector(".zae-iframe");
+  assert.equal(ctx.__getAddonInst().isViewerOpen(), true, "clicking 열기 must open viewer");
+  const iframe = modalHost.querySelector(".zae-iframe");
   assert.ok(iframe && iframe.getAttribute("sandbox") === "", "viewer iframe must enforce sandbox=''");
   assert.ok(iframe.srcdoc.includes("default-src 'none'"), "viewer srcdoc must enforce strict CSP");
 

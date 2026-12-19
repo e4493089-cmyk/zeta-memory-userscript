@@ -23,6 +23,17 @@ function run() {
     .map(d => d.name)
     .sort();
 
+  const iconsDir = path.join(addonsDir, "resources", "icons");
+  const icons = {};
+  if (fs.existsSync(iconsDir)) {
+    for (const f of fs.readdirSync(iconsDir).filter(x => x.endsWith(".svg")).sort()) {
+      const key = f.replace(/\.svg$/, "");
+      const rel = `addons/resources/icons/${f}`;
+      const raw = fs.readFileSync(path.join(iconsDir, f), "utf8");
+      icons[key] = { file: rel, sha256: sha256(raw) };
+    }
+  }
+
   const presets = [];
   for (const dir of dirs) {
     const relFile = `addons/${dir}/preset.json`;
@@ -37,12 +48,15 @@ function run() {
       const resRaw = fs.readFileSync(absRes, "utf8");
       resources[rk] = { file: rv.src, sha256: sha256(resRaw) };
     }
+    const iconMatch = String(p.resources?.iconSvg?.src || "").match(/icons\/([a-z0-9_-]+)\.svg$/i);
     presets.push({
       id: p.id,
       version: p.version,
       minEngine: p.minEngine,
       name: p.name,
+      description: p.description || "",
       icon: p.icon,
+      iconKey: iconMatch ? iconMatch[1] : "custom",
       genres: p.genres,
       file: relFile,
       sha256: sha256(raw),
@@ -54,11 +68,12 @@ function run() {
     catalogVersion: 1,
     deploy: prevDeploy + 1,
     commit,
+    icons,
     presets,
     signature: null
   };
   fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + "\n", "utf8");
-  console.log(`Generated addons/catalog.json (deploy=${catalog.deploy}, commit=${commit.slice(0, 7)}, presets=${presets.length})`);
+  console.log(`Generated addons/catalog.json (deploy=${catalog.deploy}, commit=${commit.slice(0, 7)}, presets=${presets.length}, icons=${Object.keys(icons).length})`);
 }
 
 run();
