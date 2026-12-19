@@ -4,7 +4,7 @@
 
 제타(Zeta AI)에서 긴 캐릭터챗의 줄거리, 인물 관계, 설정과 중요한 사건을 정리하고 관련 기억을 AI에 전달하는 비공식 브라우저 도구입니다.
 
-[설치 및 가이드](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [오류 제보](https://github.com/e4493089-cmyk/zeta-memory-userscript/issues)
+[설치 및 가이드](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [오류 제보](https://github.com/e4493089-cmyk/zeta-zerobook/issues)
 
 ## 주요 기능
 
@@ -20,7 +20,7 @@
 3. 대화방 상단 모델 옆 제로북 버튼을 열고 기억을 직접 추가하거나 요약으로 구축하세요.
 4. 기억을 전달하려면 각 방에서 자동 주입을 켜세요.
 
-- [PC / Android 설치](https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js)
+- [PC / Android 설치](https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook.user.js)
 - [iOS / iPadOS — 설치 및 가이드](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html)
 
 ## API와 개인정보
