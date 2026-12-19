@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.17
+// @version      1.9.18
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,7 +104,7 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.17";
+  const ZEROBOOK_VERSION="1.9.18";
   const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["keptInfoBox","nonTextAsset","nonTextPluginId","ok","jsonMode","choice","keptChoices","keptAssets","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
@@ -3336,6 +3336,14 @@
     const found=Array.isArray(value?.contents)?value.contents.filter(keptInfoBox):[];
     return found.length?found:null;
   }
+  // Zeta's own editor shows the status window as a trailing ```InfoBox block in the
+  // edit text and saves it that way; the server turns the block back into INFO_BOX.
+  // A text-only edit without the block drops the box (checked live, v1.9.16).
+  function infoBoxMarkdown(boxes){
+    const line=x=>String(x?.label??"")+": "+String(x?.value??"");
+    return (boxes||[]).map(b=>["```InfoBox",...(b.scenes||[]).map(line),
+      ...(b.characters||[]).flatMap(c=>["["+String(c?.name??"")+"]",...(c?.items||[]).map(line)]),"```"].join("\n")).join("\n");
+  }
   function trailingInfoBoxes(reply){
     const run=trailingAssets(reply)?.filter(keptInfoBox);
     return run?.length?run:null;
@@ -3630,7 +3638,7 @@
       if(hostRoomId()!==j.roomId||fresh.candidateId!==j.candidateId||!sameCarrierPart(fresh,j,expected))
         throw Error("첨부물 또는 글 변경 · 저장 중단");
     }
-    const wire=carrierWire(j,text),body=JSON.stringify({requestId:id,text:wire,...(j.snapshotImage?{snapshotImage:j.snapshotImage}:{})});
+    const wire=carrierWire(j,text)+(j.infoBox?"\n"+infoBoxMarkdown(j.infoBox):""),body=JSON.stringify({requestId:id,text:wire,...(j.snapshotImage?{snapshotImage:j.snapshotImage}:{})});
     const details={...info,wireBytes:encoder.encode(body).length,wireChars:wire.length,originalChars:j.original.length,parts:j.parts?.length||1};
     const raw=await carrierFetch(transport,url,"PUT",body,j.roomId,text===j.original?"restore":"write",details);
     const v=candidateFromResponse(raw,j.candidateId);
@@ -3813,7 +3821,7 @@
       const target=plan.target,active=await get(carrierKey(id),null);
       const j=target&&(active?.candidateId===target.candidateId?active:await get(parkedCarrierKey(id,target.candidateId),null));
       const plugin=carrierAttachment(assetTextTarget(target));
-      const infoPaused=!!trailingInfoBoxes(target);
+      const infoPaused=!!trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+id,false);
       const editable=infoPaused?null:target?.snapshotImage&&await get("zetaMemory.v2.snapshotPaused."+id,false)?choiceTextTarget(target):editableTarget(target);
       const part=!plugin&&editable&&(plainNarrator(editable)||cfg.multiCarrier&&!await get("zetaMemory.v2.multiBlocked."+id,false)&&multiCarrier(editable));
       const verified=!plugin&&!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
@@ -4132,9 +4140,8 @@
       // Checked live (v1.9.16): a text edit, ZeroBook's or Zeta's own ({requestId,text}),
       // makes the server drop the reply's INFO_BOX, and restoring the text does not bring
       // it back. Never edit a reply that carries a status window.
-      if(!j&&trailingInfoBoxes(target)){
-        const paused=await get("zetaMemory.v2.infoBoxPaused."+roomId,false);
-        if(capture)capture.outcome=paused?"infoBoxPaused":"infoBox";
+      if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+roomId,false)){
+        if(capture)capture.outcome="infoBoxPaused";
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"info-box-paused"});
         return false;
       }
@@ -4223,7 +4230,9 @@
       const brief=kind==="send"&&!reference&&lastEcho&&sinceEcho>=0&&sinceEcho<900000&&normalizeInjectionBudget(options.budget).mode==="auto";
       if(brief&&capture)capture.shapeDetail=[capture.shapeDetail,"반복 감지 후 짧은 기억 우선"].filter(Boolean).join(" · ");
       const buildPacket=(limit=options.limit)=>{
-        const value=memoryCarrierText(source.original,blocks,room.turns,query,limit,room,context,recall.active,semantic,options.budget,!!brief);
+        // The rebuilt status window travels in the same edit text; leave room for it.
+        const box=source.infoBox?infoBoxMarkdown(source.infoBox).length+1:0;
+        const value=memoryCarrierText(source.original,blocks,room.turns,query,limit-box,room,context,recall.active,semantic,options.budget,!!brief);
         if(value&&source.layout===6)value.usage.prefix=0;
         return value;
       };
