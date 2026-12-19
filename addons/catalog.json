@@ -1,14 +1,66 @@
 {
   "catalogVersion": 1,
-  "deploy": 3,
-  "commit": "3851dad0739a2b4fb87f1442c06537b7a48ce658",
+  "deploy": 4,
+  "commit": "d9f14295afa66c240d0744d5c7124c2fbef8992b",
+  "icons": {
+    "coffee": {
+      "file": "addons/resources/icons/coffee.svg",
+      "sha256": "e3bd644bdf80c45906935566ad909404c9d3578169b13c00f0e87a5948b498fd"
+    },
+    "community": {
+      "file": "addons/resources/icons/community.svg",
+      "sha256": "a79be9e0b348e0577a8a267a479bdb1f251e8c02be8f9098ea51f3106611222e"
+    },
+    "custom": {
+      "file": "addons/resources/icons/custom.svg",
+      "sha256": "2bea4c955c880a9434a92b903673db90b08f8acbf0978f7cbb855647f44879c0"
+    },
+    "diary": {
+      "file": "addons/resources/icons/diary.svg",
+      "sha256": "c275d8c890e36ed3dda628b11f3ebda4d4e5ef0139b81376f368bedf6d0d2028"
+    },
+    "feather": {
+      "file": "addons/resources/icons/feather.svg",
+      "sha256": "fee31391770fe99f4d78b714f6a08c2e357b6c6187682b02237987e6de702591"
+    },
+    "letter": {
+      "file": "addons/resources/icons/letter.svg",
+      "sha256": "97fe17e0a839a54e52a747498e11e9f7865dd05a1d35f6690b85d99b951ad9e4"
+    },
+    "music": {
+      "file": "addons/resources/icons/music.svg",
+      "sha256": "9aef0d303d9c9c8f9b2ac7c8d6d52734c09a82af69f904930cad44f97dd69274"
+    },
+    "palette": {
+      "file": "addons/resources/icons/palette.svg",
+      "sha256": "46b03e6f57d14fe640ce6bf96ed3c5d697af42941a005537a1044f589672902f"
+    },
+    "recap": {
+      "file": "addons/resources/icons/recap.svg",
+      "sha256": "db48cf1c3920600214f19b57f725eb79f36a47e5eb0431fbf20e3ae6da2574ba"
+    },
+    "sumone": {
+      "file": "addons/resources/icons/sumone.svg",
+      "sha256": "636473c8a0ba59840e1c401a4fce2dc6af0d393ad1df827d5e6c83f5a6123e84"
+    },
+    "tarot": {
+      "file": "addons/resources/icons/tarot.svg",
+      "sha256": "c58a11df0f37b7a1bfadab6579e7412d7b359042f5afb5e68375f172f4198af1"
+    },
+    "zerolab": {
+      "file": "addons/resources/icons/zerolab.svg",
+      "sha256": "9cbe5e1f6508ea762687f42eaf1952d7e6abeaca45223c6f2c7d79015f214be7"
+    }
+  },
   "presets": [
     {
       "id": "official.community-reaction",
       "version": "1.1.0",
       "minEngine": 1,
       "name": "커뮤니티 반응",
+      "description": "웹소설 독자들의 익명 게시글과 실시간 댓글 반응",
       "icon": "💬",
+      "iconKey": "community",
       "genres": [
         "common",
         "romance",
@@ -20,15 +72,22 @@
         "comedy"
       ],
       "file": "addons/community-reaction/preset.json",
-      "sha256": "ce042f3611cd93950f7d54a6c32263c5e5df973c6fba52ca727e3a941ca9f62b",
-      "resources": {}
+      "sha256": "6dc68c23e3f1cc05ca9212a8fbc7b951d4edcb00aa24e2a705b8b4ecbe4677f6",
+      "resources": {
+        "iconSvg": {
+          "file": "addons/resources/icons/community.svg",
+          "sha256": "a79be9e0b348e0577a8a267a479bdb1f251e8c02be8f9098ea51f3106611222e"
+        }
+      }
     },
     {
       "id": "official.couple-tarot",
       "version": "2.0.0",
       "minEngine": 1,
       "name": "커플 타로 · 운세",
+      "description": "78장 미니멀 타로 일러스트, 순차 공개와 서사 맞춤 연애·관계 리딩",
       "icon": "🔮",
+      "iconKey": "tarot",
       "genres": [
         "common",
         "romance",
@@ -37,7 +96,7 @@
         "fantasy"
       ],
       "file": "addons/couple-tarot/preset.json",
-      "sha256": "12632552c65448e11e17a61a6a969369242c31c00e4eeaf1b6c7daddb8533736",
+      "sha256": "0e1a6a1cdf130f84d9aeae0fdfcbe0cd365a0582db8b453fbd7ab165204a953d",
       "resources": {
         "cards": {
           "file": "addons/resources/tarot-78.json",
@@ -358,6 +417,10 @@
         "card_P14": {
           "file": "addons/resources/tarot/P14.svg",
           "sha256": "c07c77e90d0d83a6333d34771dc00f066343dd77ad1f6be032405ce3c581711d"
+        },
+        "iconSvg": {
+          "file": "addons/resources/icons/tarot.svg",
+          "sha256": "c58a11df0f37b7a1bfadab6579e7412d7b359042f5afb5e68375f172f4198af1"
         }
       }
     },
@@ -366,7 +429,9 @@
       "version": "1.1.0",
       "minEngine": 1,
       "name": "관계 결산",
+      "description": "선택한 구간의 관계 변화·전환점·명대사를 정리하는 에디토리얼 리포트",
       "icon": "✨",
+      "iconKey": "recap",
       "genres": [
         "common",
         "romance",
@@ -376,11 +441,15 @@
         "wuxia"
       ],
       "file": "addons/relationship-recap/preset.json",
-      "sha256": "1e748f2b4b32c479ca627ce868b334080480496e4121cfafe736d7ef5a6b1368",
+      "sha256": "6bc3cd3d6b31ec10eacd2882763e6969db353af2fcfce2440a298f98fb12dc91",
       "resources": {
         "quote": {
           "file": "addons/resources/recap-quote.svg",
           "sha256": "1d89785da250abae4ddd765f1ac4b5ab822073359ed723c1e9da38dbfb50275a"
+        },
+        "iconSvg": {
+          "file": "addons/resources/icons/recap.svg",
+          "sha256": "db48cf1c3920600214f19b57f725eb79f36a47e5eb0431fbf20e3ae6da2574ba"
         }
       }
     },
@@ -389,7 +458,9 @@
       "version": "1.1.0",
       "minEngine": 1,
       "name": "비밀 일기",
+      "description": "캐릭터가 몰래 적어 둔 1인칭 비밀 일기와 접어 둔 메모",
       "icon": "📓",
+      "iconKey": "diary",
       "genres": [
         "romance",
         "modern",
@@ -399,15 +470,22 @@
         "mystery"
       ],
       "file": "addons/secret-diary/preset.json",
-      "sha256": "8834a1ede324803a1e6f657e8268fc3ae879733a8a3609bf4c218f296e86417d",
-      "resources": {}
+      "sha256": "c71abcb6995badd809a5e16f760e5b65d4dfb6397b8b295f21c2834416aac07e",
+      "resources": {
+        "iconSvg": {
+          "file": "addons/resources/icons/diary.svg",
+          "sha256": "c275d8c890e36ed3dda628b11f3ebda4d4e5ef0139b81376f368bedf6d0d2028"
+        }
+      }
     },
     {
       "id": "official.sumone",
       "version": "1.1.0",
       "minEngine": 1,
       "name": "썸원",
+      "description": "관계에 맞춘 오늘의 질문, 상대방 답변 공개, 승인형 기억 후보",
       "icon": "🌱",
+      "iconKey": "sumone",
       "genres": [
         "romance",
         "modern",
@@ -415,11 +493,15 @@
         "romance-fantasy"
       ],
       "file": "addons/sumone/preset.json",
-      "sha256": "4cbe470d6b8d420ab15e1e4f9cb4c2bcc8338f9970f5bcd5c5780caba333d265",
+      "sha256": "4f564d10dcc94257f67659382073b749540f38cbe12a29ff8f0835c7af7fcaa7",
       "resources": {
         "sprout": {
           "file": "addons/resources/sumone-sprout.svg",
           "sha256": "4471bb0aadced0f9ad17b991159c2271d4e8d15224671d9238df89566c141537"
+        },
+        "iconSvg": {
+          "file": "addons/resources/icons/sumone.svg",
+          "sha256": "636473c8a0ba59840e1c401a4fce2dc6af0d393ad1df827d5e6c83f5a6123e84"
         }
       }
     },
@@ -428,7 +510,9 @@
       "version": "1.1.0",
       "minEngine": 1,
       "name": "보내지 못한 편지",
+      "description": "왁스 실링을 열어 읽는 2인칭 고백 편지",
       "icon": "✉️",
+      "iconKey": "letter",
       "genres": [
         "romance",
         "modern",
@@ -436,7 +520,7 @@
         "fantasy"
       ],
       "file": "addons/unsent-letter/preset.json",
-      "sha256": "89cdcc51f02e70f878fcb7c59466af821ce405b1089ad6387c1600d42c2b5d92",
+      "sha256": "57d5fb3959f4484fc693203a65164425ceaf89898f750dea72ac699bb426691f",
       "resources": {
         "seal": {
           "file": "addons/resources/letter-seal.svg",
@@ -445,6 +529,10 @@
         "stamp": {
           "file": "addons/resources/letter-stamp.svg",
           "sha256": "92fc9c6e203d1c64dafe244be2346f95108b5620708d0ef671036dd18aa887b3"
+        },
+        "iconSvg": {
+          "file": "addons/resources/icons/letter.svg",
+          "sha256": "97fe17e0a839a54e52a747498e11e9f7865dd05a1d35f6690b85d99b951ad9e4"
         }
       }
     }

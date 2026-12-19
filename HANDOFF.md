@@ -1,5 +1,32 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · beta.4 제로랩(Zero Lab) UI 개편 · 접이식 플로팅 툴바 · 파스텔 Streamline 아이콘 (Antigravity)
+
+- **브랜치 및 버전**: `beta` · `1.9.17-beta.4` (안정판 `main`, InfoBox 처리, 기존 기억 주입 방식, `ADDON_MEMORY_INJECTION_ENABLED = false`, 커플 타로 `v2.0.0` 디자인·79종 SVG 유지)
+- **변경 내용**
+  1. **공식 서비스명 '제로랩(Zero Lab)' 통일**:
+     - 상위 탭 명칭은 `애드온`으로 유지하고, 내부에 `응답 교정`과 `제로랩`을 독립적인 설정 행으로 통일 배치(각각 설정 톱니바퀴 + ON/OFF 스위치, 제로랩 설명: *"대화를 기반으로 다양한 콘텐츠를 만들고 즐겨 보세요."*).
+     - 관리 화면 제목 `제로랩`, 하위 탭 `내 콘텐츠` / `둘러보기` / `기억 관리`, 안내 문구·오류·AI 제작 가이드(`ADDON_AI_GUIDE`)까지 사용자 노출 명칭을 제로랩으로 통일. 기존 내부 저장소 키(`addon.*`, `zetaMemory.v2.*`)와 프리셋 ID(`official.*`, `user.*`)는 100% 보존.
+  2. **독립 제로랩 관리 모달 (`.zae-mgr`)**:
+     - 애드온 탭에 콘텐츠 목록을 직접 노출하지 않고, 제로랩 설정 톱니바퀴 클릭 시 별도 모달을 표시.
+     - 좁은 여백·작은 타일·과도하게 넓은 탭을 개선하여 넉넉한 패딩·여유로운 카드 간격·둥근 필 탭 구성.
+     - 각 콘텐츠에 **개별 ON/OFF 스위치** 제공(설치 여부와 플로팅 툴바 활성 여부 분리). 사용자 제작 콘텐츠에 12종 파스텔 아이콘 선택기(`openUserIconPickerSheet`) 제공.
+  3. **접이식·드래그 가능 플로팅 툴바 (`#zlm-zerolab-bar`)**:
+     - 제로랩 ON 시 제타 대화방에 흰색 반투명 캡슐(`rgba(255,255,255,.88)`, `backdrop-filter: blur(12px)`) 형태로 표시(`syncZeroLabToolbarOnBoot()`로 재접속·새로고침 시 자동 복원, OFF 시 오버헤드 0).
+     - 개별 콘텐츠 ON/OFF에 따라 아이콘 추가·제거, 너비 자동 조절, 모바일 320px 초과 시 내부 가로 스크롤 지원.
+     - 제로랩 대표 아이콘 클릭 시 부드러운 애니메이션으로 접기/펼치기(`prefers-reduced-motion` 지원), 우측 가장자리에서는 화면 안쪽 방향으로 펼침.
+     - 접힘/펼침 모든 상태에서 드래그 이동 가능(6px 임계치로 드래그와 클릭 구분), `{ xPct, yPct, collapsed }` 저장 및 리사이즈/화면 회전 시 뷰포트 내 자동 보정.
+     - 제로랩 OFF·개별 콘텐츠 OFF·툴바 접기·콘텐츠 삭제가 서로 독립 동작하며, 비활성화/접기 시 설치 정보·기록·설정·승인 기억을 삭제하지 않음.
+  4. **Streamline Plump Color 파스텔 SVG 아이콘 12종 (`addons/resources/icons/`)**:
+     - 원본: Streamline Plump Color (`CC BY 4.0`, `https://github.com/webalys-hq/streamline-vectors`). 원본 형태·디테일을 유지하고 더스티 핑크·라벤더·버터 옐로우·세이지 그린·스카이 블루·피치 등 통일된 채도/명도의 파스텔톤과 부드러운 차콜/딥톤 윤곽선으로 재구성.
+     - 총 12종(`zerolab`, `community`, `sumone`, `diary`, `letter`, `recap`, `tarot`, `custom`, `coffee`, `music`, `palette`, `feather`) 합계 **17,464바이트 (17.1 KiB)**, `addons/resources/icons/LICENSE.md`에 CC BY 4.0 출처·저작권·수정 내역 고지.
+     - 스크립트 본체에 전체 아이콘 세트를 내장하지 않고 `addons/catalog.json` (`deploy: 4`, 커밋 `d9f1429`, `icons: 12`) 및 각 공식 프리셋 `resources.iconSvg`를 통해 필요한 아이콘만 다운로드·SHA-256/SVG 보안 검증 후 로컬 캐싱.
+- **검증 결과**
+  - **정적·단위·통합 테스트**: `node tools/make-beta.cjs` (`1.9.17-beta.4`, `zerobook-ios-loader-beta.user.js` 재생성) 통과, `node tests/run-all.cjs` **23/23 통과** (`tests/zerobook-addon-panel.cjs`에 제로랩 설정 행·독립 모달·개별 스위치·툴바 접기/펼치기·OFF 시 데이터 보존 검증 추가).
+  - **실제 헤드리스 Chromium 시각 캡처 검증 (실제 `zerobook-beta.user.js` 엔진 + 12종 파스텔 SVG, 오프라인 모의 데이터)**: 애드온 탭 통일 설정 행(390px), 제로랩 관리 모달(모바일 390px / 데스크톱 960px), 플로팅 툴바 접힘/1개/6개(모바일 320px 가로 스크롤·우측 안쪽 펼침 / 데스크톱 960px) 7장 캡처 후 육안 검수 완료.
+  - **미검증**: 실제 `zeta-ai.io` 실기기(iOS Safari / Android)에서의 터치 드래그·화면 회전·다른 유저스크립트 버튼과의 공존·실제 API 호출 확인.
+- **다음 작업 시작 지점**: 사용자가 실제 제타 환경에 `1.9.17-beta.4` 설치 후 애드온 탭의 응답 교정/제로랩 행, 관리 모달, 플로팅 툴바 드래그·접기/펼치기 및 공식 카탈로그 `deploy: 4` 설치 실측 확인.
+
 ## 2026-12-19 · beta.3 커플 타로 미니멀 SVG 79종 · 범용 지연 리소스 로딩 (Antigravity)
 
 - **브랜치 및 버전**: `beta` · `1.9.17-beta.3` (안정판 `main`, InfoBox 처리, 기존 기억 주입 방식, `ADDON_MEMORY_INJECTION_ENABLED = false`, 다른 5개 애드온 미변경)
