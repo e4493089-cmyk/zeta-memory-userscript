@@ -1,5 +1,21 @@
 # 제로북 공동 작업 기록
 
+## 2026-12-19 · v1.9.22 Firefox(Android) 저장·주입 실패, AI 안전 정책 거부 분류 (Claude)
+
+- 기준 `main` `f07d7aa`(v1.9.21). 사용자 진단 보고서 2건 분석(내용 미기록, 구조·이벤트만)
+- **보고서 A** (1.9.20, Android Firefox 162 + Tampermonkey 5.5.1): 기억 77개 복원 성공, 자동 주입 ON인데 주입 기록 없음, `Permission denied to access property "then"`
+  - 로그: 세 번째 실행에서 `state-write ok:false`(15ms) → `archive-error` → `ledger-or-summary-error`, 이유 `browser-promise-denied`. 전송 관련 이벤트 없음
+  - `hookPresent:false`·`fetchAvailable:false`는 원인이 아님: Firefox는 격리 통신(`installIsolatedRelay`)을 쓰므로 페이지 `fetch` 비교 진단이 항상 거짓으로 나옴
+  - 원인(코드 근거, 실기기 재현 못 함): 모든 저장(`serializedMutation`)과 답변 주입 잠금(`withCarrierLock`), 요약 잠금이 `requestBookLock`을 거침. 1.8.115의 Firefox 경로는 잠금 콜백에서 `new Response(stream).text()` 프라미스를 돌려주는데, 이 프라미스는 유저스크립트 샌드박스에서 만들어져 페이지의 Web Locks 코드가 `then`을 읽을 때 Firefox가 거부함 → 저장 실패, 같은 잠금을 쓰는 주입도 실행되지 않음. 실패가 간헐적인 이유는 확인 못 함
+  - 수정: 잠금 유지용 프라미스를 페이지 영역에서 만듦(`exportFunction`과 페이지 `Promise`, 없으면 기존 방식). 그래도 `then` 권한 오류가 나면 이 페이지에서는 Web Locks를 쓰지 않고 작업을 그대로 실행(`lock-fallback` 진단 1회). 작업이 이미 실행된 뒤 잠금 쪽에서 오류가 나면 작업 결과를 돌려줌(전에는 저장이 끝났어도 실패로 보고). 다른 오류는 그대로 실패
+  - 대가: 대체 경로에서는 탭 간 잠금이 없음. 기억 저장은 기존 revision 확인으로 다른 탭 덮어쓰기를 막고, 주입은 같은 탭 안의 대기열과 기존 기록 검증을 그대로 씀. 여러 제타 탭을 동시에 쓰는 Firefox에서는 주의 필요
+- **보고서 B** (1.9.1, Android Edge): 서사 요약이 `Gemini 응답 미완료 · PROHIBITED_CONTENT`와 HTTP 503 반복으로 실패
+  - 원인: 구버전. PROHIBITED_CONTENT는 Gemini가 대화 내용을 안전 정책으로 거부한 것이라 다시 시도해도 같음. 503은 Gemini 서버 혼잡(현재 버전은 재시도 처리)
+  - 수정: SAFETY·PROHIBITED_CONTENT·BLOCKLIST·SPII·RECITATION·content_filter를 `content-blocked`로 분류하고, "같은 내용으로 다시 시도해도 거부될 수 있어요. 다른 요약 모델이나 TXT 방식을 쓰세요" 안내. 전에는 "미완료 · 다시 실행"으로 안내
+  - 제보자 안내: 최신 버전으로 업데이트, 요약 모델을 OpenRouter 등으로 바꾸거나 TXT 방식 사용
+- 검증: `lock-recovery`에 Firefox 거부 3경우(작업 후 거부, 콜백 전 거부, 다른 오류) 추가, `live-findings`에 분류 테스트 추가. `node tests/run-all.cjs` 18/18. **Android Firefox 실기기 미검증**(이 환경에 없음) → 제보자에게 1.9.22 설치 후 진단 보고서 재요청 필요(`lock-fallback` 이벤트와 `state-write ok:true` 확인)
+- 남은 작업: 같은 수정을 beta에 이식
+
 ## 2026-12-19 · v1.9.21 다시 쓸 수 없는 InfoBox는 수정 전 생략 (Claude)
 
 - 기준 `main` `c168f4b`(v1.9.20)

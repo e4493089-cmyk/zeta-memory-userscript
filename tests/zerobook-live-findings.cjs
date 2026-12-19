@@ -484,3 +484,16 @@ console.log("asset carrier passed");
   assert.ok(gate > 0 && gate < prep.indexOf("j={roomId,messageId:target.id"), "unwritable box is skipped before a journal is made");
   console.log("info box writable passed");
 }
+
+// v1.9.22: a provider safety refusal is its own reason, not an "incomplete" response
+// that the user is told to retry. Token limits keep their split behaviour.
+{
+  const code = src.slice(src.indexOf("  function responseLimitError("), src.indexOf("  function annotateProviderError("));
+  const f = Function(code + ";return responseLimitError")();
+  for (const r of ["PROHIBITED_CONTENT", "SAFETY", "BLOCKLIST", "content_filter"]) assert.equal(f("Gemini", r).zlmReason, "content-blocked", r);
+  assert.equal(f("Gemini", "MAX_TOKENS").zlmReason, undefined);
+  assert.equal(f("Gemini", "MAX_TOKENS").zlmSplit, true);
+  assert.ok(src.includes('"content-blocked":["AI 안전 정책으로 응답 거부"'), "guidance for content-blocked");
+  assert.ok(/"reason":\["content-blocked",/.test(src), "content-blocked is a recorded diagnostic reason");
+  console.log("content blocked passed");
+}

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         제로북
 // @namespace    https://zeta-ai.io/
-// @version      1.9.21
+// @version      1.9.22
 // @description  로컬 장기기억 관리, 텍스트 구축 및 관련 기억 선택 주입.
 // @author       local
 // @match        https://zeta-ai.io/*
@@ -104,11 +104,11 @@
   let frameCollectionBusy=false,parentCollectionBusy=false,parentActionBusy=false;
 
   // ZEROBOOK_REPORT_SCHEMA_BEGIN
-  const ZEROBOOK_VERSION="1.9.21";
-  const DIAG_EVENTS=new Set(["panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
+  const ZEROBOOK_VERSION="1.9.22";
+  const DIAG_EVENTS=new Set(["lock-fallback","panel-section-error","ooc-error","echo-stream","echo-complete","echo-cleaned","echo-skipped","echo-error","api-request","boot","bridge-installed","bridge-room","bridge-timeout","carrier-context","carrier-error","carrier-parked","carrier-detached","carrier-reused","carrier-skipped","carrier-verified","classified-updated","cloud-backup-error","completion-error","diag-clear","diagnosis-readback","dom-start","fetch-error","fetch-hook","fetch-observed","frame-collect-error","frame-collect-ok","frame-collect-start","frame-completion-error","frame-completion-ok","frame-report-error","generation-response","generation-start","gm-error","import-analysis-error","import-analysis-start","import-complete","import-error","ledger-or-summary-error","ledger-verified","lifecycle-resume","memory-selection","menu-ready","migration-error","migration-ok","migration-start","multi-carrier-target","multi-verification-failed","multi-write-error","mutation-response","ooc","ooc-mask-start","own-script-error","own-script-rejection","prepare-error","reply-without-new-user","report-probe-error","reroll-stream","reroll-stream-error","room-api","room-api-error","room-entered","room-load-error","semantic-fallback","semantic-recall","snapshot-write-error","state-read","state-write","stream-complete","stream-incomplete","style-ready","summary-api-error","summary-api-start","summary-api-success","summary-draft-start","summary-draft-validated","turn-number-error","turn-number-verified","ui-error","ui-ready"]);
   const DIAG_NUMERIC=new Set(["elapsedMs","status","limit","originalChars","memoryChars","narrativeChars","loreChars","fixedChars","stateChars","classifiedChars","picked","skipped","wireChars","wireBytes","queryChars","count","chars","promptChars","parts","rows","turns","changed","added","number","bytes","events","errors","part","baseChars","maxChars","attempts","requestChars","responseChars","rooms","revision","cachedTurns","pendingBatches","pendingTurns","coverageCount","segmentCount","revisionCount","classifiedCount","loreCount","staleClassified","staleLore","manualCount","lockedCount","oocCount","fixedCount","stateCount","summaryRefs","summaryChars","completedRpTurns","completedTurns","ledgerRows","summaryInterval","configuredOocChars","statusChars","importedArchives","lastInjectionChars","verifiedLedgerAgeSec","carrierAgeSec","cloudAgeSec","summaryMax","summaryTarget","initialPart","initialParts","importPart","importParts","frameCount","visibleFrameCount","readyFrameCount","domRows","viewportWidth","viewportHeight","gmReadCount","gmReadErrors","gmReadMaxMs","gmWriteCount","gmWriteErrors","gmWriteMaxMs","observedFetches","generationFetches","mutationFetches","stateReadCount","stateReadErrors","stateReadMaxMs","stateWriteCount","stateWriteErrors","stateWriteMaxMs","apiCount","apiErrors","apiMaxMs","lastAckAgeSec","runtimeCount","roomLogCount","sourceRefCount","activeThreadCount"]);
   const DIAG_BOOLEAN=new Set(["keptInfoBox","nonTextAsset","nonTextPluginId","ok","jsonMode","choice","keptChoices","keptAssets","pending","found","readOnly","experimental","reused","modelRecallVerified","userPresent","replyPresent","closed","truncated","enabled","oocAdded","statusAdded","statusSkipped","turnAdded","turnSkipped","added","skipped","full","summaryStale","carrierSupported","multiExperimental","carrierVerified","multiCarrier","statusEnabled","turnEnabled","autoSummary","verifiedLedger","draftPresent","draftStale","initialBuild","importBuild","carrierPresent","carrierPending","roomPresent","settingsReadable","stateReadable","keyConfigured","semanticKeyConfigured","semanticEnabled","reviewCards","cloudAuto","cloudLastOk","frameReady","roomKnown","inRoom","parentApi","hookMarker","hookPresent","unsafeWindowAvailable","sameWindow","gmGet","gmSet","gmDelete","gmRequest","gmStyle","gmMenu","gmModernGet","gmModernSet","gmModernRequest","gmModernStyle","gmModernMenu","idbAvailable","cryptoAvailable","gzipAvailable","messageChannelAvailable","online","documentHidden","hasLog","hasDock","hasInput","hasButton","hasOverlay","hasStyle","managerKnown","hasHostParam","frameHostMatch","storagePersisted","fetchAvailable","sourceRequestFound","stateMissing"]);
-  const DIAG_ENUMS={"nonTextAt":["first","middle","last"],"section":["클라우드","의미 검색","저장 용량","방 이어가기","대화 수집","서사 기록","인물 관계","요약 지침","기억 카드","방 이름","주입 기록","API 설정","요약 검토","API 사용량"],"frame":["parent","iframe"],"kind":["send","reroll","regenerate","post-reply","post-select","select-or-edit","edit","delete","full","recent","visible","send-empty","manual","api","post-delete","restore","unknown","other"],"reason":["browser-promise-denied","invalid-model-id","timeout","source-changed-or-mismatch","size-limit","response-format","lock-unavailable","api-auth-or-key","network","room-changed","readback-unverified","incomplete","other","target-not-latest","no-context-carrier","disabled","unsupported-or-unverified-multi-content","multi-disabled-or-blocked","no-room-memory","readback-match","echo-pause","info-box-paused","info-box-unsupported","older-context-not-editable","stale-summary","no-memory-or-budget","response-mismatch","readback-mismatch","body-unavailable","iframe-transport","chat-complete-not-observed","cloud-backup-failed","gm-unavailable","storage-quota","storage-security","storage-unavailable","scene-request-unavailable","script-type-error","script-reference-error","script-syntax-error","script-abort-error","script-error","frame-unreachable","storage-conflict","not-observed","http-error","probe-failed","missing-fetch"],"stage":["startup","style","bridge","hook","menu","mask","migration","dom","room","report","runtime"],"provider":["none","openrouter","gemini","vertex","drive","r2","other"],"cloudProvider":["none","drive","r2","other"],"api":["openrouter","gemini","vertex","cloud","other"],"resource":["messages","bookmarks"],"storage":["gm","idb","unknown"],"displayMode":["none","turn","status"],"turnPosition":["top","bottom","none"],"summaryState":["idle","pending","running","success","error","paused","unknown"],"phase":["verified","pending","prepared","parked","restore-pending","unknown"],"browserFamily":["Safari","Chrome","Edge","Firefox","Samsung","Other"],"osFamily":["iOS","iPadOS","Android","Windows","macOS","Linux","Other"],"manager":["Tampermonkey","Userscripts","Stay","Violentmonkey","Greasemonkey","unknown","other"],"documentState":["loading","interactive","complete","unknown"],"key":["state","settings","secrets","snapshot","journal","diagnostic","storage","other"],"operation":["read","write","delete","network","other"]};
+  const DIAG_ENUMS={"nonTextAt":["first","middle","last"],"section":["클라우드","의미 검색","저장 용량","방 이어가기","대화 수집","서사 기록","인물 관계","요약 지침","기억 카드","방 이름","주입 기록","API 설정","요약 검토","API 사용량"],"frame":["parent","iframe"],"kind":["send","reroll","regenerate","post-reply","post-select","select-or-edit","edit","delete","full","recent","visible","send-empty","manual","api","post-delete","restore","unknown","other"],"reason":["content-blocked","browser-promise-denied","invalid-model-id","timeout","source-changed-or-mismatch","size-limit","response-format","lock-unavailable","api-auth-or-key","network","room-changed","readback-unverified","incomplete","other","target-not-latest","no-context-carrier","disabled","unsupported-or-unverified-multi-content","multi-disabled-or-blocked","no-room-memory","readback-match","echo-pause","info-box-paused","info-box-unsupported","older-context-not-editable","stale-summary","no-memory-or-budget","response-mismatch","readback-mismatch","body-unavailable","iframe-transport","chat-complete-not-observed","cloud-backup-failed","gm-unavailable","storage-quota","storage-security","storage-unavailable","scene-request-unavailable","script-type-error","script-reference-error","script-syntax-error","script-abort-error","script-error","frame-unreachable","storage-conflict","not-observed","http-error","probe-failed","missing-fetch"],"stage":["startup","style","bridge","hook","menu","mask","migration","dom","room","report","runtime"],"provider":["none","openrouter","gemini","vertex","drive","r2","other"],"cloudProvider":["none","drive","r2","other"],"api":["openrouter","gemini","vertex","cloud","other"],"resource":["messages","bookmarks"],"storage":["gm","idb","unknown"],"displayMode":["none","turn","status"],"turnPosition":["top","bottom","none"],"summaryState":["idle","pending","running","success","error","paused","unknown"],"phase":["verified","pending","prepared","parked","restore-pending","unknown"],"browserFamily":["Safari","Chrome","Edge","Firefox","Samsung","Other"],"osFamily":["iOS","iPadOS","Android","Windows","macOS","Linux","Other"],"manager":["Tampermonkey","Userscripts","Stay","Violentmonkey","Greasemonkey","unknown","other"],"documentState":["loading","interactive","complete","unknown"],"key":["state","settings","secrets","snapshot","journal","diagnostic","storage","other"],"operation":["read","write","delete","network","other"]};
   // Technical metadata only. Never accept free-text error messages, URLs, file names, or payloads.
   for(const e of ["ui-action-start","ui-action-end","ui-action-error","ui-action-blocked","summary-task-start","summary-task-stage","summary-task-wait","summary-task-end","summary-eligibility","archive-page-start","archive-page-end","archive-read-start","archive-read-end","archive-save-start","archive-save-end","archive-error","initial-part-stage","import-part-stage","manual-result-stage","api-transport-start","api-transport-end","report-probe"])DIAG_EVENTS.add(e);
   for(const k of ["taskNumber","actionNumber","step","stageElapsedMs","page","pageCount","pendingRpTurns","targetTurns","updateCount","resultCardCount","jsonChars","fileBytes","timeoutMs","userNoteChars","activeTaskAgeMs","activeActionAgeMs","activeTaskStep","remainingParts"])DIAG_NUMERIC.add(k);
@@ -814,23 +814,42 @@
     const tail=task.catch(()=>{});mutationQueues.set(domain,tail);
     return task;
   }
+  // Firefox may refuse a Promise made in the userscript sandbox when the page's Web Locks
+  // code reads its `then` ("Permission denied to access property then", Android
+  // Firefox + Tampermonkey, v1.9.20 report). Hold the lock with a Promise made in the page
+  // when the browser allows it. If the lock still cannot be used, run the work without
+  // the cross-tab lock: archive writes keep their revision check, and the error no longer
+  // blocks every save and every injection.
+  let webLocksUnusable=false;
+  const lockPermissionError=e=>/permission denied to access property ["']then["']/i.test(String(e?.message||e));
+  function pageLockHold(register){
+    try{
+      const page=typeof firefoxPage!=="undefined"?firefoxPage:null;
+      if(typeof exportFunction==="function"&&typeof page?.Promise==="function")
+        return new page.Promise(exportFunction(resolve=>{register(()=>resolve(""));},page));
+    }catch(_){}
+    const stream=new ReadableStream({start(controller){register(()=>controller.close());}});
+    return new Response(stream).text();
+  }
   async function requestBookLock(locks,name,options,work){
     if(!/Firefox\//.test(navigator.userAgent||""))return locks.request(name,options,work);
-    // Firefox may reject a sandbox Promise returned to a Web Locks callback.
-    // Hold the native lock with an empty browser stream. Results and errors stay local.
+    if(webLocksUnusable)return work({name,fallback:true});
     let task;
     try{
       await locks.request(name,options,lock=>{
-        let close;
-        const stream=new ReadableStream({start(controller){close=()=>controller.close();}});
-        const held=new Response(stream).text();
+        let close=()=>{};
+        const held=pageLockHold(fn=>{close=fn;});
         task=Promise.resolve().then(()=>work(lock));
-        task.then(close,close);
+        task.then(()=>close(),()=>close());
         return held;
       });
     }catch(e){
-      if(task)await task.catch(()=>{});
-      throw e;
+      const denied=lockPermissionError(e);
+      if(denied&&!webLocksUnusable){webLocksUnusable=true;try{runtimeDiag("lock-fallback",{reason:"browser-promise-denied"});}catch(_){}}
+      // The work already ran: its own result or error is what the caller needs.
+      if(task)return task;
+      if(!denied)throw e;
+      return work({name,fallback:true});
     }
     if(!task)throw Error("브라우저 잠금 요청을 확인할 수 없어요.");
     return task;
@@ -1349,6 +1368,9 @@
     const e=new Error(provider+" 응답 미완료 · "+String(reason||"응답 없음").slice(0,40));
     if(/^(?:length|MAX_TOKENS|TOKEN_LIMIT)$/i.test(String(reason||"")))e.zlmSplit=true;
     if(typeof partial==="string"&&partial.trim())e.zlmPartial=partial;
+    // A safety or policy refusal is about the conversation text, not a dropped
+    // response: retrying the same request fails the same way.
+    if(/^(?:SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|RECITATION|content_filter)$/i.test(String(reason||"")))e.zlmReason="content-blocked";
     return e;
   }
   function annotateProviderError(error,response){
@@ -5606,7 +5628,8 @@
     "size-limit":["용량 제한","입력 글자 수·파일 크기·모델의 허용량을 확인하세요."],
     "room-changed":["대화방 또는 작업 대상 변경","원래 대화방으로 돌아가 작업을 확인하세요."],
     "readback-unverified":["서버 저장 결과 확인 실패","원문과 저장 결과를 확인하기 전에는 답변을 강제로 덮어쓰지 마세요."],
-    "incomplete":["응답 또는 작업 미완료","진행 상태를 확인하고 완료되지 않은 작업을 다시 실행하세요."]
+    "incomplete":["응답 또는 작업 미완료","진행 상태를 확인하고 완료되지 않은 작업을 다시 실행하세요."],
+    "content-blocked":["AI 안전 정책으로 응답 거부","같은 내용으로 다시 시도해도 거부될 수 있어요. 설정에서 다른 요약 모델(OpenRouter 등)로 바꾸거나 TXT 방식으로 요약하세요. 저장된 기억은 그대로예요."]
   };
   const HTTP_ERROR_TEXT={400:["요청 오류","모델 ID와 요청 형식을 확인하세요."],401:["인증 실패","API 키를 확인하세요."],402:["결제·잔액 제한","API 잔액과 사용 한도를 확인하세요."],403:["접근 권한 오류","API 계정 또는 사이트 접근 권한을 확인하세요."],404:["요청 대상 없음","모델 ID 또는 연결 주소를 확인하세요."],408:["요청 시간 초과","연결을 확인한 뒤 다시 시도하세요."],413:["요청 크기 초과","입력 크기와 모델 허용량을 확인하세요."],422:["요청 형식 오류","모델이 지원하는 요청 형식을 확인하세요."],429:["요청 한도 초과","사용량·할당량을 확인한 뒤 다시 시도하세요."],500:["서버 내부 오류","서비스 상태를 확인하세요."],502:["상위 서버 연결 오류","API 제공자 상태를 확인하세요."],503:["서비스 일시 불가","서비스 복구 후 다시 시도하세요."],504:["서버 응답 시간 초과","제공자 상태를 확인하세요."],524:["서버 응답 시간 초과","제공자 상태를 확인하세요."],529:["서버 과부하","서비스 상태를 확인하거나 다른 모델을 사용하세요."]};
   function errorDetails(message,error=null,stage=""){
