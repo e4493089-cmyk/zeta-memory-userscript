@@ -1,0 +1,5 @@
+# Hashed and size-checked files must keep LF on every checkout (Windows core.autocrlf).
+addons/** text eol=lf
+*.user.js text eol=lf
+tools/*.cjs text eol=lf
+tests/*.cjs text eol=lf

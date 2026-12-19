@@ -122,6 +122,9 @@ class FakeEl {
 const gmStore = new Map();
 const diagLog = [];
 const toasts = [];
+const notices = [];
+let askAIImpl = async () => "{}";
+let askAICalls = 0;
 let currentRoom = "room-A";
 let refreshAddonsCalls = 0;
 let refreshPanelCalls = 0;
@@ -154,7 +157,8 @@ const ctx = vm.createContext({
   TextEncoder,
   TextDecoder,
   AbortController,
-  Option: (text, val) => { const o = new FakeEl("option"); o.textContent = text; o.value = val; return o; },
+  // Real Option is a constructor; return a fake element from a plain function so `new` works.
+  Option: function (text, val, _def, selected) { const o = new FakeEl("option"); o.textContent = text; o.value = val; o.selected = !!selected; return o; },
   btoa: s => Buffer.from(s, "binary").toString("base64"),
   crypto: crypto.webcrypto,
   document: fakeDocument,
@@ -203,6 +207,8 @@ const ctx = vm.createContext({
     }
   }),
   showToast: (msg, isErr) => toasts.push({ msg, isErr: !!isErr }),
+  zbNotify: n => notices.push(n),
+  askAI: (...args) => { askAICalls++; return askAIImpl(...args); },
   storageBackend: async () => "gm",
   get: async (k, fb) => (gmStore.has(k) ? JSON.parse(JSON.stringify(gmStore.get(k))) : fb),
   set: async (k, v) => { gmStore.set(k, JSON.parse(JSON.stringify(v))); },
@@ -212,7 +218,7 @@ const ctx = vm.createContext({
   vaultDelete: async () => {},
   serializedMutation: async (_domain, fn) => fn(),
   runtimeDiag: (ev, data) => diagLog.push({ ev, data }),
-  diagReason: e => e?.zlmReason || "other"
+  diagReason: e => e?.zlmReason || (e?.name === "AbortError" ? "timeout" : "other")
 });
 
 vm.runInContext(
@@ -320,6 +326,14 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   assert.equal(bar.querySelectorAll(".zlb-strip").length, 0, "inactive preset must not appear on toolbar");
   await items[0].querySelector(".zae-switch").click();
   await flush();
+  // The toolbar stays hidden while the management modal is open, then returns with the new icon.
+  assert.equal(bar.hidden, true, "toolbar must stay hidden while the management modal is open");
+  const mgrClose = modalHost.querySelectorAll(".zae-vico").find(b => b.getAttribute("aria-label") === "닫기");
+  assert.ok(mgrClose, "management modal must have a close button");
+  await mgrClose.click();
+  await flush();
+  assert.equal(ctx.__getAddonInst().isModalOpen(), false, "close button must close the management modal");
+  assert.equal(bar.hidden, false, "closing the modal must restore the floating toolbar");
   assert.equal(bar.querySelectorAll(".zlb-strip").length, 1, "enabling preset switch must add icon to floating toolbar");
 
   // Collapse toolbar via Zero Lab representative icon (independent of Zero Lab ON/OFF)
@@ -441,7 +455,166 @@ const flush = () => new Promise(r => setTimeout(r, 20));
   await ctx.__getAddonInst().refresh();
   assert.equal(bar.classList.contains("zlb-bottom"), false, "vertical toolbar in top half (yPct=0.2) must expand downward");
 
-  console.log("PASS addon panel mount, rollback safety, user preset, and beta.5 lifecycle tests");
+
+  // ---- beta.6 ----
+  // Test L: AI output validation accepts plain conversions, tags format errors as
+  // response-format (never an injection mismatch) and names the failing field.
+  const commSchema = { output: { mode: "json", schema: {
+    posts: { type: "list", max: 3, item: { cat: { type: "enum", values: ["화제", "추리"] }, views: { type: "text", max: 12 }, likes: { type: "number" }, best: { type: "boolean", optional: true } } }
+  } } };
+  const okOut = ctx.parseAndValidateAddonOutput('```json\n{"posts":[{"cat":" 화제 ","views":1234,"likes":"1.2k","best":"true"}]}\n```', commSchema).data;
+  assert.equal(okOut.posts[0].views, "1234", "numeric text field must become a string");
+  assert.equal(okOut.posts[0].likes, 1200, "'1.2k' must parse as 1200");
+  assert.equal(okOut.posts[0].cat, "화제", "enum value must be trimmed");
+  assert.equal(okOut.posts[0].best, true);
+  for (const bad of ['{"posts":[{"cat":"잡담","views":"1","likes":1}]}', '{"posts":[{"cat":"화제","views":{"n":1},"likes":1}]}', '{"posts":"x"}', 'not json']) {
+    let err = null;
+    try { ctx.parseAndValidateAddonOutput(bad, commSchema); } catch (e) { err = e; }
+    assert.ok(err, "invalid output must fail: " + bad);
+    assert.equal(err.zlmReason, "response-format", "format failures must be tagged response-format: " + err.message);
+    assert.ok(!/불일치/.test(err.message), "message must not use mismatch wording that maps to injection errors");
+  }
+  let pathErr = null;
+  try { ctx.parseAndValidateAddonOutput('{"posts":[{"cat":"화제","views":[1],"likes":1}]}', commSchema); } catch (e) { pathErr = e; }
+  assert.ok(/posts\[0\]\.views/.test(pathErr.message), "error must name the field path");
+  const htmlPreset = { output: { mode: "html", field: "page", classes: [] } };
+  assert.equal(ctx.parseAndValidateAddonOutput('{"page":"<p>a</p>","memo":"   "}', htmlPreset).data.memo, undefined, "blank extra fields must be dropped");
+  assert.equal(ctx.renderAddonTemplate("{{#if output.memo}}M{{else}}E{{/if}}", { output: { memo: "  " } }, {}), "E", "whitespace-only text must be falsy in templates");
+
+  // Dynamic classes use only values the preset declares; conditional classes stay intact.
+  const dyn = [...ctx.extractTemplateClasses('<article class="page paper-{{state.paper}}"><i class="t front{{#if r}} is-rev{{/if}}"></i></article>', { state: { paper: { values: ["modern", "classic", "a b", "\"><x"] } } })];
+  for (const c of ["page", "paper-modern", "paper-classic", "front", "is-rev", "t"]) assert.ok(dyn.includes(c), "allowed class " + c);
+  assert.ok(!dyn.some(c => /\s|"|</.test(c)) && !dyn.includes("paper-"), "unsafe or empty dynamic classes are dropped");
+
+  // Test M: generation without choices skips the preview sheet; category records stay apart
+  const inst = ctx.__getAddonInst();
+  const tarotLike = {
+    ...userCafePreset, id: "user.topic-test", name: "주제 테스트", targets: { modes: ["none"], default: "none" },
+    state: { topic: { type: "enum", values: ["가", "나"], default: "가" }, paper: { type: "enum", values: ["흰", "검"], default: "흰" } },
+    actions: [{ id: "t", type: "choose", var: "topic", options: ["가", "나"] }, { id: "p", type: "choose", var: "paper", options: ["흰", "검"] }, { id: "gen", type: "generate", label: "생성" }, { id: "cp", type: "copy", label: "복사" }],
+    prompt: { system: "테스트", user: "주제: {{state.topic}}\n{{ref.recent}}", language: "ko" },
+    output: { mode: "json", schema: { line: { type: "text", max: 40 } } },
+    template: { main: "<p class=\"rcp\">{{output.line}}</p>", empty: "<p class=\"rcp\">없음</p>" }
+  };
+  assert.equal(ctx.validateAddonPreset(tarotLike, false).ok, true, "topic test preset must validate");
+  const topicPreset = await ctx.installUserPreset(tarotLike, "로컬 테스트");
+  currentRoom = "room-A";
+  await inst.openViewer(topicPreset);
+  await flush();
+  const viewerEl = inst.host.querySelector(".zae-viewer");
+  const dockBtn = label => viewerEl.querySelector(".zae-vdock").querySelectorAll(".zae-btn").find(b => b.textContent === label);
+  const chip = label => viewerEl.querySelector(".zae-vsub").querySelectorAll(".zae-chip").find(b => b.textContent === label);
+  assert.equal(inst.floatBar.hidden, true, "toolbar must hide while a content viewer is open");
+  assert.equal(viewerEl.querySelector(".zae-vdock").querySelectorAll(".zae-btn").length, 1, "dock must show only the generate button (copy moves to the menu)");
+  assert.ok(viewerEl.querySelector('[aria-label="더보기"]'), "viewer header must have a more menu");
+  assert.ok(viewerEl.querySelector('[aria-label="콘텐츠 관리"]'), "manage must be a small settings icon");
+  askAIImpl = async () => '{"line":"가 결과"}';
+  const sheetsBefore = inst.host.querySelector(".zae-sheet-bg").hidden;
+  await dockBtn("생성").click();
+  await flush();
+  assert.equal(sheetsBefore, true);
+  assert.equal(inst.host.querySelector(".zae-sheet-bg").hidden, true, "no preview sheet when nothing must be chosen");
+  assert.equal(askAICalls, 1, "generate must call the AI once");
+  const rCfgA = await ctx.addonRawRead("room.room-A");
+  assert.equal(rCfgA.records.filter(r => r.presetId === "user.topic-test").length, 1, "result must be saved to the current room");
+  assert.equal(viewerEl.querySelector(".zae-recbar").querySelector("select").children.filter(o => o.value).length, 1);
+  // Switch to topic 나: no API call, no record shown, the 가 record is not listed.
+  await chip("나").click();
+  await flush();
+  assert.equal(askAICalls, 1, "switching category must not call the AI");
+  assert.equal(viewerEl.querySelector(".zae-recbar").hidden, true, "category without records must show the initial screen");
+  // Display-only choice (paper) keeps the same record.
+  await chip("가").click();
+  await flush();
+  assert.equal(viewerEl.querySelector(".zae-recbar").querySelector("select").children.filter(o => o.value).length, 1, "returning to 가 must show its record");
+  await chip("검").click();
+  await flush();
+  assert.equal(viewerEl.querySelector(".zae-recbar").querySelector("select").children.filter(o => o.value).length, 1, "display-only paper switch must keep the same record");
+  // A legacy record without topic is kept and listed separately, never filed under a topic.
+  await ctx.mutateAddon(null, async tx => {
+    const r = await ctx.addonRawRead("room.room-A");
+    r.records.push({ id: "rec_legacy", presetId: "user.topic-test", createdAt: 1, bytes: 10 });
+    await tx.stageWrite("room.room-A", r);
+    await tx.stageWrite("record.room-A.user.topic-test.rec_legacy", { id: "rec_legacy", presetId: "user.topic-test", createdAt: 1, state: {}, draw: {}, output: { line: "옛 기록" } });
+  });
+  await inst.openViewer(topicPreset);
+  await flush();
+  const v2 = inst.host.querySelector(".zae-viewer");
+  const groups = v2.querySelectorAll("optgroup");
+  assert.equal(groups.length, 1, "legacy record must appear in a separate group");
+  assert.equal(groups[0].children.length, 1);
+
+  // Test N: cancel and room switch never save a late answer
+  let release;
+  askAIImpl = () => new Promise(r => { release = r; });
+  const countRecs = async room => ((await ctx.addonRawRead("room." + room))?.records || []).filter(r => r.presetId === "user.topic-test").length;
+  const before = await countRecs("room-A");
+  void v2.querySelector(".zae-vdock").querySelectorAll(".zae-btn").find(b => b.textContent === "생성").click();
+  await flush();
+  assert.equal(v2.querySelector(".zae-loading").hidden, false, "loading status must show while generating");
+  assert.equal(v2.querySelector(".zae-vhead") !== null, true, "header stays while generating");
+  v2.querySelector(".zae-loading").querySelector(".zae-link").click();
+  release('{"line":"늦은 결과"}');
+  await flush();
+  assert.equal(await countRecs("room-A"), before, "a cancelled request must not save");
+  await inst.openViewer(topicPreset);
+  await flush();
+  const v3 = inst.host.querySelector(".zae-viewer");
+  void v3.querySelector(".zae-vdock").querySelectorAll(".zae-btn").find(b => b.textContent === "생성").click();
+  await flush();
+  currentRoom = "room-B";
+  inst.onRoomChange();
+  release('{"line":"다른 방"}');
+  await flush();
+  assert.equal(await countRecs("room-A"), before, "room switch must stop the save");
+  assert.equal(await countRecs("room-B"), 0, "result must never land in another room");
+  currentRoom = "room-A";
+
+  // Test O: format failure raises the shared toast with retry; save failure retries without the AI
+  askAIImpl = async () => '{"line":{"bad":1}}';
+  notices.length = 0;
+  await inst.openViewer(topicPreset);
+  await flush();
+  const v4 = inst.host.querySelector(".zae-viewer");
+  await v4.querySelector(".zae-vdock").querySelectorAll(".zae-btn").find(b => b.textContent === "생성").click();
+  await flush();
+  assert.equal(notices.length, 1, "format failure must raise one shared error notice");
+  assert.equal(notices[0].feature, "제로랩");
+  assert.ok(/형식/.test(notices[0].message) && !/원문|불일치/.test(notices[0].message), "notice must explain a format problem, not an injection mismatch");
+  assert.equal(typeof notices[0].retry, "function", "format failure must offer retry");
+  askAIImpl = async () => '{"line":"재시도 결과"}';
+  const callsBeforeRetry = askAICalls;
+  notices[0].retry();
+  await flush();
+  assert.equal(askAICalls, callsBeforeRetry + 1, "retry must generate again");
+  const afterRetry = await countRecs("room-A");
+  // Save failure: the answer is kept and only the save is retried.
+  const realStage = ctx.mutateAddon;
+  let failOnce = true;
+  ctx.mutateAddon = async (rev, fn) => { if (failOnce) { failOnce = false; throw Object.assign(Error("저장 실패 시뮬레이션"), { zlmReason: "storage-unavailable" }); } return realStage(rev, fn); };
+  notices.length = 0;
+  const v5 = inst.host.querySelector(".zae-viewer");
+  await v5.querySelector(".zae-vdock").querySelectorAll(".zae-btn").find(b => b.textContent === "생성").click();
+  await flush();
+  ctx.mutateAddon = realStage;
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].critical, true, "save failure after a successful answer must stay until closed");
+  const callsBeforeSaveRetry = askAICalls;
+  notices[0].retry();
+  await flush();
+  assert.equal(askAICalls, callsBeforeSaveRetry, "save retry must not call the AI again");
+  assert.equal(await countRecs("room-A"), afterRetry + 1, "save retry must store the kept result");
+
+  // Test P: toolbar settings button below a rule, hidden with the viewer, restored after
+  inst.host.querySelector(".zae-viewer").querySelector('[aria-label="뒤로"]').click();
+  await flush();
+  assert.equal(inst.floatBar.hidden, false, "closing the viewer must restore the toolbar");
+  assert.ok(inst.floatBar.querySelector(".zlb-gear-sep"), "settings button must sit below a thin separator");
+  await inst.floatBar.querySelector(".zlb-gear").click();
+  await flush();
+  assert.equal(inst.isModalOpen(), true, "toolbar settings button must open the Zero Lab manager directly");
+  assert.equal(inst.floatBar.hidden, true);
+  console.log("PASS addon panel mount, rollback safety, user preset, beta.5 lifecycle and beta.6 viewer tests");
 })().catch(e => {
   console.error(e);
   process.exit(1);

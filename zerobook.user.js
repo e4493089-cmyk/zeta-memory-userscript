@@ -3406,6 +3406,14 @@
     const found=Array.isArray(value?.contents)?value.contents.filter(keptInfoBox):[];
     return found.length?found:null;
   }
+  // Zeta's own editor shows the status window as a trailing ```InfoBox block in the
+  // edit text and saves it that way; the server turns the block back into INFO_BOX.
+  // A text-only edit without the block drops the box (checked live, v1.9.16).
+  function infoBoxMarkdown(boxes){
+    const line=x=>String(x?.label??"")+": "+String(x?.value??"");
+    return (boxes||[]).map(b=>["```InfoBox",...(b.scenes||[]).map(line),
+      ...(b.characters||[]).flatMap(c=>["["+String(c?.name??"")+"]",...(c?.items||[]).map(line)]),"```"].join("\n")).join("\n");
+  }
   function trailingInfoBoxes(reply){
     const run=trailingAssets(reply)?.filter(keptInfoBox);
     return run?.length?run:null;
@@ -3670,7 +3678,7 @@
       throw Error("선택지 유지 확인 실패 · 오류 제보 필요");
     }
     if(j.infoBox&&!sameSnapshot(infoBoxesIn(value),j.infoBox)){
-      await set("zetaMemory.v2.infoBoxPaused."+j.roomId,true);
+      await set("zetaMemory.v2.infoBoxBlockPaused."+j.roomId,true);
       carrierStep(j.roomId,stage,{...details,ok:false,detailCode:"metadata"});
       memoryDiag(j.roomId,"carrier-context",{keptInfoBox:false});
       throw Error("상태창 유지 확인 실패 · 이 방의 상태창 답변 주입 중단, 오류 제보 필요");
@@ -3701,7 +3709,7 @@
       if(hostRoomId()!==j.roomId||fresh.candidateId!==j.candidateId||!sameCarrierPart(fresh,j,expected))
         throw Error("첨부물 또는 글 변경 · 저장 중단");
     }
-    const wire=carrierWire(j,text),body=JSON.stringify({requestId:id,text:wire,...(j.snapshotImage?{snapshotImage:j.snapshotImage}:{})});
+    const wire=carrierWire(j,text)+(j.infoBox?"\n"+infoBoxMarkdown(j.infoBox):""),body=JSON.stringify({requestId:id,text:wire,...(j.snapshotImage?{snapshotImage:j.snapshotImage}:{})});
     const details={...info,wireBytes:encoder.encode(body).length,wireChars:wire.length,originalChars:j.original.length,parts:j.parts?.length||1};
     const raw=await carrierFetch(transport,url,"PUT",body,j.roomId,text===j.original?"restore":"write",details);
     const v=candidateFromResponse(raw,j.candidateId);
@@ -3750,7 +3758,7 @@
       return fn();
     });
   }
-  function carrierWarning(message){console.warn("[제로북]",message);if(inChatFrame){if(frameRoomId)window.parent.postMessage({bridge:BRIDGE,type:"memory-error",roomId:frameRoomId,reason:diagReason(message)},HOST_ORIGIN);return;}showToast(message,true,null,"기억 주입·대화 처리");}
+  function carrierWarning(message,notify=true){console.warn("[제로북]",message);if(inChatFrame){if(frameRoomId)window.parent.postMessage({bridge:BRIDGE,type:"memory-error",roomId:frameRoomId,reason:diagReason(message)},HOST_ORIGIN);return;}showToast(message,true,null,"기억 주입·대화 처리",notify);}
   // Bounded, content-free diagnostics. No chat text, prompts, keys, URLs or server error bodies.
   const memoryDiagKey=id=>"zetaMemory.v2.diagnostic."+id;
   const diagWrites=new Map(),pendingDiag=new Map();
@@ -3884,7 +3892,7 @@
       const target=plan.target,active=await get(carrierKey(id),null);
       const j=target&&(active?.candidateId===target.candidateId?active:await get(parkedCarrierKey(id,target.candidateId),null));
       const plugin=carrierAttachment(assetTextTarget(target));
-      const infoPaused=!!trailingInfoBoxes(target);
+      const infoPaused=!!trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+id,false);
       const editable=infoPaused?null:target?.snapshotImage&&await get("zetaMemory.v2.snapshotPaused."+id,false)?choiceTextTarget(target):editableTarget(target);
       const part=!plugin&&editable&&(plainNarrator(editable)||cfg.multiCarrier&&!await get("zetaMemory.v2.multiBlocked."+id,false)&&multiCarrier(editable));
       const verified=!plugin&&!!j&&!!target&&j.messageId===target.id&&j.roomId===id&&sameCarrierPart(target,j,j.injected);
@@ -4204,9 +4212,10 @@
       // Checked live (v1.9.16): a text edit, ZeroBook's or Zeta's own ({requestId,text}),
       // makes the server drop the reply's INFO_BOX, and restoring the text does not bring
       // it back. Never edit a reply that carries a status window.
-      if(!j&&trailingInfoBoxes(target)){
-        const paused=await get("zetaMemory.v2.infoBoxPaused."+roomId,false);
-        if(capture)capture.outcome=paused?"infoBoxPaused":"infoBox";
+      // v1.9.16 paused rooms with a separate key while it sent no block; that pause
+      // does not apply to the block method, which has its own key.
+      if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){
+        if(capture)capture.outcome="infoBoxPaused";
         memoryDiag(roomId,"carrier-skipped",{kind,reason:"info-box-paused"});
         return false;
       }
@@ -4295,7 +4304,9 @@
       const brief=kind==="send"&&!reference&&lastEcho&&sinceEcho>=0&&sinceEcho<900000&&normalizeInjectionBudget(options.budget).mode==="auto";
       if(brief&&capture)capture.shapeDetail=[capture.shapeDetail,"반복 감지 후 짧은 기억 우선"].filter(Boolean).join(" · ");
       const buildPacket=(limit=options.limit)=>{
-        const value=memoryCarrierText(source.original,blocks,room.turns,query,limit,room,context,recall.active,semantic,options.budget,!!brief);
+        // The rebuilt status window travels in the same edit text; leave room for it.
+        const box=source.infoBox?infoBoxMarkdown(source.infoBox).length+1:0;
+        const value=memoryCarrierText(source.original,blocks,room.turns,query,limit-box,room,context,recall.active,semantic,options.budget,!!brief);
         if(value&&source.layout===6)value.usage.prefix=0;
         return value;
       };
@@ -4547,7 +4558,10 @@
     if(!INJECTION_FAILURE_OUTCOMES.has(outcome)){injectionFailureNotice.delete(id);return;}
     if(injectionFailureNotice.get(id)===outcome)return;
     injectionFailureNotice.set(id,outcome);
-    try{carrierWarning("이번 턴 기억 주입 실패 · "+injectionStatus(next)+" · 주입 기록 탭에서 확인하세요.");}catch(_){}
+    // Protective skips (unsupported shape, multi-reply guard, status window) stay in the
+    // panel footer and history; only real failures raise the shared error toast.
+    const skip=["shape","blocked","infoBox","infoBoxPaused"].includes(outcome);
+    try{carrierWarning("이번 턴 기억 주입 "+(skip?"생략":"실패")+" · "+injectionStatus(next)+" · 주입 기록 탭에서 확인하세요.",!skip);}catch(_){}
   }
   async function readInjectionHistory(id){
     if(!id)return [];
@@ -5306,7 +5320,7 @@
   function maskUserOoc(root){
     if(!root)return;
     const el=root.nodeType===Node.TEXT_NODE?root.parentElement:root;
-    const excluded=STUDIO_UI_SELECTOR+",#zlm-overlay,#zlm-button,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal,textarea,input,[contenteditable=true],script,style";
+    const excluded=STUDIO_UI_SELECTOR+",#zlm-overlay,#zlm-button,#zlm-toast,#zlm-notify,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal,textarea,input,[contenteditable=true],script,style";
     if(!el||el.closest?.(excluded))return;
     let partial=false;
     for(const scope of oocMaskScopes(el)){
@@ -5345,7 +5359,7 @@
     return partial;
   }
   const STUDIO_UI_SELECTOR="#zeta-theme-studio,#zts-header-control,#zeta-room-manager-panel,#zeta-room-manager-style,#zts-chat-style,#zts-base-theme-style,#zeta-studio-beta-controls,#zeta-studio-menu,#zeta-chat-search-panel,#zeta-chat-search-menu,#zeta-full-chat-export-panel,#zeta-full-chat-export-menu,#zeta-full-chat-export-button,#zeta-fullscreen-native-button,#zeta-capture-user-mask-name-panel,#zeta-capture-user-mask-name-button,#zeta-capture-ooc-hide-control,#zeta-room-manager-collection-result-panel";
-  const ZEROBOOK_UI_SELECTOR=STUDIO_UI_SELECTOR+",#zlm-panel-style,#zerobook-ios-loader-notice,style#zlm-ooc-mask-style,#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
+  const ZEROBOOK_UI_SELECTOR=STUDIO_UI_SELECTOR+",#zlm-panel-style,#zerobook-ios-loader-notice,style#zlm-ooc-mask-style,#zlm-overlay,#zlm-button,#zlm-launcher-style,#zlm-uicons-font,#zlm-toast,#zlm-notify,#zerobook-diagnostic-fallback,#zerobook-diagnostic-modal";
   function isZerobookUiNode(node){const e=node?.nodeType===1?node:node?.parentElement;return !!e?.closest?.(ZEROBOOK_UI_SELECTOR);}
   function isZerobookUiMutation(record){if(isZerobookUiNode(record.target))return true;const nodes=[...record.addedNodes,...record.removedNodes];return nodes.length>0&&nodes.every(isZerobookUiNode);}
   function startOocMask(){
@@ -5433,7 +5447,22 @@
   if(!inChatFrame) panelSheets.push(archiveFontFaces + `
     @font-face{font-family:"ZLM Pretendard Variable";src:url("https://cdn.jsdelivr.net/gh/Project-Noonnu/2611030106@font-variable-694/variable-694/PretendardVariable.woff2") format("woff2");font-weight:45 930;font-display:swap}
 
-    #zlm-button,#zlm-overlay,#zlm-toast{font-family:"ZLM Pretendard Variable","ZLM Pretendard",PretendardVariable,Pretendard,-apple-system,BlinkMacSystemFont,sans-serif!important;font-synthesis:none}
+    #zlm-notify{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2147483646;display:grid;gap:8px;width:min(420px,calc(100vw - 20px));pointer-events:none}
+    #zlm-notify .zbn{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px;padding:11px 10px 11px 12px;background:#fff;color:#2A3540;border:1px solid rgba(42,53,64,.1);border-radius:12px;box-shadow:0 6px 20px rgba(30,40,52,.12);font-size:13px;line-height:1.45;animation:zbn-in .18s ease-out}
+    #zlm-notify .zbn-ico{flex:none;width:20px;height:20px;border-radius:50%;background:#F4E4E4;color:#A4585E;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:1px}
+    #zlm-notify .zbn-text{flex:1;min-width:0;display:grid;gap:1px}
+    #zlm-notify .zbn-text strong{font-size:12px;font-weight:700;color:#5A6672}
+    #zlm-notify .zbn-msg{word-break:keep-all;overflow-wrap:anywhere}
+    #zlm-notify .zbn-count{flex:none;font-size:11px;color:#8A949E;margin-top:2px}
+    #zlm-notify .zbn-count:empty{display:none}
+    #zlm-notify .zbn-acts{flex-basis:100%;display:flex;gap:2px;padding-left:24px}
+    #zlm-notify .zbn-acts:empty{display:none}
+    #zlm-notify .zbn-x{appearance:none;border:0;background:transparent;color:#8A949E;width:26px;height:26px;margin:-3px -3px 0 0;border-radius:7px;cursor:pointer;flex:none;font-size:13px}
+    #zlm-notify .zbn-acts button{appearance:none;border:0;background:transparent;color:#5A6672;font:inherit;font-size:12px;font-weight:600;min-height:28px;padding:0 7px;border-radius:7px;cursor:pointer}
+    #zlm-notify .zbn-acts button:hover{background:#F1F4F7}
+    @keyframes zbn-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:reduce){#zlm-notify .zbn{animation:none}}
+    #zlm-button,#zlm-overlay,#zlm-toast,#zlm-notify{font-family:"ZLM Pretendard Variable","ZLM Pretendard",PretendardVariable,Pretendard,-apple-system,BlinkMacSystemFont,sans-serif!important;font-synthesis:none}
     #zlm-button{position:fixed;right:16px;bottom:82px;z-index:2147483000;border:1px solid #292929;border-radius:10px;padding:10px 14px;color:#fff;background:#292929;box-shadow:0 3px 12px #0002;font-size:13px;font-weight:600;cursor:pointer}
     #zlm-overlay{--za-bg:#f5f5f5;--za-paper:#fff;--za-text:#242424;--za-sub:#686868;--za-border:#e5e5e5;--za-accent:#a95e64;position:fixed;inset:0;z-index:2147483600;padding:24px;background:rgba(25,25,25,.46);color:var(--za-text);overflow:auto;line-height:1.55;font-size:14px;color-scheme:light}
     #zlm-overlay[hidden],#zlm-overlay [hidden]{display:none!important}
@@ -5719,14 +5748,72 @@
   }
   function clearLauncherAlert(){launcherAlert=null;paintLauncherAlert();}
   // Keep existing call sites compatible without creating a floating toast or modal.
-  function showToast(message,error=false,cause=null,stage=""){
+  function showToast(message,error=false,cause=null,stage="",notify=true){
     if(inChatFrame||!message)return;
     if(error)setLauncherAlert(message);
+    if(error&&notify)zbNotify({message:String(message),cause,stage});
     document.getElementById("zlm-toast")?.remove();
     const prior=footerNotices.get(footerNoticeKey()),text=String(message);
     // An explicit action/summary failure may already contain more context than its old toast.
     if(prior?.error&&(!error||prior.message.includes(text)))return;
     status(text,error,cause,stage);
+  }
+  // Shared error toast for every feature: a small white card at the top of the page.
+  // It shows even when the panel is closed, never dims or blocks the page, and never
+  // includes keys, prompts, dialogue or memory text (only our own message strings).
+  const zbNoticeState={items:new Map(),recent:[]};
+  function zbNoticeFeature(message,stage,cause){
+    if(typeof cause?.zlmFeature==="string")return cause.zlmFeature;
+    const m=String(message||"")+" "+String(stage||"");
+    if(/기억 주입|대화 처리/.test(stage||""))return "기억 주입";
+    for(const [re,name] of [[/제로랩|콘텐츠|프리셋|카탈로그/,"제로랩"],[/교정/,"응답 교정"],[/요약/,"요약"],[/수집/,"대화 수집"],
+      [/클라우드|드라이브|Drive|R2/i,"클라우드 백업"],[/가져오기|내보내기|백업 파일|복원/,"가져오기·내보내기"],
+      [/API 키|인증|권한|\b40[13]\b/,"API·인증"],[/저장|IndexedDB|용량|금고/,"저장소"],[/주입/,"기억 주입"]])if(re.test(m))return name;
+    return "제로북";
+  }
+  function zbRedact(text){
+    return String(text||"").replace(/\b(?:sk-[\w-]{8,}|AIza[\w-]{20,}|eyJ[\w-]{10,}\.[\w.-]+)/g,"[비공개]").replace(/((?:key|token|bearer|authorization)\s*[=:]\s*)\S+/gi,"$1[비공개]").slice(0,300);
+  }
+  function zbNotify({message="",feature="",cause=null,stage="",retry=null,critical=null,detail=""}={}){
+    try{
+      if(inChatFrame||!document.body||!message)return;
+      if(cause?.name==="AbortError"||/^cancelled$/i.test(String(cause?.message||"")))return;
+      const reason=cause?diagReason(cause):diagReason(message);
+      const name=feature||zbNoticeFeature(message,stage,cause),text=zbRedact(message),key=name+"|"+text,t=now();
+      const keep=critical??/^(storage-|api-auth|gm-unavailable)/.test(reason);
+      let box=document.getElementById("zlm-notify");
+      if(!box){box=document.createElement("div");box.id="zlm-notify";box.setAttribute("role","region");box.setAttribute("aria-label","제로북 알림");document.body.append(box);}
+      const old=zbNoticeState.items.get(key);
+      if(old?.node.isConnected){
+        old.count++;old.node.querySelector(".zbn-count").textContent="×"+old.count;
+        if(!keep){clearTimeout(old.timer);old.timer=setTimeout(()=>old.close(),9000);}
+        return;
+      }
+      // At most 6 new notices a minute and 3 on screen; drop the oldest non-critical first.
+      zbNoticeState.recent=zbNoticeState.recent.filter(x=>t-x<60000);
+      if(zbNoticeState.recent.length>=6)return;
+      zbNoticeState.recent.push(t);
+      const node=document.createElement("div");node.className="zbn";node.setAttribute("role","alert");
+      node.innerHTML='<span class="zbn-ico" aria-hidden="true">!</span><div class="zbn-text"><strong></strong><span class="zbn-msg"></span></div><span class="zbn-count"></span><button type="button" class="zbn-x" aria-label="닫기">✕</button><div class="zbn-acts"></div>';
+      node.querySelector("strong").textContent=name;node.querySelector(".zbn-msg").textContent=text;
+      const entry={node,count:1,timer:0,close(){clearTimeout(entry.timer);node.remove();if(zbNoticeState.items.get(key)===entry)zbNoticeState.items.delete(key);}};
+      const acts=node.querySelector(".zbn-acts");
+      const btn=(label,fn,aria)=>{const b=document.createElement("button");b.type="button";b.textContent=label;if(aria)b.setAttribute("aria-label",aria);b.onclick=fn;acts.append(b);return b;};
+      if(typeof retry==="function")btn("다시 시도",()=>{entry.close();try{retry();}catch(_){}});
+      btn("복사",async ev=>{
+        const info=["제로북 "+ZEROBOOK_VERSION,name,reason,text,zbRedact(detail),new Date().toISOString()].filter(Boolean).join(" · ");
+        try{await navigator.clipboard.writeText(info);ev.target.textContent="복사됨";}catch(_){ev.target.textContent="복사 실패";}
+      },"오류 정보 복사");
+      node.querySelector(".zbn-x").onclick=()=>entry.close();
+      const shown=[...zbNoticeState.items.values()];
+      if(shown.length>=3)(shown.find(x=>!x.keep)||shown[0]).close();
+      entry.keep=keep;zbNoticeState.items.set(key,entry);box.append(node);
+      if(!keep){
+        entry.timer=setTimeout(()=>entry.close(),9000);
+        node.addEventListener("pointerenter",()=>clearTimeout(entry.timer));
+        node.addEventListener("pointerleave",()=>{clearTimeout(entry.timer);entry.timer=setTimeout(()=>entry.close(),4000);});
+      }
+    }catch(_){}
   }
   function status(message="",error=false,cause=null,stage=""){
     if(inChatFrame)return;
@@ -7906,6 +7993,10 @@
   }
 
   // ZEROBOOK_ADDON_ENGINE_BEGIN
+  // Zero Lab failures use the shared error toast under the Zero Lab name.
+  function zlError(message){zbNotify({feature:"제로랩",message:String(message||"제로랩 작업에 실패했어요.")});}
+  // Same small blue-gray spinner as the viewer, inside a busy button.
+  function zlBusy(btn,label){btn.innerHTML='<span class="zae-spin sm" aria-hidden="true"></span>';btn.append(label);}
   const ADDON_SPEC_VERSION=1;
   const ADDON_MEMORY_INJECTION_ENABLED=false; // Enabled only after live injection & echo-cleanup verification (§7)
   const ADDON_PREFIX="zetaMemory.v2.addon.";
@@ -8003,10 +8094,17 @@
     const result=outDoc.body.innerHTML;
     return result.length>maxChars?result.slice(0,maxChars):result;
   }
-  function extractTemplateClasses(tpl){
-    const set=new Set();
+  // Allowed classes are the literal ones in the template plus `prefix-{{state.x}}` filled
+  // with the values the preset itself declares for x (e.g. paper-classic). Nothing else.
+  function extractTemplateClasses(tpl,preset=null){
+    const set=new Set(),ok=c=>/^[a-zA-Z0-9_-]+$/.test(c);
     for(const m of String(tpl||"").matchAll(/class\s*=\s*["']([^"']+)["']/gi)){
-      for(const c of m[1].replace(/\{\{[^}]*\}\}/g," ").split(/\s+/))if(/^[a-zA-Z0-9_-]+$/.test(c))set.add(c);
+      for(const d of m[1].matchAll(/([a-zA-Z0-9_-]*)\{\{\s*state\.([a-zA-Z0-9_]+)\s*\}\}([a-zA-Z0-9_-]*)/g)){
+        const spec=preset?.state?.[d[2]];
+        for(const v of Array.isArray(spec?.values)?spec.values:[]){const c=d[1]+String(v)+d[3];if(ok(c))set.add(c);}
+      }
+      const rest=m[1].replace(/[a-zA-Z0-9_-]*\{\{\s*state\.[a-zA-Z0-9_]+\s*\}\}[a-zA-Z0-9_-]*/g," ").replace(/\{\{[^}]*\}\}/g," ");
+      for(const c of rest.split(/\s+/))if(ok(c))set.add(c);
     }
     return set;
   }
@@ -8196,7 +8294,8 @@
           }else if(token.startsWith("#if ")||token.startsWith("#unless ")){
             const isUnless=token.startsWith("#unless "),tag=isUnless?"unless":"if";
             const pathStr=token.slice(tag.length+2).trim(),blk=findClose(src,i,tag);i=blk.end;
-            const val=addonLookup(scopes,pathStr),truthy=Array.isArray(val)?val.length>0:Boolean(val);
+            // Whitespace-only text is empty: a blank memo must not render an empty note.
+            const val=addonLookup(scopes,pathStr),truthy=Array.isArray(val)?val.length>0:typeof val==="string"?val.trim().length>0:Boolean(val);
             const [yes,no]=splitElse(blk.inner);
             out+=evalChunk((isUnless?!truthy:truthy)?yes:no,scopes,depth+1);
           }else if(token.startsWith("#ifres ")){
@@ -8232,34 +8331,51 @@
   }
 
   // Output schema validation (with 1x fence + outer-brace extraction)
+  // Zero Lab output errors are AI format problems, never a conversation edit. Tag them so
+  // diagReason and the error toast do not explain them as injection mismatches.
+  function addonFormatError(message,path=""){
+    return Object.assign(Error((path?path+": ":"")+message),{zlmReason:"response-format",zlmFeature:"제로랩"});
+  }
   function extractJsonBlock(raw){
     const s=stripFence(String(raw||"").trim());
     try{return JSON.parse(s);}catch(_){}
     const a=s.indexOf("{"),b=s.lastIndexOf("}");
-    if(a>=0&&b>a)return JSON.parse(s.slice(a,b+1));
-    throw Error("AI 응답에서 JSON을 읽지 못했어요.");
+    if(a>=0&&b>a){try{return JSON.parse(s.slice(a,b+1));}catch(_){}}
+    throw addonFormatError("AI 응답에서 JSON을 읽지 못했어요.");
   }
-  function validateSchemaNode(val,spec,depth=0){
-    if(depth>5)throw Error("출력 스키마 깊이 초과");
+  // Models often write counts as numbers ("views": 1234) or numbers as text ("1.2k").
+  // Accept those plain conversions; objects, arrays and missing enums still fail.
+  function addonNumber(val){
+    if(typeof val==="number")return val;
+    if(typeof val!=="string")return NaN;
+    const m=val.trim().replace(/,/g,"").match(/^(-?\d+(?:\.\d+)?)\s*([kKmM천만]?)/);
+    if(!m)return NaN;
+    return Number(m[1])*({k:1e3,K:1e3,"천":1e3,m:1e6,M:1e6,"만":1e4}[m[2]]||1);
+  }
+  function validateSchemaNode(val,spec,depth=0,path="출력"){
+    if(depth>5)throw addonFormatError("출력 스키마 깊이 초과",path);
     if(!spec||typeof spec!=="object")return val;
     if(spec.type==="text"){
-      if(typeof val!=="string")throw Error("문자열 형식 불일치");
+      if(val==null)return "";
+      if(typeof val==="number"||typeof val==="boolean")val=String(val);
+      if(typeof val!=="string")throw addonFormatError("글자 항목인데 다른 형식이 왔어요.",path);
       return val.slice(0,Number(spec.max)||2000);
     }
     if(spec.type==="number"){
-      const n=Number(val);if(!Number.isFinite(n))throw Error("숫자 형식 불일치");return n;
+      const n=addonNumber(val);if(!Number.isFinite(n))throw addonFormatError("숫자 항목인데 숫자가 아니에요.",path);return n;
     }
-    if(spec.type==="boolean")return Boolean(val);
+    if(spec.type==="boolean")return val===true||val==="true";
     if(spec.type==="enum"){
-      if(!Array.isArray(spec.values)||!spec.values.includes(val))throw Error("허용되지 않은 enum 값");
-      return val;
+      const v=typeof val==="string"?val.trim():val;
+      if(!Array.isArray(spec.values)||!spec.values.includes(v))throw addonFormatError("허용되지 않은 값이에요.",path);
+      return v;
     }
     if(spec.type==="list"){
-      if(!Array.isArray(val))throw Error("배열 형식 불일치");
-      return val.slice(0,Number(spec.max)||20).map(item=>validateSchemaNode(item,spec.item,depth+1));
+      if(!Array.isArray(val))throw addonFormatError("목록 항목인데 목록이 아니에요.",path);
+      return val.slice(0,Number(spec.max)||20).map((item,i)=>validateSchemaNode(item,spec.item,depth+1,path+"["+i+"]"));
     }
     if(spec.type==="object"||!spec.type){
-      if(!val||typeof val!=="object"||Array.isArray(val))throw Error("객체 형식 불일치");
+      if(!val||typeof val!=="object"||Array.isArray(val))throw addonFormatError("묶음 항목인데 형식이 달라요.",path);
       const out={};const fields=spec.fields||spec;
       for(const [k,fs] of Object.entries(fields)){
         if(k==="type")continue;
@@ -8270,7 +8386,7 @@
           if(fs.type==="boolean"){out[k]=false;continue;}
           if(fs.type==="number"){out[k]=0;continue;}
         }
-        out[k]=validateSchemaNode(val[k],fs,depth+1);
+        out[k]=validateSchemaNode(val[k],fs,depth+1,path+"."+k);
       }
       return out;
     }
@@ -8282,12 +8398,13 @@
     let data;
     if(outSpec.mode==="html"){
       const field=outSpec.field||"page";
-      if(typeof parsed[field]!=="string"||!parsed[field].trim())throw Error("HTML 출력 필드가 비어 있어요.");
+      if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw addonFormatError("AI 응답이 JSON 객체가 아니에요.");
+      if(typeof parsed[field]!=="string"||!parsed[field].trim())throw addonFormatError("본문이 비어 있어요.","출력."+field);
       const safeHtml=sanitizeAddonHtml(parsed[field],new Set(outSpec.classes||[]),Math.min(Number(outSpec.maxChars)||ADDON_LIMITS.outputChars,ADDON_LIMITS.outputChars),null);
       data={[field]:safeHtml};
       for(const [k,v] of Object.entries(parsed)){
         if(k===field||k==="memoryCandidates"||ADDON_DANGEROUS_KEYS.has(k))continue;
-        if(typeof v==="string")data[k]=v.slice(0,400);
+        if(typeof v==="string"&&v.trim())data[k]=v.trim().slice(0,400);
       }
     }else{
       const schema={...(outSpec.schema||{})};delete schema.memoryCandidates;
@@ -8884,21 +9001,45 @@
     .zae-viewer{position:fixed;inset:0;z-index:2147483640;display:flex;flex-direction:column;height:100dvh;background:#fff;color:#26343D;overflow:hidden}
     .zae-viewer[hidden]{display:none!important}
     .zae-viewer.dark{background:#121722;color:#EEF2F6}
-    .zae-vhead{flex:none;min-height:52px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #E6EBF0;background:inherit}
+    .zae-vhead{flex:none;position:relative;min-height:46px;padding:calc(2px + env(safe-area-inset-top)) 6px 2px;display:flex;align-items:center;gap:2px;border-bottom:1px solid #E6EBF0;background:inherit}
     .zae-viewer.dark .zae-vhead{border-bottom-color:rgba(255,255,255,.1)}
     .zae-vico{appearance:none;border:0;background:transparent;color:inherit;width:40px;height:40px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none}
-    .zae-vsub{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid #E6EBF0;background:#F8FAFB}
+    .zae-vico.sm{width:34px;height:34px;opacity:.75}
+    .zae-vtitle{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .zae-menu{position:absolute;top:calc(100% - 4px);right:10px;z-index:30;min-width:150px;padding:5px;display:grid;background:#fff;color:#26343D;border:1px solid #E3E8ED;border-radius:12px;box-shadow:0 8px 24px rgba(30,40,52,.14)}
+    .zae-menu[hidden]{display:none!important}
+    .zae-menu button{appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-size:13.5px;text-align:left;padding:9px 11px;border-radius:8px;cursor:pointer}
+    .zae-menu button:hover{background:#F2F5F8}
+    .zae-menu button:disabled{opacity:.4;cursor:default}
+    .zae-form{display:grid;gap:12px}
+    .zae-form textarea{min-height:84px!important}
+    .zae-sheet .zae-vhead{padding:10px 10px 10px 16px;gap:8px}
+    .zae-sheet .zae-vhead strong{flex:1;min-width:0}
+    .zae-adv{display:grid;gap:8px;font-size:13px;color:#55626E}
+    .zae-adv>summary{cursor:pointer;font-weight:600;padding:4px 0}
+    .zae-vsub{flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;border-bottom:1px solid #E6EBF0;background:#F8FAFB;scroll-padding:0 24px}
+    .zae-vsub::-webkit-scrollbar{display:none}
+    .zae-vsub .zae-chip{flex:none;min-height:32px}
     .zae-viewer.dark .zae-vsub{background:#171E2C;border-bottom-color:rgba(255,255,255,.08)}
-    .zae-recbar{flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #E6EBF0;background:#F5F7F9}
+    .zae-recbar{flex:none;display:flex;align-items:center;gap:8px;padding:5px 12px;border-bottom:1px solid #E6EBF0;background:#F5F7F9}
     .zae-viewer.dark .zae-recbar{background:#151B28;border-bottom-color:rgba(255,255,255,.08)}
-    .zae-recbar select{flex:1;min-height:38px;border:1px solid #DCE2E8;border-radius:9px;padding:0 10px;background:#fff;color:#26343D;font:inherit;font-size:13px}
+    .zae-recbar select{flex:1;min-width:0;min-height:32px;border:1px solid #DCE2E8;border-radius:9px;padding:0 10px;background:#fff;color:#26343D;font:inherit;font-size:13px}
     .zae-viewer.dark .zae-recbar select{background:#1D2536;color:#EEF2F6;border-color:rgba(255,255,255,.14)}
     .zae-vstage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
     .zae-iframe{flex:1;width:100%;height:100%;border:0;display:block}
     .zae-fallback{flex:1;overflow:auto;padding:14px;display:grid;gap:10px;align-content:start}
-    .zae-loading{position:absolute;top:8px;right:8px;z-index:15;background:#344155;display:flex;align-items:center;gap:8px;color:#fff;padding:8px 10px;border-radius:10px;text-align:center;box-shadow:0 2px 8px #0002}.zae-loading::before{content:"";width:14px;height:14px;border:2px solid #fff5;border-top-color:#fff;border-radius:50%;animation:zae-spin .8s linear infinite}@keyframes zae-spin{to{transform:rotate(360deg)}}
+    .zae-viewer :is(.zae-fallback,.zae-iframe,.zae-recbar,.zae-vsub)[hidden]{display:none!important}
+    .zae-loading{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:15;display:flex;align-items:center;gap:9px;padding:6px 8px 6px 10px;background:#fff;color:#4A5A68;border:1px solid #E3E8ED;border-radius:999px;box-shadow:0 2px 10px rgba(30,40,52,.08);font-size:13px;font-weight:400;white-space:nowrap}
+    .zae-viewer.dark .zae-loading{background:#1D2536;color:#D5DDE5;border-color:rgba(255,255,255,.12)}
+    .zae-spin{width:24px;height:24px;flex:none;border:2px solid #D6DEE5;border-top-color:#6B8091;border-radius:50%;animation:zae-spin .9s linear infinite}
+    .zae-spin.sm{width:14px;height:14px;border-width:2px}
+    @keyframes zae-spin{to{transform:rotate(360deg)}}
+    .zae-link{appearance:none;border:0;background:transparent;color:#4A6274;font:inherit;font-size:12.5px;font-weight:600;padding:4px 6px;border-radius:7px;cursor:pointer}
+    .zae-viewer.dark .zae-link{color:#AFC3D3}
     .zae-loading[hidden]{display:none!important}
-    .zae-vdock{flex:none;display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #E6EBF0;background:inherit}
+    .zae-vdock{flex:none;display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #E6EBF0;background:inherit}
+    .zae-vdock[hidden]{display:none!important}
+    .zae-viewer .zae-vdock .zae-btn{flex:1;min-width:0}
     .zae-viewer.dark .zae-vdock{border-top-color:rgba(255,255,255,.1)}
     .zae-viewer.immersive :is(.zae-vhead,.zae-vsub,.zae-recbar,.zae-vdock){display:none!important}
     .zae-imm-zone{display:none;position:absolute;top:0;right:0;width:88px;height:64px;z-index:20;background:transparent;border:0;padding:10px;align-items:flex-start;justify-content:flex-end;cursor:pointer}
@@ -8928,11 +9069,11 @@
     #zlm-zerolab-bar .zlb-strip::-webkit-scrollbar{display:none}
     #zlm-zerolab-bar.zlb-collapsed .zlb-strip{max-height:0;opacity:0;pointer-events:none;overflow:hidden}
     #zlm-zerolab-bar .zlb-sep{width:20px;height:1px;background:rgba(52,49,63,.12);margin:1px 0;flex:none}
-    #zlm-zerolab-bar.zlb-collapsed .zlb-sep{display:none}
+    #zlm-zerolab-bar.zlb-collapsed :is(.zlb-sep,.zlb-gear){display:none}
     @media(min-width:640px){.zae-sheet-bg{align-items:center;padding:20px}.zae-sheet{border-radius:18px;max-height:min(82dvh,680px)}.zae-sheet .zae-vdock{padding-bottom:12px}}
     @media(max-width:520px){.zae-mgr-bg{padding:0;align-items:flex-end}.zae-mgr{border-radius:20px 20px 0 0;max-height:90dvh}.zae-sheet textarea{font-size:16px!important}}
     @media(min-width:760px){.zae-viewer{inset:20px;height:calc(100dvh - 40px);max-width:520px;margin:auto;border-radius:18px;border:1px solid #DDE3E8;box-shadow:0 20px 60px rgba(0,0,0,.22)}}
-    @media(prefers-reduced-motion:reduce){#zlm-zerolab-bar .zlb-strip,#zlm-zerolab-bar .zlb-btn,.zae-switch::before,.zae-switch::after{transition:none}}
+    @media(prefers-reduced-motion:reduce){#zlm-zerolab-bar .zlb-strip,#zlm-zerolab-bar .zlb-btn,.zae-switch::before,.zae-switch::after{transition:none}.zae-spin{animation-duration:2.4s}}
   `);
 
   const ZAE_SVG={
@@ -8943,6 +9084,7 @@
     starFill:'<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
     plus:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     trash:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+    more:'<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
     gear:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>'
   };
 
@@ -8963,7 +9105,7 @@
         root.textContent="제로랩 엔진을 초기화하지 못했어요. 본체 기능은 정상 동작해요.";
         return;
       }
-      const ui={tab:"installed",catGenre:"all",catalog:null,catalogSyncing:false,catalogTried:false,activePreset:null,records:[],recIdx:0,state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false,toolbarSeq:0,viewerSeq:0,renderSeq:0,lastRenderedTab:""};
+      const ui={tab:"installed",catGenre:"all",catalog:null,catalogSyncing:false,catalogTried:false,activePreset:null,records:[],recId:null,work:new Map(),reqSeq:0,menuOpen:false,lastOpts:{},state:{},draw:{},immersive:false,immTimer:0,abortCtrl:null,generating:false,mgrOpen:false,toolbarSeq:0,viewerSeq:0,renderSeq:0,lastRenderedTab:""};
 
       const useBodyHost=document.body&&document.body!==document.getElementById("zlm-overlay");
       let host=document.getElementById("zlm-zerolab-host");
@@ -9163,7 +9305,11 @@
           }
           floatBar.append(sep,strip);
         }
-        const gear=document.createElement("button");gear.type="button";gear.className="zlb-btn";gear.title="제로랩 관리";gear.setAttribute("aria-label","제로랩 관리");gear.innerHTML=ZAE_SVG.gear;gear.onclick=()=>{if(!suppressBarClick)void openZeroLabModal();};floatBar.append(gear);
+        // Settings sit below the content icons behind a thin rule and open the Zero Lab
+        // manager directly, even with no content enabled or memory turned off.
+        const gearSep=document.createElement("span");gearSep.className="zlb-sep zlb-gear-sep";
+        const gear=document.createElement("button");gear.type="button";gear.className="zlb-btn zlb-gear";gear.title="제로랩 관리";gear.setAttribute("aria-label","제로랩 관리");gear.innerHTML=ZAE_SVG.gear;gear.onclick=()=>{if(!suppressBarClick)void openZeroLabModal();};
+        floatBar.append(gearSep,gear);
         positionFloatingBar(zl.toolbar);
         floatBar.hidden=false;
       }
@@ -9213,7 +9359,7 @@
             st.textContent=nextOn?"사용 중":"꺼짐";
             sw.setAttribute("aria-checked",String(nextOn));
             await renderFloatingToolbar();
-          }catch(e){showToast(e.message||"제로랩 상태 변경 실패",true);}
+          }catch(e){zlError(e.message||"제로랩 상태 변경 실패");}
           finally{sw.disabled=false;}
         };
         swWrap.append(gear,sw);
@@ -9260,7 +9406,7 @@
           const acts=document.createElement("div");acts.className="zae-row";
           const impBtn=document.createElement("button");impBtn.type="button";impBtn.className="zae-btn sm";impBtn.innerHTML=ZAE_SVG.plus+"가져오기";impBtn.onclick=()=>openImportDialog();
           const guideBtn=document.createElement("button");guideBtn.type="button";guideBtn.className="zae-btn sm";guideBtn.textContent="AI 제작 가이드 복사";
-          guideBtn.onclick=async()=>{try{await navigator.clipboard.writeText(ADDON_AI_GUIDE);showToast("제로랩 AI 제작 가이드를 복사했어요.");}catch(_){showToast("복사에 실패했어요.",true);}};
+          guideBtn.onclick=async()=>{try{await navigator.clipboard.writeText(ADDON_AI_GUIDE);showToast("제로랩 AI 제작 가이드를 복사했어요.");}catch(_){zlError("복사에 실패했어요.");}};
           acts.append(impBtn,guideBtn);util.append(note,acts);frag.push(util);
 
           const ids=Object.keys(m.presets||{});
@@ -9304,7 +9450,7 @@
                 favBtn.innerHTML=isFav?ZAE_SVG.starFill:ZAE_SVG.star;
                 try{
                   await mutateRoomCfg(rid,rc=>{const s=new Set(rc.favorites||[]);if(isFav)s.add(p.id);else s.delete(p.id);rc.favorites=[...s];});
-                }catch(err){showToast(err.message||"즐겨찾기 저장 실패",true);}
+                }catch(err){zlError(err.message||"즐겨찾기 저장 실패");}
               };
               const openB=document.createElement("button");openB.type="button";openB.className="zae-btn sm";openB.textContent="열기";
               openB.onclick=()=>openAddonViewer(p);
@@ -9329,7 +9475,7 @@
                   pSw.title=isOn?"플로팅 툴바에서 숨기기":"플로팅 툴바에 표시";
                   tag.classList.toggle("ok",isOn);
                   await renderFloatingToolbar();
-                }catch(e){showToast(e.message||"상태 저장 실패",true);}
+                }catch(e){zlError(e.message||"상태 저장 실패");}
                 finally{pSw.disabled=false;}
               };
               rightActs.append(favBtn,openB,pSw);
@@ -9346,15 +9492,15 @@
             const c=document.createElement("button");c.type="button";c.className="zae-chip"+(ui.catGenre===k?" on":"");c.textContent=ADDON_GENRE_LABELS[k];
             c.onclick=()=>{ui.catGenre=k;void renderZeroLabModal(false);};chips.append(c);
           }
-          const loadBtn=document.createElement("button");loadBtn.type="button";loadBtn.className="zae-btn sm";loadBtn.textContent=ui.catalogSyncing?"확인 중…":"최신 목록 확인";
+          const loadBtn=document.createElement("button");loadBtn.type="button";loadBtn.className="zae-btn sm";if(ui.catalogSyncing)zlBusy(loadBtn,"확인 중");else loadBtn.textContent="최신 목록 확인";
           loadBtn.disabled=ui.catalogSyncing;
           loadBtn.onclick=async()=>{
-            loadBtn.disabled=true;loadBtn.textContent="확인 중…";
+            loadBtn.disabled=true;zlBusy(loadBtn,"확인 중");
             try{
               ui.catalog=await fetchAddonCatalog(true);
               showToast("최신 카탈로그를 반영했어요.");
               void renderZeroLabModal(true);
-            }catch(e){showToast(e.message||"카탈로그 확인 실패",true);}
+            }catch(e){zlError(e.message||"카탈로그 확인 실패");}
             finally{loadBtn.disabled=false;loadBtn.textContent="최신 목록 확인";}
           };
           top.append(chips,loadBtn);frag.push(top);
@@ -9385,7 +9531,7 @@
             const b=document.createElement("button");b.type="button";b.className="zae-btn sm"+(isUpToDate?"":" primary");
             b.textContent=inst?(isUpToDate?"재설치":"업데이트"):"설치";
             b.onclick=async()=>{
-              b.disabled=true;b.textContent="설치 중…";
+              b.disabled=true;zlBusy(b,"설치 중");
               try{
                 const liveCat=ui.catalog||(ui.catalog=await fetchAddonCatalog(false));
                 const liveEntry=(liveCat.presets||[]).find(x=>x.id===entry.id);
@@ -9395,7 +9541,7 @@
                   void renderZeroLabModal(true);
                   void renderFloatingToolbar();
                 }
-              }catch(e){showToast(e.message||"설치 실패",true);}
+              }catch(e){zlError(e.message||"설치 실패");}
               finally{b.disabled=false;b.textContent=inst?(isUpToDate?"재설치":"업데이트"):"설치";}
             };
             iHead.append(icoBox,meta,b);
@@ -9452,8 +9598,8 @@
                 const sB=document.createElement("button");sB.type="button";sB.className="zae-btn primary";sB.textContent="저장";
                 sB.onclick=async()=>{
                   const next=ta.value.trim().slice(0,120);
-                  if(!next){showToast("내용을 입력해 주세요.",true);return;}
-                  try{await saveMem(cur=>{const f=cur.items.find(x=>x.id===it.id);if(f)f.text=next;});closeSheet();showToast("기억을 수정했어요.");}catch(e){showToast(e.message||"수정 실패",true);}
+                  if(!next){zlError("내용을 입력해 주세요.");return;}
+                  try{await saveMem(cur=>{const f=cur.items.find(x=>x.id===it.id);if(f)f.text=next;});closeSheet();showToast("기억을 수정했어요.");}catch(e){zlError(e.message||"수정 실패");}
                 };
                 openSheet("제로랩 기억 수정 (최대 120자)",ta,[cB,sB]);
               };
@@ -9498,7 +9644,7 @@
             const raw=JSON.parse(area.value);
             const installed=await installUserPreset(raw,"로컬 가져오기");
             if(installed){closeSheet();showToast("콘텐츠를 설치했어요.");void renderZeroLabModal(true);}
-          }catch(e){showToast(e.message||"콘텐츠 가져오기 실패",true);}
+          }catch(e){zlError(e.message||"콘텐츠 가져오기 실패");}
         };
         openSheet("사용자 콘텐츠 가져오기",wrap,[cancel,ok]);
       }
@@ -9526,7 +9672,7 @@
               closeSheet();showToast("아이콘을 변경했어요.");
               void renderFloatingToolbar();
               if(ui.mgrOpen)void renderZeroLabModal(true);
-            }catch(e){showToast(e.message||"아이콘 변경 실패",true);}
+            }catch(e){zlError(e.message||"아이콘 변경 실패");}
           };
           grid.append(b);
         }
@@ -9554,12 +9700,12 @@
         const save=document.createElement("button");save.type="button";save.className="zae-btn primary";save.textContent="검증 후 저장";
         save.onclick=async()=>{
           const obj=validateNow();
-          if(!obj){showToast("프리셋 검증 오류를 먼저 수정해 주세요.",true);return;}
+          if(!obj){zlError("프리셋 검증 오류를 먼저 수정해 주세요.");return;}
           obj.id=p.id;
           try{
             const updated=await installUserPreset(obj,"직접 수정");
             if(updated){closeSheet();showToast("프리셋을 저장했어요.");await openAddonViewer(updated);}
-          }catch(e){showToast(e.message||"저장 실패",true);}
+          }catch(e){zlError(e.message||"저장 실패");}
         };
         openSheet(p.name+" · 프리셋 편집",wrap,[cancel,save]);
       }
@@ -9582,7 +9728,7 @@
         }
         const data={output:rec?.output||null,state:ui.state,input:rec?.inputs||{},targets:rec?.targets||[],draw:ui.draw,resources:resData,record:rec?{id:rec.id,createdAt:rec.createdAt}:null};
         const tplSpec=rec?.templateHash&&await addonRawRead("template."+rec.templateHash)||{template:preset.template,styles:preset.styles};
-        const allowCls=new Set([...extractTemplateClasses(tplSpec.template.main),...extractTemplateClasses(tplSpec.template.empty),...(preset.output?.classes||[])]);
+        const allowCls=new Set([...extractTemplateClasses(tplSpec.template.main,preset),...extractTemplateClasses(tplSpec.template.empty,preset),...(preset.output?.classes||[])]);
         let mode="iframe";
         try{
           const hasContent=Boolean(rec?.output)||Object.keys(ui.draw||{}).length>0;
@@ -9604,82 +9750,132 @@
         stage.dataset.mode=mode;
       }
 
+      // Selections whose value is used in the prompt change what is generated (tarot topic),
+      // so their records are kept apart. Display-only selections (diary paper) are not.
+      function partitionVars(p){
+        const prompt=JSON.stringify(p?.prompt||{});
+        return (p?.actions||[]).filter(a=>(a.type==="tab"||a.type==="choose")&&a.var&&prompt.includes("state."+a.var)).map(a=>a.var);
+      }
+      function catKeyOf(p,state){const v=partitionVars(p);return v.length?v.map(k=>String(state?.[k]??"")).join("|"):"";}
+      function recCatOf(p,rec){const v=partitionVars(p);if(!v.length)return "";if(v.some(k=>rec?.state?.[k]==null))return null;return v.map(k=>String(rec.state[k])).join("|");}
+      function visibleRecords(){const p=ui.activePreset,k=catKeyOf(p,ui.state);return k===""?ui.records:ui.records.filter(r=>recCatOf(p,r)===k);}
+      function orphanRecords(){const p=ui.activePreset;return partitionVars(p).length?ui.records.filter(r=>recCatOf(p,r)===null):[];}
+      function currentRecord(){return ui.records.find(r=>r.id===ui.recId)||null;}
+      function defaultState(p){const st={};for(const [k,v] of Object.entries(p.state||{}))st[k]=v.default;return st;}
+      function showRecord(rec){
+        ui.recId=rec?.id||null;
+        if(rec?.state)ui.state={...ui.state,...rec.state};
+        ui.draw=rec?.draw?clone(rec.draw):{};
+      }
+      // Switching category never calls the API or draws cards: it restores that category's
+      // unsaved work, else its newest record, else the initial screen.
+      function switchCategory(nextState){
+        const p=ui.activePreset,oldKey=catKeyOf(p,ui.state),newKey=catKeyOf(p,nextState);
+        if(oldKey===newKey){ui.state=nextState;return;}
+        ui.work.set(oldKey,{state:clone(ui.state),draw:clone(ui.draw),recId:ui.recId});
+        const saved=ui.work.get(newKey);
+        if(saved){ui.state={...saved.state,...pickInputs(p,nextState)};ui.draw=clone(saved.draw);ui.recId=saved.recId;return;}
+        ui.state=nextState;
+        const latest=visibleRecords()[0];
+        if(latest)showRecord(latest);
+        else{const base=defaultState(p);for(const k of Object.keys(base))if(!p.state[k].input&&!partitionVars(p).includes(k))ui.state[k]=base[k];ui.draw={};ui.recId=null;}
+      }
+      function pickInputs(p,st){const out={};for(const [k,v] of Object.entries(p.state||{}))if(v.input)out[k]=st[k];return out;}
+
       async function openAddonViewer(preset){
-        const seq=++ui.viewerSeq;ui.abortCtrl?.abort();ui.generating=false;
-        ui.activePreset=preset;ui.immersive=false;ui.draw={};floatBar.hidden=true;
-        ui.state={};for(const [k,v] of Object.entries(preset.state||{}))ui.state[k]=v.default;
+        const seq=++ui.viewerSeq;cancelGeneration(false);
+        ui.activePreset=preset;ui.immersive=false;ui.draw={};ui.recId=null;ui.work=new Map();ui.menuOpen=false;floatBar.hidden=true;
+        ui.state=defaultState(preset);
         const rid=hostRoomId(),rCfg=rid?await loadRoomCfg(rid):{records:[]};
         const recRefs=(rCfg.records||[]).filter(r=>r.presetId===preset.id).sort((a,b)=>b.createdAt-a.createdAt);
         const records=(await Promise.all(recRefs.map(r=>addonRawRead("record."+rid+"."+preset.id+"."+r.id)))).filter(Boolean);
         if(seq!==ui.viewerSeq||rid!==hostRoomId())return;
         ui.records=records;
-        ui.recIdx=0;
-        if(ui.records[0]?.state)ui.state={...ui.state,...ui.records[0].state};
-        if(ui.records[0]?.draw)ui.draw=clone(ui.records[0].draw);
+        // Open on the newest record; its category becomes the current one.
+        if(ui.records[0])showRecord(ui.records[0]);
         paintViewer();
         viewer.hidden=false;
       }
+      function closeViewer(){
+        cancelGeneration(false);viewer.hidden=true;ui.activePreset=null;ui.menuOpen=false;++ui.viewerSeq;
+        void renderFloatingToolbar();if(ui.mgrOpen)void renderZeroLabModal();
+      }
       function exitImmersive(){ui.immersive=false;viewer.classList.remove("immersive");clearTimeout(ui.immTimer);}
+      function cancelGeneration(notice){
+        if(!ui.generating&&!ui.abortCtrl)return;
+        ui.abortCtrl?.abort();ui.abortCtrl=null;ui.generating=false;++ui.reqSeq;
+        if(notice)showToast("생성을 취소했어요.");
+      }
+      // Which dock buttons the current step needs. Draw-based content walks
+      // draw → reveal → interpret → new draw / reinterpret; others show their actions.
+      function stageActions(p){
+        const acts=(p.actions||[]).filter(a=>!["tab","choose","copy","export-record","history"].includes(a.type));
+        const drawAct=acts.find(a=>a.type==="draw");
+        if(!drawAct)return acts.map(a=>({act:a}));
+        const drawn=(ui.draw[drawAct.id]||[]).length>0;
+        const stepAct=acts.find(a=>a.type==="step"&&String(a.max||"").startsWith(drawAct.id+"."));
+        const revealedAll=!stepAct||Number(ui.state[stepAct.var]||0)>=(ui.draw[drawAct.id]||[]).length;
+        const cur=currentRecord(),interpreted=!!cur&&JSON.stringify(cur.draw||{})===JSON.stringify(ui.draw||{});
+        const gen=acts.find(a=>a.type==="generate"),regen=acts.find(a=>a.type==="regenerate");
+        const rest=acts.filter(a=>!["draw","step","generate","regenerate"].includes(a.type)).map(a=>({act:a}));
+        if(!drawn)return [{act:drawAct,label:"카드 뽑기",primary:true},...rest];
+        if(!revealedAll)return [{act:stepAct,primary:true},...rest];
+        if(!interpreted)return [gen&&{act:gen,primary:true},...rest].filter(Boolean);
+        return [{act:drawAct,label:"새 카드 뽑기"},regen&&{act:regen,primary:true},...rest].filter(Boolean);
+      }
       function paintViewer(){
         const p=ui.activePreset;if(!p)return;
         viewer.className="zae-viewer"+(p.styles?.theme==="dark"?" dark":"")+(ui.immersive?" immersive":"");
         viewer.replaceChildren();
+        const cur=currentRecord();
         const head=document.createElement("header");head.className="zae-vhead";
-        const back=document.createElement("button");back.type="button";back.className="zae-vico";back.setAttribute("aria-label","뒤로");back.innerHTML=ZAE_SVG.back;back.onclick=()=>{ui.abortCtrl?.abort();ui.generating=false;viewer.hidden=true;ui.activePreset=null;++ui.viewerSeq;void renderFloatingToolbar();if(ui.mgrOpen)void renderZeroLabModal();};
-        const title=document.createElement("strong");title.style.cssText="flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";title.textContent=p.name;
-        const eye=document.createElement("button");eye.type="button";eye.className="zae-vico";eye.setAttribute("aria-label","몰입 모드");eye.title="몰입 모드";eye.innerHTML=ZAE_SVG.eye;
-        eye.onclick=()=>{ui.immersive=true;viewer.classList.add("immersive");const z=viewer.querySelector(".zae-imm-zone");if(z){z.classList.add("revealed");ui.immTimer=setTimeout(()=>z.classList.remove("revealed"),2200);}};
-        const expB=document.createElement("button");expB.type="button";expB.className="zae-btn sm";expB.textContent="관리";
-        expB.onclick=()=>openPresetManageSheet(p);
-        head.append(back,title,eye,expB);
+        const back=document.createElement("button");back.type="button";back.className="zae-vico";back.setAttribute("aria-label","뒤로");back.innerHTML=ZAE_SVG.back;back.onclick=closeViewer;
+        const title=document.createElement("strong");title.className="zae-vtitle";title.textContent=p.name;
+        const gearB=document.createElement("button");gearB.type="button";gearB.className="zae-vico sm";gearB.setAttribute("aria-label","콘텐츠 관리");gearB.title="콘텐츠 관리";gearB.innerHTML=ZAE_SVG.gear;
+        gearB.onclick=()=>openPresetManageSheet(p);
+        const moreB=document.createElement("button");moreB.type="button";moreB.className="zae-vico sm";moreB.setAttribute("aria-label","더보기");moreB.setAttribute("aria-expanded",String(!!ui.menuOpen));moreB.innerHTML=ZAE_SVG.more;
+        const menu=document.createElement("div");menu.className="zae-menu";menu.hidden=!ui.menuOpen;menu.setAttribute("role","menu");
+        const item=(label,fn,disabled=false)=>{const b=document.createElement("button");b.type="button";b.setAttribute("role","menuitem");b.textContent=label;b.disabled=disabled;b.onclick=()=>{ui.menuOpen=false;menu.hidden=true;fn();};menu.append(b);};
+        item("몰입 모드",()=>{ui.immersive=true;viewer.classList.add("immersive");const z=viewer.querySelector(".zae-imm-zone");if(z){z.classList.add("revealed");ui.immTimer=setTimeout(()=>z.classList.remove("revealed"),2200);}});
+        if((p.actions||[]).some(a=>a.type==="copy"))item("결과 복사",()=>void copyRecord(cur),!cur);
+        item("현재 기록 삭제",()=>void deleteRecord(cur),!cur||ui.generating);
+        moreB.onclick=e=>{e.stopPropagation();ui.menuOpen=!ui.menuOpen;menu.hidden=!ui.menuOpen;moreB.setAttribute("aria-expanded",String(ui.menuOpen));};
+        head.append(back,title,gearB,moreB,menu);
 
         const sub=document.createElement("div");sub.className="zae-vsub";
         const tabActions=(p.actions||[]).filter(a=>a.type==="tab"||a.type==="choose");
         if(!tabActions.length)sub.hidden=true;
+        let onChip=null;
         for(const a of tabActions){
           for(const opt of a.options||[]){
             const val=typeof opt==="string"?opt:opt.value,lbl=typeof opt==="string"?opt:opt.label;
             const b=document.createElement("button");b.type="button";b.className="zae-chip"+(ui.state[a.var]===val?" on":"");b.textContent=lbl;
-            b.disabled=ui.generating;b.onclick=()=>{ui.state[a.var]=val;paintViewer();};sub.append(b);
+            if(ui.state[a.var]===val)onChip=b;
+            b.disabled=ui.generating;b.onclick=()=>{if(ui.state[a.var]===val)return;switchCategory({...ui.state,[a.var]:val});paintViewer();};sub.append(b);
           }
         }
 
         const recBar=document.createElement("div");recBar.className="zae-recbar";
-        if(!ui.records.length)recBar.hidden=true;
+        const list=visibleRecords(),orphans=orphanRecords();
+        if(!list.length&&!orphans.length)recBar.hidden=true;
         else{
-          const sel=document.createElement("select");sel.setAttribute("aria-label","이전 기록 선택");
-          ui.records.forEach((r,i)=>{
+          const sel=document.createElement("select");sel.setAttribute("aria-label","기록 선택");
+          const label=(r,i,total)=>{
             const d=new Date(r.createdAt||0);
-            const ts=isNaN(d.getTime())?`기록 #${ui.records.length-i}`:`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+            const ts=isNaN(d.getTime())?"":`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
             const tg=(r.targets||[]).length?` · ${r.targets.join(",")}`:"";
-            sel.append(new Option(`#${ui.records.length-i} (${ts}${tg})`,String(i),i===ui.recIdx,i===ui.recIdx));
-          });
-          sel.disabled=ui.generating;sel.onchange=()=>{
-            ui.recIdx=Number(sel.value)||0;
-            const cur=ui.records[ui.recIdx];
-            if(cur?.state)ui.state={...ui.state,...cur.state};
-            ui.draw=cur?.draw?clone(cur.draw):{};
-            paintViewer();
+            return `#${total-i} ${ts}${tg}`;
           };
-          const delRec=document.createElement("button");delRec.type="button";delRec.className="zae-btn sm";delRec.setAttribute("aria-label","현재 기록 삭제");delRec.innerHTML=ZAE_SVG.trash;
-          delRec.onclick=async()=>{
-            const target=ui.records[ui.recIdx];const rid=hostRoomId();
-            if(!target||!rid||!confirm("현재 보고 있는 기록을 삭제할까요?"))return;
-            try{
-              const mCur=await readAddonManifest();
-              await mutateAddon(mCur.revision,async tx=>{
-                await tx.stageDelete("record."+rid+"."+p.id+"."+target.id);
-                const rCfg=await loadRoomCfg(rid);
-                rCfg.records=(rCfg.records||[]).filter(x=>!(x.presetId===p.id&&x.id===target.id));
-                const rBytes=await tx.stageWrite("room."+rid,rCfg);
-                tx.manifest.rooms[rid]={bytes:rBytes+rCfg.records.reduce((s,x)=>s+(x.bytes||0),0)};
-              });
-              ui.records.splice(ui.recIdx,1);
-              ui.recIdx=Math.min(ui.recIdx,Math.max(0,ui.records.length-1));
-              paintViewer();showToast("기록을 삭제했어요.");
-            }catch(e){showToast(e.message||"기록 삭제 실패",true);}
-          };
-          recBar.append(sel,delRec);
+          if(!cur)sel.append(new Option(list.length?"새 결과 (저장 전)":"기록 선택","",true,true));
+          list.forEach((r,i)=>sel.append(new Option(label(r,i,list.length),r.id,false,r.id===ui.recId)));
+          if(orphans.length){
+            const g=document.createElement("optgroup");g.label="분류 없는 이전 기록";
+            orphans.forEach((r,i)=>g.append(new Option(label(r,i,orphans.length),r.id,false,r.id===ui.recId)));
+            sel.append(g);
+          }
+          sel.disabled=ui.generating;
+          sel.onchange=()=>{const r=ui.records.find(x=>x.id===sel.value);if(r){showRecord(r);paintViewer();}};
+          recBar.append(sel);
         }
 
         const stage=document.createElement("div");stage.className="zae-vstage";
@@ -9688,27 +9884,61 @@
         immZone.onclick=()=>{if(immZone.classList.contains("revealed"))exitImmersive();else{immZone.classList.add("revealed");clearTimeout(ui.immTimer);ui.immTimer=setTimeout(()=>immZone.classList.remove("revealed"),2600);}};
         const iframe=document.createElement("iframe");iframe.className="zae-iframe";iframe.setAttribute("sandbox","");iframe.title=p.name;
         const fb=document.createElement("div");fb.className="zae-fallback";fb.hidden=true;
-        const loading=document.createElement("div");loading.className="zae-loading";loading.hidden=!ui.generating;
-        loading.innerHTML='<div style="font-size:14px;font-weight:700">AI가 결과를 작성하고 있어요…</div>';
-        const abortB=document.createElement("button");abortB.type="button";abortB.className="zae-btn sm";abortB.textContent="생성 취소";
-        abortB.onclick=()=>{ui.abortCtrl?.abort();ui.generating=false;loading.hidden=true;showToast("생성을 취소했어요.");};
+        // Inline status, not an overlay: the result and header stay usable while generating.
+        const loading=document.createElement("div");loading.className="zae-loading";loading.hidden=!ui.generating;loading.setAttribute("role","status");
+        loading.innerHTML='<span class="zae-spin" aria-hidden="true"></span><span>생성 중</span>';
+        const abortB=document.createElement("button");abortB.type="button";abortB.className="zae-link";abortB.textContent="취소";
+        abortB.onclick=()=>{cancelGeneration(true);paintViewer();};
         loading.append(abortB);
         stage.append(immZone,iframe,fb,loading);
 
         const dock=document.createElement("div");dock.className="zae-vdock";
-        for(const act of p.actions||[]){
-          if(act.type==="tab"||act.type==="choose")continue;
-          const b=document.createElement("button");b.type="button";b.className="zae-btn"+(["generate","regenerate"].includes(act.type)?" primary":"");
-          b.style.flex="1";b.textContent=act.label||act.type;
+        for(const {act,label,primary} of stageActions(p)){
+          const b=document.createElement("button");b.type="button";b.className="zae-btn"+(primary||["generate","regenerate"].includes(act.type)?" primary":"");
+          b.textContent=label||act.label||act.type;
           if(ui.generating||(act.requires&&!act.requires.every(r=>ui.draw[r]?.length)))b.disabled=true;
           b.onclick=()=>runAddonAction(p,act);
           dock.append(b);
         }
+        if(!dock.children.length)dock.hidden=true;
         viewer.append(head,sub,recBar,stage,dock);
-        void renderViewerFrame(p,ui.records[ui.recIdx]||null);
+        if(onChip)globalThis.requestAnimationFrame?.(()=>onChip.scrollIntoView?.({block:"nearest",inline:"center"}));
+        const shown=cur&&JSON.stringify(cur.draw||{})===JSON.stringify(ui.draw||{})?cur:(cur&&!Object.keys(cur.draw||{}).length&&!Object.keys(ui.draw||{}).length?cur:null);
+        void renderViewerFrame(p,shown);
+      }
+      viewer.addEventListener("click",e=>{
+        if(!ui.menuOpen)return;
+        const menu=viewer.querySelector(".zae-menu");
+        if(menu&&!menu.contains(e.target)){ui.menuOpen=false;menu.hidden=true;}
+      });
+
+      async function copyRecord(rec){
+        if(!rec){showToast("복사할 기록이 없어요.");return;}
+        try{await navigator.clipboard.writeText(JSON.stringify(rec.output,null,2));showToast("결과를 복사했어요.");}
+        catch(_){zbNotify({feature:"제로랩",message:"결과를 복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요."});}
+      }
+      async function deleteRecord(target){
+        const p=ui.activePreset,rid=hostRoomId();
+        if(!p||!target||!rid||!confirm("현재 보고 있는 기록을 삭제할까요?"))return;
+        try{
+          const mCur=await readAddonManifest();
+          await mutateAddon(mCur.revision,async tx=>{
+            await tx.stageDelete("record."+rid+"."+p.id+"."+target.id);
+            const rCfg=await loadRoomCfg(rid);
+            rCfg.records=(rCfg.records||[]).filter(x=>!(x.presetId===p.id&&x.id===target.id));
+            const rBytes=await tx.stageWrite("room."+rid,rCfg);
+            tx.manifest.rooms[rid]={bytes:rBytes+rCfg.records.reduce((s,x)=>s+(x.bytes||0),0)};
+          });
+          if(ui.activePreset?.id!==p.id)return;
+          ui.records=ui.records.filter(r=>r.id!==target.id);
+          const next=visibleRecords()[0];
+          if(next)showRecord(next);else{ui.recId=null;ui.draw={};}
+          paintViewer();showToast("기록을 삭제했어요.");
+        }catch(e){zbNotify({feature:"제로랩",message:"기록을 삭제하지 못했어요. "+(e.message||""),cause:e});}
       }
 
       async function runAddonAction(preset,act){
+        if(ui.generating)return;
         if(act.type==="toggle"){ui.state[act.var]=!ui.state[act.var];paintViewer();return;}
         if(act.type==="set"){ui.state[act.var]=act.value;paintViewer();return;}
         if(act.type==="step"){
@@ -9719,124 +9949,166 @@
         if(act.type==="draw"){
           const resKey=String(act.from||"").replace(/^resources\./,""),rv=preset.resources?.[resKey];
           const stored=rv?.sha256?await addonRawRead("resource."+rv.sha256):null;
+          if(ui.activePreset?.id!==preset.id)return;
           const cnt=Number(act.count)||Number(ui.state.drawCount)||3;
-          ui.draw[act.id]=addonCryptoDraw(stored?.value||[],cnt,act.unique!==false,act.orientation===true);
+          ui.draw={...ui.draw,[act.id]:addonCryptoDraw(stored?.value||[],cnt,act.unique!==false,act.orientation===true)};
+          ui.recId=null;
           if(Object.prototype.hasOwnProperty.call(ui.state,"revealed"))ui.state.revealed=0;
           paintViewer();return;
         }
-        if(act.type==="copy"){
-          const rec=ui.records[ui.recIdx];
-          if(!rec){showToast("복사할 기록이 없어요.");return;}
-          try{await navigator.clipboard.writeText(JSON.stringify(rec.output,null,2));showToast("결과를 복사했어요.");}catch(_){showToast("복사에 실패했어요.",true);}
-          return;
-        }
-        if(act.type==="generate"||act.type==="regenerate"){
-          if(ui.generating)return;
-          await openGeneratePreviewSheet(preset,act.type==="regenerate");return;
-        }
+        if(act.type==="copy"){await copyRecord(currentRecord());return;}
+        if(act.type==="generate"||act.type==="regenerate")await requestGeneration(preset,act.type==="regenerate");
       }
 
-      async function openGeneratePreviewSheet(preset,isRegenerate=false){
-        const rid=hostRoomId(),st=await getState(),room=st.rooms?.[rid];
-        const people=addonRoomPeople(room);
-        const selectedTargets=preset.targets?.modes?.includes("none")?[]:(people.length?[people[0]]:[]);
-        const disabledRefs=new Set();
-        const inputs={};
-        const wrap=document.createElement("div");wrap.style.display="grid";wrap.style.gap="10px";
+      // Build the request text. Only the optional advanced preview ever shows it.
+      function buildAddonPrompt(preset,room,targets,inputs,disabledRefs,stateSnap,drawSnap){
+        const col=collectAddonReferences(preset,room,targets,{disabledRefs,pastRecords:ui.records});
+        const fill=txt=>String(txt||"").replace(/\{\{([^{}]+)\}\}/g,(_,expr)=>{
+          const k=expr.trim();
+          if(k==="targets")return targets.join(", ");
+          if(k==="user")return "사용자";
+          if(k==="char")return targets[0]||room?.roomName||"캐릭터";
+          if(k.startsWith("ref."))return col.refs[k.slice(4)]||"";
+          if(k.startsWith("state."))return String(stateSnap[k.slice(6)]??"");
+          if(k.startsWith("input."))return String(inputs[k.slice(6)]??stateSnap[k.slice(6)]??"");
+          if(k.startsWith("draw."))return JSON.stringify(drawSnap[k.slice(5)]||[]);
+          return "";
+        });
+        const schemaHint=preset.output?.mode==="html"
+          ?`\n반드시 JSON 객체 {"${preset.output.field||"page"}":"<제한 HTML>"${preset.memory?.allowed?',"memoryCandidates":["..."]':""}} 형식만 출력하라.`
+          :`\n반드시 지정된 JSON 스키마 객체만 출력하라. 글자 항목은 문자열, 숫자 항목은 숫자로 쓴다. 스키마: ${JSON.stringify(preset.output?.schema||{})}`;
+        return {system:ADDON_FIXED_SAFETY+"\n"+fill(preset.prompt.system)+schemaHint,user:fill(preset.prompt.user),maskedSecrets:col.maskedSecrets||0};
+      }
 
-        if(!preset.targets?.modes?.includes("none")&&people.length){
+      // A settings sheet appears only when a person or an input must be chosen. The full
+      // request text is hidden unless the user opens the advanced section and asks for it.
+      async function requestGeneration(preset,isRegenerate=false){
+        const rid=hostRoomId();
+        if(!rid){zbNotify({feature:"제로랩",message:"대화방에서만 생성할 수 있어요."});return;}
+        const st=await getState(),room=st.rooms?.[rid],people=addonRoomPeople(room);
+        const modes=preset.targets?.modes||[];
+        const noTarget=modes.includes("none");
+        const last=ui.lastOpts?.[preset.id]||{};
+        const opts={targets:noTarget?[]:(last.targets?.length&&last.targets.every(t=>people.includes(t))?last.targets:people.slice(0,1)),inputs:{},disabledRefs:new Set(last.disabledRefs||[]),isRegenerate};
+        const inputFields=Object.entries(preset.state||{}).filter(([,v])=>v.input);
+        const needsChoice=(!noTarget&&people.length>1)||inputFields.length>0;
+        if(!needsChoice){void startGeneration(preset,opts);return;}
+
+        const wrap=document.createElement("div");wrap.className="zae-form";
+        if(!noTarget&&people.length){
           const lbl=document.createElement("label");lbl.className="zlm-field";lbl.innerHTML="<span>대상 인물</span>";
           const sel=document.createElement("select");
-          for(const n of people)sel.append(new Option(n,n));
-          sel.onchange=()=>{selectedTargets[0]=sel.value;updatePreview();};
+          for(const n of people)sel.append(new Option(n,n,false,opts.targets[0]===n));
+          if(modes.includes("all")&&people.length>1)sel.append(new Option("전체 인물","*all*"));
+          sel.onchange=()=>{opts.targets=sel.value==="*all*"?people.slice():[sel.value];};
           lbl.append(sel);wrap.append(lbl);
         }
-        for(const [sk,sv] of Object.entries(preset.state||{})){
-          if(!sv.input)continue;
+        for(const [sk,sv] of inputFields){
           const lbl=document.createElement("label");lbl.className="zlm-field";lbl.innerHTML=`<span>${addonEscHtml(sv.label||sk)}</span>`;
           const el=document.createElement(sv.type==="text"?"textarea":"input");
-          el.value=String(ui.state[sk]??sv.default??"");
-          el.oninput=()=>{ui.state[sk]=el.value;inputs[sk]=el.value;updatePreview();};
+          el.value=String(ui.state[sk]??sv.default??"");opts.inputs[sk]=el.value;
+          if(sv.max)el.maxLength=Number(sv.max);
+          el.oninput=()=>{ui.state[sk]=el.value;opts.inputs[sk]=el.value;};
           lbl.append(el);wrap.append(lbl);
         }
-        const refBox=document.createElement("div");
-        for(const r of preset.references||[]){
-          const row=document.createElement("label");row.className="zlm-check";
-          const ck=document.createElement("input");ck.type="checkbox";ck.checked=true;
-          ck.onchange=()=>{if(ck.checked)disabledRefs.delete(r.id);else disabledRefs.add(r.id);updatePreview();};
-          row.append(ck,`${r.id} (${r.source} · 최대 ${r.maxChars}자)`);refBox.append(row);
-        }
-        wrap.append(refBox);
-        const pre=document.createElement("pre");pre.className="zae-pre";
-        wrap.append(pre);
-
-        let built={system:"",user:""};
-        const updatePreview=()=>{
-          const col=collectAddonReferences(preset,room,selectedTargets,{disabledRefs,pastRecords:ui.records});
-          const fill=txt=>String(txt||"").replace(/\{\{([^{}]+)\}\}/g,(_,expr)=>{
-            const k=expr.trim();
-            if(k==="targets")return selectedTargets.join(", ");
-            if(k==="user")return "사용자";
-            if(k==="char")return selectedTargets[0]||room?.roomName||"캐릭터";
-            if(k.startsWith("ref."))return col.refs[k.slice(4)]||"";
-            if(k.startsWith("state."))return String(ui.state[k.slice(6)]??"");
-            if(k.startsWith("input."))return String(inputs[k.slice(6)]??ui.state[k.slice(6)]??"");
-            if(k.startsWith("draw."))return JSON.stringify(ui.draw[k.slice(5)]||[]);
-            return "";
-          });
-          const schemaHint=preset.output?.mode==="html"
-            ?`\n반드시 JSON 객체 {"${preset.output.field||"page"}":"<제한 HTML>"${preset.memory?.allowed?',"memoryCandidates":["..."]':""}} 형식만 출력하라.`
-            :`\n반드시 지정된 JSON 스키마 객체만 출력하라. 스키마: ${JSON.stringify(preset.output?.schema||{})}`;
-          built={system:ADDON_FIXED_SAFETY+"\n"+fill(preset.prompt.system)+schemaHint,user:fill(preset.prompt.user)};
-          pre.textContent=`[전송 미리보기 · 총 ${(built.system.length+built.user.length).toLocaleString()}자${col.maskedSecrets?` · 비밀 ${col.maskedSecrets}건 차단`:""}]\n\n${built.user.slice(0,1200)}${built.user.length>1200?"\n…(이하 생략)":""}`;
-        };
-        updatePreview();
-
-        const cancel=document.createElement("button");cancel.type="button";cancel.className="zae-btn";cancel.textContent="취소";cancel.onclick=closeSheet;
-        const run=document.createElement("button");run.type="button";run.className="zae-btn primary";run.textContent=isRegenerate?"다시 생성":"생성 실행";
-        run.onclick=async()=>{
-          if(ui.generating)return;
-          if(hostRoomId()!==rid||ui.activePreset?.id!==preset.id)return;
-          closeSheet();ui.abortCtrl?.abort();const ctrl=new AbortController();ui.abortCtrl=ctrl;ui.generating=true;
-          const generationSeq=ui.viewerSeq, stateSnapshot=clone(ui.state),drawSnapshot=clone(ui.draw);
-          const current=()=>!ctrl.signal.aborted&&ui.abortCtrl===ctrl&&ui.viewerSeq===generationSeq&&hostRoomId()===rid&&ui.activePreset?.id===preset.id;
-          const guard=()=>{if(!current())throw Object.assign(Error("cancelled"),{name:"AbortError"});};
-          paintViewer();
-          const temp=typeof preset.prompt?.temperature==="number"?Math.max(0.2,Math.min(1,preset.prompt.temperature)):0.7;
-          try{
-            const raw=await askAI(built.user,true,"",{systemPrompt:built.system,temperature:temp,purpose:"addon",signal:ctrl.signal});
-            guard();
-            const {data,candidates}=parseAndValidateAddonOutput(raw,preset);
-            const rec={id:"rec_"+now()+"_"+Math.random().toString(36).slice(2,7),presetId:preset.id,presetVersion:preset.version,templateHash:preset._meta?.tplHash||"",createdAt:now(),state:stateSnapshot,inputs:clone(inputs),targets:selectedTargets.slice(),draw:drawSnapshot,output:data,usage:{promptChars:built.system.length+built.user.length,outputChars:raw.length}};
-            const recBytes=addonByteLen(rec);
-            if(recBytes>ADDON_LIMITS.recordBytes)throw Error("기록 하나가 128KiB를 넘어요.");
-            const mCur=await readAddonManifest();
-            await mutateAddon(mCur.revision,async tx=>{
-              const rCfg=await loadRoomCfg(rid);
-              guard();
-              const sameCnt=(rCfg.records||[]).filter(x=>x.presetId===preset.id).length;
-              if(sameCnt>=ADDON_LIMITS.recordsPerPreset)throw Object.assign(Error(`이 콘텐츠의 기록 한도(${ADDON_LIMITS.recordsPerPreset}건)에 도달했어요. 오래된 기록을 먼저 삭제해 주세요.`),{zlmReason:"storage-quota"});
-              const nextRecs=[{id:rec.id,presetId:preset.id,createdAt:rec.createdAt,bytes:recBytes},...(rCfg.records||[])];
-              const estRoomBytes=addonByteLen({...rCfg,records:nextRecs})+nextRecs.reduce((s,x)=>s+(x.bytes||0),0);
-              if(estRoomBytes>ADDON_LIMITS.roomBytes)throw Object.assign(Error("이 대화방의 제로랩 저장 한도(2MiB)를 초과했어요. 기록을 정리해 주세요."),{zlmReason:"storage-quota"});
-              await tx.stageWrite("record."+rid+"."+preset.id+"."+rec.id,rec);
-              rCfg.records=nextRecs;
-              const rBytes=await tx.stageWrite("room."+rid,rCfg);
-              tx.manifest.rooms[rid]={bytes:rBytes+rCfg.records.reduce((s,x)=>s+(x.bytes||0),0)};
-              if(candidates.length&&preset.memory?.allowed){
-                const mem=(await addonRawRead("memory."+rid))||{items:[]};
-                for(const text of candidates)mem.items.unshift({id:"am_"+now()+"_"+Math.random().toString(36).slice(2,6),presetId:preset.id,presetName:preset.name,kind:preset.memory.kind||"shared",status:"pending",createdAt:now(),text});
-                await tx.stageWrite("memory."+rid,mem);
-              }
-            });
-            if(current()){ui.records.unshift(rec);ui.recIdx=0;showToast("생성 완료");}
-          }catch(e){
-            if(current()&&e?.name!=="AbortError")showToast(e.message||"생성 실패",true);
-          }finally{
-            if(ui.abortCtrl===ctrl){ui.generating=false;if(current())paintViewer();}
+        if((preset.references||[]).length){
+          const adv=document.createElement("details");adv.className="zae-adv";
+          const sum=document.createElement("summary");sum.textContent="고급 설정";adv.append(sum);
+          for(const r of preset.references){
+            const row=document.createElement("label");row.className="zlm-check";
+            const ck=document.createElement("input");ck.type="checkbox";ck.checked=!opts.disabledRefs.has(r.id);
+            ck.onchange=()=>{if(ck.checked)opts.disabledRefs.delete(r.id);else opts.disabledRefs.add(r.id);pre.hidden=true;};
+            row.append(ck,`${r.id} 참조 (최대 ${r.maxChars}자)`);adv.append(row);
           }
-        };
-        openSheet(preset.name+" · 전송 미리보기",wrap,[cancel,run]);
+          const pv=document.createElement("button");pv.type="button";pv.className="zae-btn sm";pv.textContent="보낼 내용 보기";
+          const pre=document.createElement("pre");pre.className="zae-pre";pre.hidden=true;
+          pv.onclick=()=>{
+            const built=buildAddonPrompt(preset,room,opts.targets,opts.inputs,opts.disabledRefs,{...ui.state,...opts.inputs},ui.draw);
+            pre.textContent=`[총 ${(built.system.length+built.user.length).toLocaleString()}자${built.maskedSecrets?` · 비밀 ${built.maskedSecrets}건 차단`:""}]\n\n${built.user.slice(0,1200)}${built.user.length>1200?"\n…(이하 생략)":""}`;
+            pre.hidden=false;
+          };
+          adv.append(pv,pre);wrap.append(adv);
+        }
+        const cancel=document.createElement("button");cancel.type="button";cancel.className="zae-btn";cancel.textContent="취소";cancel.onclick=closeSheet;
+        const run=document.createElement("button");run.type="button";run.className="zae-btn primary";run.textContent=isRegenerate?"다시 생성":"생성";
+        run.onclick=()=>{closeSheet();void startGeneration(preset,opts);};
+        openSheet(preset.name,wrap,[cancel,run]);
+      }
+
+      async function saveAddonRecord(rid,preset,rec,candidates,guard){
+        const recBytes=addonByteLen(rec);
+        if(recBytes>ADDON_LIMITS.recordBytes)throw Object.assign(Error("기록 하나가 128KiB를 넘어요."),{zlmReason:"size-limit"});
+        const mCur=await readAddonManifest();
+        await mutateAddon(mCur.revision,async tx=>{
+          const rCfg=await loadRoomCfg(rid);
+          guard();
+          const sameCnt=(rCfg.records||[]).filter(x=>x.presetId===preset.id).length;
+          if(sameCnt>=ADDON_LIMITS.recordsPerPreset)throw Object.assign(Error(`이 콘텐츠의 기록 한도(${ADDON_LIMITS.recordsPerPreset}건)에 도달했어요. 오래된 기록을 먼저 삭제해 주세요.`),{zlmReason:"storage-quota"});
+          const nextRecs=[{id:rec.id,presetId:preset.id,createdAt:rec.createdAt,bytes:recBytes},...(rCfg.records||[])];
+          const estRoomBytes=addonByteLen({...rCfg,records:nextRecs})+nextRecs.reduce((s,x)=>s+(x.bytes||0),0);
+          if(estRoomBytes>ADDON_LIMITS.roomBytes)throw Object.assign(Error("이 대화방의 제로랩 저장 한도(2MiB)를 초과했어요. 기록을 정리해 주세요."),{zlmReason:"storage-quota"});
+          await tx.stageWrite("record."+rid+"."+preset.id+"."+rec.id,rec);
+          rCfg.records=nextRecs;
+          const rBytes=await tx.stageWrite("room."+rid,rCfg);
+          tx.manifest.rooms[rid]={bytes:rBytes+rCfg.records.reduce((s,x)=>s+(x.bytes||0),0)};
+          if(candidates.length&&preset.memory?.allowed){
+            const mem=(await addonRawRead("memory."+rid))||{items:[]};
+            for(const text of candidates)mem.items.unshift({id:"am_"+now()+"_"+Math.random().toString(36).slice(2,6),presetId:preset.id,presetName:preset.name,kind:preset.memory.kind||"shared",status:"pending",createdAt:now(),text});
+            await tx.stageWrite("memory."+rid,mem);
+          }
+        });
+      }
+      function addonErrorMessage(e){
+        const reason=diagReason(e);
+        if(reason==="response-format")return "AI 응답 형식이 맞지 않아 저장하지 않았어요. 다시 시도해 주세요.";
+        if(reason==="api-auth-or-key")return "API 키 또는 인증을 확인해 주세요. 설정 › API 연결에서 바꿀 수 있어요.";
+        if(reason==="timeout")return "AI 응답이 늦어 생성을 멈췄어요. 잠시 후 다시 시도해 주세요.";
+        if(reason==="network")return "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+        return String(e?.message||"생성하지 못했어요.");
+      }
+      function addRecordToView(preset,rec,seq){
+        if(ui.activePreset?.id!==preset.id||ui.viewerSeq!==seq)return;
+        ui.records=[rec,...ui.records.filter(r=>r.id!==rec.id)];
+        // Show it only if the user is still on the category it was generated for.
+        if(catKeyOf(preset,ui.state)===catKeyOf(preset,rec.state))showRecord(rec);
+        else ui.work.delete(catKeyOf(preset,rec.state));
+      }
+
+      // One request at a time per viewer. Everything the request depends on is fixed at
+      // start; a cancelled or superseded request can neither save nor repaint.
+      async function startGeneration(preset,opts){
+        if(ui.generating)return;
+        const rid=hostRoomId();if(!rid)return;
+        const reqId=++ui.reqSeq,seq=ui.viewerSeq,ctrl=new AbortController();
+        ui.abortCtrl=ctrl;ui.generating=true;ui.menuOpen=false;
+        ui.lastOpts={...(ui.lastOpts||{}),[preset.id]:{targets:opts.targets.slice(),disabledRefs:[...opts.disabledRefs]}};
+        const stateSnap={...clone(ui.state),...opts.inputs},drawSnap=clone(ui.draw),inputs=clone(opts.inputs),targets=opts.targets.slice();
+        const alive=()=>!ctrl.signal.aborted&&ui.reqSeq===reqId&&hostRoomId()===rid;
+        const guard=()=>{if(!alive())throw Object.assign(Error("cancelled"),{name:"AbortError"});};
+        paintViewer();
+        let rec=null,candidates=[];
+        try{
+          const st=await getState();guard();
+          const built=buildAddonPrompt(preset,st.rooms?.[rid],targets,inputs,opts.disabledRefs,stateSnap,drawSnap);
+          const temp=typeof preset.prompt?.temperature==="number"?Math.max(0.2,Math.min(1,preset.prompt.temperature)):0.7;
+          const raw=await askAI(built.user,true,"",{systemPrompt:built.system,temperature:temp,purpose:"addon",signal:ctrl.signal});
+          guard();
+          const parsed=parseAndValidateAddonOutput(raw,preset);candidates=parsed.candidates;
+          rec={id:"rec_"+now()+"_"+Math.random().toString(36).slice(2,7),presetId:preset.id,presetVersion:preset.version,templateHash:preset._meta?.tplHash||"",createdAt:now(),state:stateSnap,inputs,targets,draw:drawSnap,output:parsed.data,usage:{promptChars:built.system.length+built.user.length,outputChars:String(raw).length}};
+          await saveAddonRecord(rid,preset,rec,candidates,guard);
+          addRecordToView(preset,rec,seq);
+          if(alive())showToast("생성 완료");
+        }catch(e){
+          if(e?.name==="AbortError"||ctrl.signal.aborted)return;
+          if(rec&&hostRoomId()===rid){
+            // The AI answered but saving failed: keep the result and retry the save only.
+            const kept=rec;
+            zbNotify({feature:"제로랩",message:"결과를 저장하지 못했어요. "+addonErrorMessage(e),cause:e,critical:true,retry:()=>{void saveAddonRecord(rid,preset,kept,candidates,()=>{if(hostRoomId()!==rid)throw Error("대화방이 바뀌어 저장하지 않았어요.");}).then(()=>{addRecordToView(preset,kept,ui.viewerSeq);if(ui.activePreset?.id===preset.id)paintViewer();showToast("결과를 저장했어요.");}).catch(err=>zbNotify({feature:"제로랩",message:"결과를 저장하지 못했어요. "+addonErrorMessage(err),cause:err}));}});
+          }else zbNotify({feature:"제로랩",message:addonErrorMessage(e),detail:String(e?.message||"").slice(0,160),cause:e,retry:()=>{if(ui.activePreset?.id===preset.id&&hostRoomId()===rid)void startGeneration(preset,opts);}});
+          runtimeDiag("addon-error",{reason:diagReason(e)});
+        }finally{
+          if(ui.reqSeq===reqId){ui.generating=false;ui.abortCtrl=null;if(ui.activePreset?.id===preset.id&&ui.viewerSeq===seq)paintViewer();}
+        }
       }
 
       async function openPresetManageSheet(p){
@@ -9860,7 +10132,7 @@
         const expB=document.createElement("button");expB.type="button";expB.className="zae-btn";expB.textContent="프리셋 JSON 내보내기 (개인정보 제외)";
         expB.onclick=async()=>{
           const txt=await exportPresetJson(p.id);
-          try{await navigator.clipboard.writeText(txt);showToast("프리셋 JSON을 복사했어요.");}catch(_){showToast("복사에 실패했어요.",true);}
+          try{await navigator.clipboard.writeText(txt);showToast("프리셋 JSON을 복사했어요.");}catch(_){zlError("복사에 실패했어요.");}
         };
         const clrB=document.createElement("button");clrB.type="button";clrB.className="zae-btn";clrB.textContent="이 방의 기록만 모두 삭제";
         clrB.onclick=async()=>{
@@ -9874,7 +10146,7 @@
             const rBytes=await tx.stageWrite("room."+rid,rc);
             tx.manifest.rooms[rid]={bytes:rBytes+rc.records.reduce((s,x)=>s+(x.bytes||0),0)};
           });
-          ui.records=[];ui.recIdx=0;closeSheet();paintViewer();showToast("이 방의 기록을 삭제했어요.");
+          ui.records=[];ui.recId=null;ui.draw={};ui.work=new Map();closeSheet();paintViewer();showToast("이 방의 기록을 삭제했어요.");
         };
         const delB=document.createElement("button");delB.type="button";delB.className="zae-btn";delB.style.color="#A9525C";delB.textContent="콘텐츠 삭제 (기존 기록 보관)";
         delB.onclick=async()=>{
@@ -9897,13 +10169,12 @@
       }
 
       function handleRoomChange(){
-        ++ui.viewerSeq;ui.abortCtrl?.abort();
-        ui.generating=false;
+        ++ui.viewerSeq;cancelGeneration(false);
         exitImmersive();
         closeSheet();
         viewer.hidden=true;
-        ui.activePreset=null;
-        ui.records=[];ui.recIdx=0;ui.draw={};
+        ui.activePreset=null;ui.menuOpen=false;
+        ui.records=[];ui.recId=null;ui.draw={};ui.work=new Map();
         void renderFloatingToolbar();
         const ov=document.getElementById("zlm-overlay");
         if(ov&&!ov.hidden&&archiveTab==="addons")void renderSettingsRow();
