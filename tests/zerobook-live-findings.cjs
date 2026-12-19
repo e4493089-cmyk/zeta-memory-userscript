@@ -434,7 +434,7 @@ console.log("asset carrier passed");
   // A lost box pauses this room's status-window injection.
   (async()=>{
     await assert.rejects(api.verifyCarrierPart(lost,j,j.original+" 메모",{},"verify-read"),/상태창 유지 확인 실패/);
-    assert.equal(env.db["zetaMemory.v2.infoBoxPaused.r"],true);
+    assert.equal(env.db["zetaMemory.v2.infoBoxBlockPaused.r"],true);
     assert.ok(env.events.some(d=>d.keptInfoBox===false));
     await api.verifyCarrierPart(written,j,j.original+" 메모",{},"verify-read");
     console.log("info box carrier passed");
@@ -453,7 +453,7 @@ console.log("asset carrier passed");
   const put = src.slice(src.indexOf("async function putCarrier("), src.indexOf("const detachedCarrierKey="));
   assert.ok(put.includes('carrierWire(j,text)+(j.infoBox?"\\n"+infoBoxMarkdown(j.infoBox):"")'), "block appended after the memory text");
   const prep = extract("function prepareCarrier(");
-  assert.ok(prep.includes('if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxPaused."+roomId,false)){'), "paused room skipped");
+  assert.ok(prep.includes('if(!j&&trailingInfoBoxes(target)&&await get("zetaMemory.v2.infoBoxBlockPaused."+roomId,false)){'), "paused room skipped");
   assert.ok(prep.includes("limit-box"), "space reserved for the block");
   console.log("info box markdown passed");
 }
