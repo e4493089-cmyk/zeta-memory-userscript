@@ -4,7 +4,7 @@
 
 Zeta AI の長期キャラクターチャット・ロールプレイ向け非公式ブラウザツールです。会話を収集し、物語や人物関係、設定、重要な出来事を整理して、関連する記憶を AI に渡します。
 
-[導入・ガイド](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [不具合報告](https://github.com/e4493089-cmyk/zeta-memory-userscript/issues)
+[導入・ガイド](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html) · [FAQ](https://e4493089-cmyk.github.io/zeta-userscripts-site/faq.html) · [不具合報告](https://github.com/e4493089-cmyk/zeta-zerobook/issues)
 
 ## 主な機能
 
@@ -20,7 +20,7 @@ Zeta AI の長期キャラクターチャット・ロールプレイ向け非公
 3. モデル選択欄の横から ZeroBook を開き、手動または要約で記憶を作成します。
 4. 自動記憶注入はルームごとに有効にします。
 
-- [PC / Android インストール](https://raw.githubusercontent.com/e4493089-cmyk/zeta-memory-userscript/main/zerobook.user.js)
+- [PC / Android インストール](https://raw.githubusercontent.com/e4493089-cmyk/zeta-zerobook/main/zerobook.user.js)
 - [iOS / iPadOS — 導入・ガイド](https://e4493089-cmyk.github.io/zeta-userscripts-site/zerobook.html)
 
 ## API とプライバシー
